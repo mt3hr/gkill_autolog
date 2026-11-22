@@ -26,6 +26,14 @@ import org.json.JSONObject
 class SystemEventCollector(
     private val context: Context,
     private val store: EventStore,
+    /**
+     * ロック解除を観測したときに呼ぶもの。記録そのものとは別に、
+     * その瞬間でなければできないこと（ロック解除時の撮影）のために渡す。
+     *
+     * ここは主スレッド（ブロードキャストの受け取り）なので、
+     * 渡す側は待たずに済ませること。
+     */
+    private val onUserPresent: (Long) -> Unit = {},
 ) {
     private var registered = false
 
@@ -99,8 +107,11 @@ class SystemEventCollector(
             // 止めるとアプリ利用も再生も区間として閉じられなくなる。
             when (intent.action) {
                 // 画面を点灯しただけでは記録しない。ロック解除されたときだけ利用開始とする（要件 §11.1）。
-                Intent.ACTION_USER_PRESENT ->
+                Intent.ACTION_USER_PRESENT -> {
                     store.put(sessionEvent(SessionAction.UNLOCK, now))
+                    // 記録を済ませてから渡す。撮影が断られても端末利用の記録は残す。
+                    onUserPresent(now)
+                }
 
                 Intent.ACTION_SCREEN_OFF ->
                     store.put(sessionEvent(SessionAction.SCREEN_OFF, now))

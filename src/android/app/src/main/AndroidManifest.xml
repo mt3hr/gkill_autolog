@@ -30,6 +30,18 @@
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+      ロック解除時の撮影のため。マイクと同じ制約で、カメラつきの常駐は
+      アプリが前に出ている間しか開始できず、端末の再起動からは開始できない。
+      次にアプリを開いたときに始まる。
+      Tasker からの撮影も、常駐が既に掴んでいるカメラで撮る。
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- カメラが無い端末でも入れられるようにする（撮影の設定がオフなら何も起きない）。 -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <!-- アプリ利用状況。設定画面からの許可が要る。 -->
     <uses-permission
@@ -86,7 +98,7 @@
         <service
             android:name=".AutologService"
             android:exported="false"
-            android:foregroundServiceType="specialUse|location|microphone">
+            android:foregroundServiceType="specialUse|location|microphone|camera">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="端末の操作ログを継続的に記録し、自分のgkillへ取り込むため" />
@@ -145,6 +157,15 @@
         -->
         <receiver
             android:name=".RecordingReceiver"
+            android:exported="true" />
+
+        <!--
+          Tasker などから写真を撮らせる受け口。
+          RecordingReceiver と同じく intent-filter は付けない。
+          誰でも叩けるので、設定で受け付けるようにしたときだけ動く（既定はオフ）。
+        -->
+        <receiver
+            android:name=".PhotoReceiver"
             android:exported="true" />
 
         <!-- 録音中の通知の「録音を停止」。自分の通知からしか届かないよう外へは出さない。 -->

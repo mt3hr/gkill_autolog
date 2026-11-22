@@ -1,6 +1,6 @@
 ---
 name: autolog-android
-description: "Android 収集アプリ（src/android/）と Android 上で動く Go の約束。書き出しファイル名の衝突で rename が黙って上書きすること、GpsPointStore の onUpgrade でテーブルを作り直さないこと、記録種別の既定値を false にしないことと「端末の利用」に切り替えを置かないこと、再生の区間を一時停止でまたがせないこと、マイク種別の前景サービスは失敗を飲み込んで残りで入り直すこと、ioExecutor が単一スレッドであること、MediaRecorder は使うスレッドの上で生成すること、定期録音と手動録音のマイクは AudioRecorder ただ1つが持つこと、背景で届く録音の命令（RecordingReceiver）からマイクを宣言し直さないことと外部からの録音操作を既定オフにすること、収集中に届いた素の開始で collector_start を重ねないこと、共有ストレージに SQLite を置かないこと、Go の time.Local が UTC 固定であることを扱う。src/android/・src/autolog/internal/config/timezone_android.go を編集するとき必読。「更新後に何も記録しなくなった」「当日の GPX が短くなる」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
+description: "Android 収集アプリ（src/android/）と Android 上で動く Go の約束。書き出しファイル名の衝突で rename が黙って上書きすること、GpsPointStore の onUpgrade でテーブルを作り直さないこと、記録種別の既定値を false にしないことと「端末の利用」に切り替えを置かないこと、再生の区間を一時停止でまたがせないこと、マイク種別の前景サービスは失敗を飲み込んで残りで入り直すこと、ioExecutor が単一スレッドであること、MediaRecorder は使うスレッドの上で生成すること、定期録音と手動録音のマイクは AudioRecorder ただ1つが持つこと、撮影のカメラは CameraCapture ただ1つが持ちプレビュー用の出力を混ぜないこと、カメラのコールバックを撮影スレッドへ配らないこと、背景で届く録音の命令（RecordingReceiver）からマイクを宣言し直さないことと外部からの録音操作を既定オフにすること、収集中に届いた素の開始で collector_start を重ねないこと、共有ストレージに SQLite を置かないこと、Go の time.Local が UTC 固定であることを扱う。src/android/・src/autolog/internal/config/timezone_android.go を編集するとき必読。「更新後に何も記録しなくなった」「当日の GPX が短くなる」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
 ---
 
 # Android 収集アプリの不変条件
@@ -21,6 +21,10 @@ description: "Android 収集アプリ（src/android/）と Android 上で動く 
   禁止されている。バッテリー最適化の対象外も免除にならない。位置情報と同じ形で
   `startForeground` の種別に足すと、再起動のたびに失敗して `stopSelf` に落ち、
   **収集が丸ごと止まる。** マイクだけ失敗を飲み込んで残りの種別で入り直す。
+  一度掴んだものは、宣言し直せなくても剥がさない
+- **カメラもマイクと同じ。** カメラ種別の前景サービスは背景からは開始できず、
+  再起動からは名指しで禁止されている。`startForegroundCompat` は望む種別の組を
+  優先順に試し、落としながら**最後は特別利用（＋位置情報）だけで必ず入る**。
   一度掴んだものは、宣言し直せなくても剥がさない
 - **常駐の `ioExecutor` は単一スレッド。** screencap・Chrome 履歴・GPX・生ログの
   書き出しが全部載っている。数分かかる処理を載せると収集が丸ごと止まる
@@ -84,6 +88,53 @@ description: "Android 収集アプリ（src/android/）と Android 上で動く 
 
 `stamp` + `sequence.incrementAndGet()` + `do { } while (destination.exists() || temporary.exists())`
 の3点セットが防御。rename の前に `out.fd.sync()` で確実に書き終える。
+
+## 撮影のカメラは CameraCapture ただ1つが持つ
+
+`collect/CameraCapture.kt`（プロセスで1つの `object`）。ロック解除時の撮影と
+外部（Tasker）からの撮影は、どちらもここを通す。
+
+- **プレビュー用の `Surface` を作らない。** 出力は `ImageReader` だけにする。
+  画面に出す出力を混ぜると、撮影中に画面を掴んで**解除直後の操作を受け付けなくなる**
+  （Tasker の Take Photo がそうで、これを避けるために移してきた）
+- **カメラを2台同時に開かない。** 同時に開けるかは端末によって違い、開けない
+  端末では後から開いたほうが失敗する。背面を撮って閉じてから前面を開く
+- **スレッドは2本。** 撮影スレッド（`AutologCamera`）はカメラの応答を待って止まる。
+  コールバックを同じスレッドへ配ると、待っている間に処理できず**待ちが永遠に明けない**。
+  受けるのは `AutologCameraCb` 側
+- **`ioExecutor` には載せない**（録音と同じ理由）
+- **露出の収束を待ってから撮る。** 開いた直後の1枚は真っ暗か真っ白になる。
+  小さな出力へ数枚流して `CONTROL_AE_STATE` を見る。待ちの上限（1.5秒）で
+  打ち切って撮ること。収束を伝えてこない端末がある
+- **露出用に届いた画像を閉じ続ける。** 溜めると次が来ず、収束を待つループが空回りする
+- **`finally` で session・device・reader を必ず閉じる。** 掴んだままにすると、
+  次の撮影も他のアプリのカメラも開けなくなる
+- 置き場の名前は既存を避けて採番する（`-2`、`-3`…）。`renameTo` は行き先があると
+  黙って上書きする（下の「書き出しファイル名」と同じ理由）
+- **mtime を撮影時刻へ合わせるのは rename より先。** IDF が mtime を記録時刻にする
+- **`Context.getDisplay()` を使わない。** 常駐やレシーバの Context は画面に
+  結びついていないので例外になる。`DisplayManager` から取る
+- 保存済みの大きさが端末の一覧から消えていても撮るのをやめない。
+  画素数の最も近いものへ落とす（`pickSize`）。**選べる大きさは端末ごとに、
+  背面と前面でも違う**ので、決め打ちの一覧を持たない
+- 置き場は `config.env` の `AUTOLOG_TPUL_REAR_DIR` / `AUTOLOG_TPUL_FRONT_DIR` で
+  動かせる。**これは「アプリから見たパス」**で、`AUTOLOG_SCREENSHOT_DIR` のような
+  autolog（Termux）から見たパスとは別物。流用すると書けない
+
+## 背景で届く撮影の命令からカメラを掴み直さない
+
+`PhotoReceiver.kt` / `AutologService.kt`。録音（下の節）と同じ形。
+
+- Tasker のブロードキャストは背景で届く。そこから `startForegroundService` で
+  カメラ種別を宣言すると例外になる。**常駐が既に掴んでいるカメラの上で撮る。**
+  外部操作を受け付ける設定なら、ロック解除時の撮影がオフでも常駐がカメラを掴んでおく
+  （`wantsCameraForegroundService`）。掴めていなければ理由をトーストに出して断る
+- **外部からの撮影操作の設定（`acceptExternalPhotoControl`）は既定 false。**
+  録音の `acceptExternalRecordingControl` と同じ理由
+- ロック解除のために新しいレシーバを足さない。`SystemEventCollector` が
+  既に `ACTION_USER_PRESENT` を受けているので、そこから渡してもらう
+- 撮影中に次の解除が来たら、その回は捨てる（`capturing`）。
+  積むと解除をやめたあとも撮り続ける
 
 ## GpsPointStore の onUpgrade でテーブルを作り直さない
 

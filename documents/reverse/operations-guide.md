@@ -74,6 +74,7 @@ curl -sk -X POST "$BASE/api/set_new_password" -H 'Content-Type: application/json
 | tag | `$HOME/Kyou/AutoTag_*.db` |
 | directory | `$HOME/Kyou/AutoScreenshot_*` |
 | directory | `$HOME/Kyou/AutoAudio_*`（Android の録音を使う場合） |
+| directory | `$HOME/Kyou/TPULR_*`・`$HOME/Kyou/TPULF_*`（Android のロック解除時の撮影を使う場合） |
 
 ## PC (Windows) の導入
 
@@ -258,6 +259,8 @@ gkill を Termux で動かしている前提です。
 収集アプリ ──→ /sdcard/gkill_autolog/events/*.jsonl ──→ autolog import ──→ その端末の gkill
            ├─→ /sdcard/gkill_autolog/screenshots/*.webp ──→ dvnf ──→ AutoScreenshot_<端末>_<日付>
            ├─→ /sdcard/gkill_autolog/audio/*.m4a ─────────→ dvnf ──→ AutoAudio_<端末>_<日付>
+           ├─→ /sdcard/gkill_autolog/tpulr/*.jpg ─────────→ dvnf ──→ TPULR_<端末>_<日付>
+           ├─→ /sdcard/gkill_autolog/tpulf/*.jpg ─────────→ dvnf ──→ TPULF_<端末>_<日付>
            └─→ /sdcard/gkill_autolog/gpslog/YYYYMMDD.gpx ──→ dvnf ──→ GPSLogs_<端末>_<日付>
 ```
 
@@ -336,11 +339,13 @@ ls /sdcard/gkill_autolog/events/
 | 位置情報 | Wi-Fi の SSID、GPX | SSID が空になり、位置情報も取れない |
 | 位置情報を「常に許可」 | 画面が消えている間の GPX | 画面を消すと位置情報が途切れる |
 | マイク | 定期録音・手動録音 | 音声が記録されない |
+| カメラ | ロック解除時の撮影 | 写真が撮れない |
 | バッテリー最適化の対象外 | 常駐 | 収集が止まる |
 
 記録する種類は設定画面のチェックボックスで選べます。既定は
 アプリ利用・通知・再生・Wi-Fi・Bluetooth・充電が入り、
-Chrome 履歴・スクリーンショット・位置情報・音声が外れています。
+Chrome 履歴・スクリーンショット・位置情報・音声・ロック解除時の撮影が
+外れています。
 
 **端末の利用（ロック解除・画面消灯）だけは切り替えがありません。**
 取り込みがこれを使って利用の区間を組み立てるので、止めると
@@ -360,6 +365,8 @@ Chrome 履歴・スクリーンショット・位置情報・音声が外れて�
 
 通知・Wi-Fi・Bluetooth・充電・端末の利用に間隔はありません。
 状態が変わったときに Android から届くものを受けているだけだからです。
+ロック解除時の撮影も同じで、間隔ではなく**最短間隔**
+（既定0分＝毎回撮る。0〜1440分）を持ちます。
 
 アプリ利用・Chrome 履歴・書き出しは、間隔を空けても取りこぼしません。
 変わるのは生ログに載るまでの遅れだけです。
@@ -487,6 +494,77 @@ Tasker 側の検出の仕方によります。始まったか止まったかは�
 アプリが一瞬前に出た時点で、常駐がマイクを掴みます。まだ常駐が始まっていなくても、
 画面から始めるので掴めます。
 
+### ロック解除時の撮影 (Android)
+
+「ロック解除のたびに写真を撮る」をオンにすると、画面のロックを解除するたびに
+背面→前面の順で1枚ずつ撮り、`/sdcard/gkill_autolog/tpulr/` と
+`/sdcard/gkill_autolog/tpulf/` へ置きます。**root は要りません。**
+カメラの許可と、アプリを一度開いてカメラを掴ませることだけが要ります。
+
+Tasker の TPUL（`Display_Unlocked` → `TakePhotoUnlocked`）を置き換えるものです。
+Tasker 側の Take Photo は撮影中に画面を掴むので、解除直後の操作を受け付けません。
+こちらはプレビュー用のウィンドウを作らないので、画面を掴みません。
+アプリへ移したら、Tasker 側のプロファイル `Display_Unlocked` は無効にしてください
+（`disableUnlocked` で無効にしても `00:00_EnableUnlocked` が深夜に戻すので、
+そちらも外します）。
+
+| 設定 | 既定 | 何が変わるか |
+| --- | --- | --- |
+| 背面カメラで撮る / 前面カメラで撮る | どちらもオン | 片方だけにもできる |
+| 画質 | 1280x1920 に最も近い大きさ | **選べる値は端末ごとに、背面と前面でも違う。** プルダウンにはその端末が実際に撮れる大きさだけが並ぶ |
+| 最短間隔 | 0分（毎回撮る） | 前の撮影からこれだけ空くまで撮らない。1日に何十回も解除する端末で、容量を抑えるときに使う |
+
+- 撮るのに1〜2秒かかります。その間、Android 12 以降はカメラのインジケータ
+  （緑の点）が出ます
+- フラッシュは焚きません。暗いところでは暗い写真になります
+- 間隔を空けたぶんを後から撮り直すことはしません（撮れなかった時刻の写真を作らない）
+- 他のアプリがカメラを使っている間は撮れません。失敗した理由は設定画面の状態表示に出ます
+
+#### 置き場を変えるとき
+
+既定は `/sdcard/gkill_autolog/tpulr` と `/sdcard/gkill_autolog/tpulf` ですが、
+`config.env` で動かせます。
+
+```
+AUTOLOG_TPUL_REAR_DIR=/sdcard/UnlockedR
+AUTOLOG_TPUL_FRONT_DIR=tpul_front
+```
+
+`/` で始まる値は絶対パス、そうでなければ `/sdcard/gkill_autolog/` からの相対です。
+
+**この2つは「収集アプリから見たパス」です。** 同じ `config.env` にある
+`AUTOLOG_SCREENSHOT_DIR` などは Termux の `autolog` から見たパス
+（`$HOME/storage/shared/...`）なので、同じ値をここに書くとアプリからは書けません。
+
+変えたら、**同期スクリプト側の `dvnf move` の glob も同じ場所へ揃えてください。**
+揃っていないと、撮れているのに運ばれません。設定画面の状態表示に
+`写真(背面): ...` として解決後のパスが出るので、そこで確かめられます。
+
+#### 端末を再起動すると、アプリを開くまで写真だけ撮れません
+
+**音声と同じ Android の制約で、直せません。** カメラを使う常駐は、アプリが
+前に出ている間しか始められず、端末の再起動からの開始は禁止されています。
+
+アプリを開けば戻ります。設定画面の状態表示に
+`写真: 休止（アプリを開くと戻ります）` と出るので、そこで気づけます。
+Tasker の端末起動のプロファイルでアプリを一瞬開いているなら、音声と一緒に埋まります。
+
+#### Tasker から撮らせる
+
+設定画面の「外部アプリ（Tasker など）からの撮影操作を受け付ける」をオンにして
+保存します（既定はオフ。オンにすると、他のアプリからも同じ受け口を叩けます）。
+撮るカメラは設定に従います。
+
+| 項目 | 値 |
+| --- | --- |
+| アクション | `com.mt3hr.gkill_autolog.TAKE_PHOTO` |
+| パッケージ | `com.mt3hr.gkill_autolog` |
+| クラス | `com.mt3hr.gkill_autolog.PhotoReceiver` |
+| ターゲット | ブロードキャストレシーバー（Broadcast Receiver） |
+
+撮ったか断ったかはトーストで分かります。再起動のあとアプリを開く前は、
+`カメラを使える状態ではありません` と出て断られます（録音と同じ）。
+
 ### 位置情報 (GPX)
 
 「位置情報を記録する」をオンにすると、日別の `YYYYMMDD.gpx` を
@@ -585,6 +663,12 @@ gkill_server idf $(gkill_server dvnf get AutoScreenshot)
 gkill_server dvnf move "$HOME/storage/shared/gkill_autolog/audio/*.m4a" AutoAudio
 gkill_server idf $(gkill_server dvnf get AutoAudio)
 
+# ロック解除時の写真。置き場を config.env で変えたら、ここも同じ場所へ揃える。
+gkill_server dvnf move "$HOME/storage/shared/gkill_autolog/tpulr/*.jpg" TPULR
+gkill_server idf $(gkill_server dvnf get TPULR)
+gkill_server dvnf move "$HOME/storage/shared/gkill_autolog/tpulf/*.jpg" TPULF
+gkill_server idf $(gkill_server dvnf get TPULF)
+
 # 位置情報。gkill 側の rep 登録は既存の $HOME/Kyou/GPSLogs_* のままでよい。
 gkill_server dvnf copy "$HOME/storage/shared/gkill_autolog/gpslog/*.gpx" GPSLogs
 ```
@@ -604,6 +688,11 @@ gkill_server dvnf copy "$HOME/storage/shared/gkill_autolog/gpslog/*.gpx" GPSLogs
 `AutoAudio` を足すには、gkill 側に `$HOME/Kyou/AutoAudio_*` の
 directory リポジトリを登録しておきます（読み取り専用。上の rep の表を参照）。
 `.m4a` は gkill が音声として扱うので、Kyou に再生プレイヤーが付きます。
+
+`TPULR` / `TPULF` も同じで、`$HOME/Kyou/TPULR_*`・`$HOME/Kyou/TPULF_*` を
+directory リポジトリとして登録します。Tasker で撮っていたころと同じ rep 名なので、
+既に登録してあるならそのまま使えます。運ぶ元が `/sdcard/UnlockedR` から
+`gkill_autolog/tpulr` に変わるだけです。
 
 ### root が無い端末
 

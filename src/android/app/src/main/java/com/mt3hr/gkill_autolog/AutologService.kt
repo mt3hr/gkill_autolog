@@ -19,6 +19,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.mt3hr.gkill_autolog.collect.AppUsageCollector
 import com.mt3hr.gkill_autolog.collect.AudioCollector
+import com.mt3hr.gkill_autolog.collect.CameraCapture
 import com.mt3hr.gkill_autolog.collect.ChromeHistoryCollector
 import com.mt3hr.gkill_autolog.collect.MediaCollector
 import com.mt3hr.gkill_autolog.collect.ScreenshotCollector
@@ -122,7 +123,9 @@ class AutologService : Service() {
         // 書き出す生ログにこの名前が入るので、後から直すのが面倒になる。
         Config(applicationContext).syncDeviceFromSharedConfig()
 
-        systemEvents = SystemEventCollector(applicationContext, store)
+        // ロック解除は SystemEventCollector が受けている。撮影のために
+        // 別のレシーバを足さず、観測した時点を教えてもらう。
+        systemEvents = SystemEventCollector(applicationContext, store) { at -> onUserPresent(at) }
         appUsage = AppUsageCollector(applicationContext, store)
         media = MediaCollector(applicationContext, store)
         chromeHistory = ChromeHistoryCollector(applicationContext, store)
@@ -200,6 +203,7 @@ class AutologService : Service() {
         handler.removeCallbacks(tick)
         collecting = false
         micForegroundActive = false
+        cameraForegroundActive = false
         systemEvents.stop()
         location.stop()
         // 録りかけがあれば確定させる。停止そのものは録音スレッドで行われるので、
@@ -226,6 +230,36 @@ class AutologService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /**
+     * ロック解除を観測したときに、設定が入っていれば写真を撮る。
+     *
+     * 撮影そのものは [CameraCapture] が自分のスレッドで行う。ここは主スレッド
+     * （ブロードキャストの受け取り）なので、待たずに積むだけにする。
+     *
+     * **カメラを掴めていない間は撮らない。** 再起動の直後はカメラ種別を
+     * 宣言できておらず、ここから掴み直すこともできない（アプリを一度開くと戻る）。
+     *
+     * 最短間隔は、前に撮れた時刻からの差で見る。間隔を空けたぶんを
+     * 後から撮り直すことはしない（撮れなかった時刻の写真をでっち上げない）。
+     */
+    private fun onUserPresent(at: Long) {
+        val config = Config(applicationContext)
+        if (!config.captureUnlockPhoto) return
+        if (!cameraForegroundActive) {
+            Log.i(TAG, "カメラを掴めていないので撮らない（アプリを開くと戻る）")
+            return
+        }
+
+        val minIntervalMs = config.unlockPhotoMinIntervalMinutes * MINUTE_MS
+        val last = config.unlockPhotoLastCapturedAt
+        if (minIntervalMs > 0 && last != 0L && at - last < minIntervalMs) {
+            Log.i(TAG, "前の撮影から最短間隔が空いていないので撮らない")
+            return
+        }
+
+        CameraCapture.capture(applicationContext, CameraCapture.Source.UNLOCK)
+    }
 
     private fun collectOnce() {
         val now = System.currentTimeMillis()
@@ -362,17 +396,33 @@ class AutologService : Service() {
      * 収集そのものが立ち上がらなくなる。マイクだけ失敗を飲み込んで、
      * 残りの種別で入り直す。音声は次にアプリが開かれたときに始まる。
      *
+     * **カメラの種別もマイクと同じ扱いにする。** ロック解除時の撮影は
+     * カメラ種別の常駐が要るが、こちらも背景からは宣言できず、再起動からは
+     * 名指しで禁止されている。マイクと同じように、失敗したら落として入り直す。
+     *
+     * 望む種別の組を優先順に試し、**最後は特別利用（＋位置情報）だけで必ず入る。**
+     * startForegroundService で起こされた回は、常駐に入らずに戻ると
+     * ForegroundServiceDidNotStartInTimeException で落ちるため。
+     * マイクやカメラを宣言し直せたら残す方が親切だが、そのために常駐へ入る
+     * 手続きを飛ばすと、収集そのものが道連れになる。
+     *
+     * 剥がれるのは、設定を保存した直後にアプリが背景へ回ったときなど
+     * ごく狭い場合だけ。そのとき録りかけは collectOnce の audio.stop() が
+     * 確定させ、次にアプリを開いたときに録音も撮影も戻る。
+     *
      * [forRecording] は画面の録音ボタンから起こされた回。設定にかかわらずマイクを宣言する。
      */
     private fun startForegroundCompat(forRecording: Boolean = false): Boolean {
         val notification = buildNotification()
         val wantsMicrophone = wantsMicrophoneForegroundService(forRecording)
+        val wantsCamera = wantsCameraForegroundService()
 
         // 種別の指定が要るのは Android 14 以降。それ以前はマニフェストの宣言で動く。
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return try {
                 startForeground(NOTIFICATION_ID, notification)
                 micForegroundActive = wantsMicrophone
+                cameraForegroundActive = wantsCamera
                 true
             } catch (e: Exception) {
                 Log.e(TAG, "常駐に入れなかった", e)
@@ -385,37 +435,71 @@ class AutologService : Service() {
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         }
 
-        if (wantsMicrophone) {
-            try {
-                startForeground(
-                    NOTIFICATION_ID, notification,
-                    types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+        // 望む組から順に、落としながら試す。掴めた種別だけを目印に残す。
+        val attempts = buildList {
+            if (wantsMicrophone && wantsCamera) {
+                add(
+                    Attempt(
+                        types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA,
+                        microphone = true, camera = true,
+                    )
                 )
-                micForegroundActive = true
+            }
+            if (wantsMicrophone) {
+                add(
+                    Attempt(
+                        types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                        microphone = true, camera = false,
+                    )
+                )
+            }
+            if (wantsCamera) {
+                add(
+                    Attempt(
+                        types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA,
+                        microphone = false, camera = true,
+                    )
+                )
+            }
+            add(Attempt(types, microphone = false, camera = false))
+        }
+
+        for ((index, attempt) in attempts.withIndex()) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, attempt.types)
+                micForegroundActive = attempt.microphone
+                cameraForegroundActive = attempt.camera
                 return true
             } catch (e: Exception) {
-                Log.i(TAG, "マイクつきの常駐に入れなかった。音声以外は続ける: ${e.message}")
+                if (index == attempts.lastIndex) {
+                    Log.e(TAG, "常駐に入れなかった", e)
+                    micForegroundActive = false
+                    cameraForegroundActive = false
+                    return false
+                }
+                Log.i(TAG, "この種別では常駐に入れなかった。落として入り直す: ${e.message}")
             }
         }
+        return false
+    }
 
-        // **ここで必ず startForeground を呼ぶ。**
-        // startForegroundService で起こされた回は、常駐に入らずに戻ると
-        // ForegroundServiceDidNotStartInTimeException で落ちる。
-        // マイクを宣言し直せたら残す方が親切だが、そのために常駐へ入る手続きを
-        // 飛ばすと、収集そのものが道連れになる。
-        //
-        // 剥がれるのは、設定を保存した直後にアプリが背景へ回ったときなど
-        // ごく狭い場合だけ。そのとき録りかけは collectOnce の audio.stop() が
-        // 確定させ、次にアプリを開いたときに録音が戻る。
-        micForegroundActive = false
+    /** [startForegroundCompat] が試す、種別の組1つ分。 */
+    private class Attempt(val types: Int, val microphone: Boolean, val camera: Boolean)
 
-        return try {
-            startForeground(NOTIFICATION_ID, notification, types)
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "常駐に入れなかった", e)
-            false
-        }
+    /**
+     * カメラつきの常駐にしたいか。
+     *
+     * カメラを使う理由があって、かつ権限があるときだけ（マイクと同じ）。
+     * 理由は2つ。ロック解除時の撮影がオン、外部からの撮影操作を受け付ける。
+     * 外部操作を受け付けるときは、撮っていなくても掴んでおく。命令は背景で届き、
+     * そこからはカメラを掴めないため（[PhotoReceiver]）。
+     */
+    private fun wantsCameraForegroundService(): Boolean {
+        val config = Config(applicationContext)
+        if (!config.captureUnlockPhoto && !config.acceptExternalPhotoControl) return false
+        return ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
     /**
@@ -504,6 +588,19 @@ class AutologService : Service() {
 
         /** マイクつきの常駐に入れているか。設定画面から読む。 */
         fun isMicrophoneForegroundActive(): Boolean = micForegroundActive
+
+        /**
+         * カメラつきの常駐に入れているか。
+         *
+         * マイクと同じ理由で持つ。カメラはバックグラウンドから掴めないので、
+         * 一度掴めたら撮っていない間も持ち続ける。持てていない間は撮らない
+         * （撮れなかった時刻の写真をでっち上げないため）。
+         */
+        @Volatile
+        private var cameraForegroundActive = false
+
+        /** カメラつきの常駐に入れているか。設定画面と撮影の受け口から読む。 */
+        fun isCameraForegroundActive(): Boolean = cameraForegroundActive
 
         /**
          * 収集ループの周期。

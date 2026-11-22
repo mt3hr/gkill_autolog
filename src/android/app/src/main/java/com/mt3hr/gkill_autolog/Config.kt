@@ -308,6 +308,86 @@ class Config(context: Context) {
             .apply()
 
     /**
+     * ロック解除のたびに背面・前面のカメラで写真を撮るかどうか。**既定はオフ。**
+     *
+     * 撮った写真は共有ストレージへ置くだけで、生ログには入れない。
+     * gkill へ運ぶのは同期スクリプトと gkill_server idf の役目
+     * （スクリーンショットや録音と同じ扱い）。
+     *
+     * 新しく開ける経路なので既定をオフにしてよい。
+     * 「記録する種類の既定は true」の約束は、更新で今までの記録が黙って
+     * 止まるのを防ぐためのもので、これには当たらない。
+     */
+    var captureUnlockPhoto: Boolean
+        get() = preferences.getBoolean(KEY_CAPTURE_UNLOCK_PHOTO, false)
+        set(value) = preferences.edit().putBoolean(KEY_CAPTURE_UNLOCK_PHOTO, value).apply()
+
+    /** ロック解除時に背面カメラで撮るかどうか。 */
+    var unlockPhotoRear: Boolean
+        get() = preferences.getBoolean(KEY_UNLOCK_PHOTO_REAR, true)
+        set(value) = preferences.edit().putBoolean(KEY_UNLOCK_PHOTO_REAR, value).apply()
+
+    /** ロック解除時に前面カメラで撮るかどうか。 */
+    var unlockPhotoFront: Boolean
+        get() = preferences.getBoolean(KEY_UNLOCK_PHOTO_FRONT, true)
+        set(value) = preferences.edit().putBoolean(KEY_UNLOCK_PHOTO_FRONT, value).apply()
+
+    /**
+     * 背面で撮る大きさ。`<幅>x<高さ>` で持つ。空なら端末の一覧から選ぶ。
+     *
+     * **とりえる値は端末ごとに、さらに背面と前面でも違う。** そのため
+     * 決め打ちの一覧は持たず、設定画面がカメラへ問い合わせた一覧から選ばせる。
+     * 保存した大きさが端末の一覧から消えていたら、撮るのをやめるのではなく
+     * 最も近いものへ落とす（[com.mt3hr.gkill_autolog.collect.CameraCapture]）。
+     */
+    var unlockPhotoRearSize: String
+        get() = preferences.getString(KEY_UNLOCK_PHOTO_REAR_SIZE, "") ?: ""
+        set(value) = preferences.edit().putString(KEY_UNLOCK_PHOTO_REAR_SIZE, value.trim()).apply()
+
+    /** 前面で撮る大きさ。[unlockPhotoRearSize] と同じ持ち方。 */
+    var unlockPhotoFrontSize: String
+        get() = preferences.getString(KEY_UNLOCK_PHOTO_FRONT_SIZE, "") ?: ""
+        set(value) = preferences.edit().putString(KEY_UNLOCK_PHOTO_FRONT_SIZE, value.trim()).apply()
+
+    /**
+     * 続けてロック解除したときに、前の撮影から空ける最短の間隔（分）。
+     *
+     * 既定の 0 は「毎回のロック解除で撮る」。1日に何十回も解除する端末で
+     * 撮りすぎるときに空ける。間隔を空けたぶんの写真を後から撮り直すことはしない
+     * （撮れなかった時刻の写真をでっち上げないため）。
+     */
+    var unlockPhotoMinIntervalMinutes: Int
+        get() = preferences.getInt(KEY_UNLOCK_PHOTO_MIN_INTERVAL, DEFAULT_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES)
+        set(value) = preferences.edit()
+            .putInt(KEY_UNLOCK_PHOTO_MIN_INTERVAL, clampUnlockPhotoMinInterval(value))
+            .apply()
+
+    /**
+     * 最後に写真を撮れた時刻。最短間隔の判定に使う内部の控え。
+     *
+     * プロセスが死んでも失わないよう永続化する。メモリだけで持つと、
+     * 常駐が作り直されるたびに間隔が無かったことになる。
+     */
+    var unlockPhotoLastCapturedAt: Long
+        get() = preferences.getLong(KEY_UNLOCK_PHOTO_LAST_CAPTURED_AT, 0L)
+        set(value) = preferences.edit().putLong(KEY_UNLOCK_PHOTO_LAST_CAPTURED_AT, value).apply()
+
+    /**
+     * 外部アプリ（Tasker など）からの撮影の操作を受け付けるかどうか。**既定は受け付けない。**
+     *
+     * [PhotoReceiver] という誰でも叩ける受け口を開けるかどうかの設定で、
+     * [acceptExternalRecordingControl] と同じ理由で既定を閉じておく。
+     *
+     * オンにすると、ロック解除時の撮影がオフでも常駐がカメラを掴んでおく。
+     * 背景で届く命令からはカメラを掴めないため（[AutologService] の startForegroundCompat）。
+     */
+    var acceptExternalPhotoControl: Boolean
+        get() = preferences.getBoolean(KEY_ACCEPT_EXTERNAL_PHOTO_CONTROL, false)
+        set(value) = preferences.edit()
+            .putBoolean(KEY_ACCEPT_EXTERNAL_PHOTO_CONTROL, value)
+            .apply()
+
+    /**
      * 端末名を config.env に合わせる。
      *
      * 端末名は autolog も使うので、二か所に持つと食い違う。
@@ -318,20 +398,7 @@ class Config(context: Context) {
      * 書かれていなければ、これまでどおりアプリの設定を使う。
      */
     fun syncDeviceFromSharedConfig() {
-        val file = SharedStorage.configFile
-        if (!file.canRead()) return
-
-        val name = runCatching {
-            file.readLines()
-                .map { it.trim() }
-                .filterNot { it.isEmpty() || it.startsWith("#") }
-                .firstNotNullOfOrNull { line ->
-                    line.split("=", limit = 2)
-                        .takeIf { it.size == 2 && it[0].trim() == KEY_CONFIG_DEVICE }
-                        ?.get(1)?.trim()
-                }
-        }.getOrNull()
-
+        val name = SharedStorage.readSharedConfig()[KEY_CONFIG_DEVICE]
         if (name.isNullOrBlank() || name == device) return
 
         Log.i(TAG, "端末名を config.env に合わせる: $device -> $name")
@@ -364,6 +431,14 @@ class Config(context: Context) {
         private const val KEY_AUDIO_DURATION = "audio_duration_minutes"
         private const val KEY_RECORD_AUDIO_WHILE_SCREEN_OFF = "record_audio_while_screen_off"
         private const val KEY_ACCEPT_EXTERNAL_RECORDING_CONTROL = "accept_external_recording_control"
+        private const val KEY_CAPTURE_UNLOCK_PHOTO = "capture_unlock_photo"
+        private const val KEY_UNLOCK_PHOTO_REAR = "unlock_photo_rear"
+        private const val KEY_UNLOCK_PHOTO_FRONT = "unlock_photo_front"
+        private const val KEY_UNLOCK_PHOTO_REAR_SIZE = "unlock_photo_rear_size"
+        private const val KEY_UNLOCK_PHOTO_FRONT_SIZE = "unlock_photo_front_size"
+        private const val KEY_UNLOCK_PHOTO_MIN_INTERVAL = "unlock_photo_min_interval_minutes"
+        private const val KEY_UNLOCK_PHOTO_LAST_CAPTURED_AT = "unlock_photo_last_captured_at"
+        private const val KEY_ACCEPT_EXTERNAL_PHOTO_CONTROL = "accept_external_photo_control"
         private const val KEY_APP_USAGE_INTERVAL = "app_usage_interval_seconds"
         private const val KEY_MEDIA_PLAY_INTERVAL = "media_play_interval_seconds"
         private const val KEY_CHROME_HISTORY_INTERVAL = "chrome_history_interval_seconds"
@@ -430,6 +505,23 @@ class Config(context: Context) {
             )
             return minutes.coerceIn(MIN_AUDIO_DURATION_MINUTES, limit)
         }
+
+        /**
+         * ロック解除時の撮影の最短間隔の既定値と上下限（分）。
+         *
+         * 既定の 0 は「毎回のロック解除で撮る」。上限はスクリーンショットや
+         * 録音の間隔と揃えてある。
+         */
+        const val DEFAULT_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES = 0
+        const val MIN_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES = 0
+        const val MAX_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES = 1440
+
+        /** 最短間隔を扱える範囲へ丸める。 */
+        fun clampUnlockPhotoMinInterval(minutes: Int): Int =
+            minutes.coerceIn(
+                MIN_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES,
+                MAX_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES,
+            )
 
         /**
          * 見に行く間隔の上下限（秒）。

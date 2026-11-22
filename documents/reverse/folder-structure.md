@@ -106,11 +106,14 @@ android/app/src/main/java/com/mt3hr/gkill_autolog/
 ├── ManualRecording.kt     手動録音（画面のボタンと Tasker から）。60分ごとに区切る
 ├── RecordingReceiver.kt   外から手動録音を操作させる受け口（Tasker が叩く。設定でオンのときだけ）
 ├── RecordingStopReceiver.kt  録音中の通知の「録音を停止」を受ける（外へは出さない）
+├── PhotoReceiver.kt       外から写真を撮らせる受け口（Tasker が叩く。設定でオンのときだけ）
 ├── Config.kt              設定。端末名は config.env を優先する
-├── SharedStorage.kt       /sdcard/gkill_autolog の場所
+├── SharedStorage.kt       /sdcard/gkill_autolog の場所。写真の置き場は config.env で動かせる
 ├── collect/               各収集（アプリ利用・通知・メディア・システム・撮影・位置情報・録音）
 │                          録音は AudioRecorder.kt がマイクのただ1つの持ち主で、
-│                          定期録音（AudioCollector.kt）も手動録音もこれを通す
+│                          定期録音（AudioCollector.kt）も手動録音もこれを通す。
+│                          CameraCapture.kt はカメラのただ1つの持ち主で、
+│                          ロック解除時の撮影（背面→前面）を受け持つ
 ├── export/                JSONL と GPX の書き出し
 ├── model/Event.kt         生ログの1件
 └── store/                 書き出すまでの一時保管（イベント・位置情報）
@@ -232,7 +235,9 @@ Android では共有ストレージも使います。
 ├── audio/                    録った音声 (.m4a)。dvnf が AutoAudio へ運ぶ
 ├── events/                   収集アプリが置く JSONL。autolog が読んで消す
 ├── gpslog/                   日別の GPX。dvnf が GPSLogs へ運ぶ
-└── screenshots/              撮影した画像の置き場
+├── screenshots/              撮影した画像の置き場
+├── tpulr/                    ロック解除時に背面で撮った写真 (.jpg)。dvnf が TPULR へ運ぶ
+└── tpulf/                    ロック解除時に前面で撮った写真 (.jpg)。dvnf が TPULF へ運ぶ
 ```
 
 生ログと位置情報の本体は共有ストレージに置きません。

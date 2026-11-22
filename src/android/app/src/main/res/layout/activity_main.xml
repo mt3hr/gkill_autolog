@@ -264,6 +264,80 @@
             android:layout_height="wrap_content"
             android:text="@string/note_external_recording_control" />
 
+        <CheckBox
+            android:id="@+id/capture_unlock_photo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/label_capture_unlock_photo" />
+
+        <CheckBox
+            android:id="@+id/unlock_photo_rear"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/label_unlock_photo_rear" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/unlock_photo_rear_size"
+            android:text="@string/label_unlock_photo_rear_size" />
+
+        <Spinner
+            android:id="@+id/unlock_photo_rear_size"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <CheckBox
+            android:id="@+id/unlock_photo_front"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/label_unlock_photo_front" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/unlock_photo_front_size"
+            android:text="@string/label_unlock_photo_front_size" />
+
+        <Spinner
+            android:id="@+id/unlock_photo_front_size"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:labelFor="@+id/unlock_photo_min_interval"
+            android:text="@string/label_unlock_photo_min_interval" />
+
+        <EditText
+            android:id="@+id/unlock_photo_min_interval"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="no"
+            android:inputType="number" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/note_photo_after_reboot" />
+
+        <CheckBox
+            android:id="@+id/accept_external_photo_control"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/label_accept_external_photo_control" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/note_external_photo_control" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -364,6 +438,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/permission_microphone" />
+
+        <Button
+            android:id="@+id/permission_camera"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/permission_camera" />
 
         <Button
             android:id="@+id/permission_battery"

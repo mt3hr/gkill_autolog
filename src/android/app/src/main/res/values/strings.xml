@@ -48,6 +48,30 @@
     <!-- 誰でも叩ける受け口なので既定はオフ。再起動の制約は定期録音と同じ。 -->
     <string name="note_external_recording_control">Tasker からはブロードキャスト（RecordingReceiver）で開始・停止・切り替えができます。端末を再起動したあとは、アプリを一度開くまで受け付けられません。</string>
 
+    <string name="label_capture_unlock_photo">ロック解除のたびに写真を撮る（背面・前面）</string>
+    <string name="label_unlock_photo_rear">背面カメラで撮る</string>
+    <string name="label_unlock_photo_front">前面カメラで撮る</string>
+    <!-- とりえる大きさは端末ごとに、背面と前面でも違う。一覧はカメラへ問い合わせて作る。 -->
+    <string name="label_unlock_photo_rear_size">背面の画質（この端末で撮れる大きさ）</string>
+    <string name="label_unlock_photo_front_size">前面の画質（この端末で撮れる大きさ）</string>
+    <string name="label_unlock_photo_min_interval">最短間隔（分。0〜1440。0 なら毎回のロック解除で撮る）</string>
+    <string name="photo_size_unavailable">このカメラは使えません</string>
+    <!-- Android の制約。マイクと同じなので、設定画面にも書いておく。 -->
+    <string name="note_photo_after_reboot">端末を再起動すると、アプリを一度開くまで写真だけ撮れません。カメラを使う常駐は、アプリが前に出ている間しか始められないためです（ほかの記録は自動で戻ります）。</string>
+    <string name="label_accept_external_photo_control">外部アプリ（Tasker など）からの撮影操作を受け付ける</string>
+    <!-- 誰でも叩ける受け口なので既定はオフ。再起動の制約はロック解除時の撮影と同じ。 -->
+    <string name="note_external_photo_control">Tasker からはブロードキャスト（PhotoReceiver）で撮影できます。端末を再起動したあとは、アプリを一度開くまで受け付けられません。</string>
+
+    <!-- 撮影の結果。外部から操作したときだけトーストに出す。 -->
+    <string name="photo_taking">写真を撮ります</string>
+    <string name="photo_busy">前の撮影が終わっていません</string>
+    <string name="photo_no_target">撮るカメラが選ばれていません</string>
+    <string name="photo_refused_external">外部からの撮影操作は設定で受け付けていません</string>
+    <string name="photo_no_permission">カメラの許可がないため撮影できません</string>
+    <string name="photo_no_camera">カメラを使える状態ではありません。gkill autolog を一度開いてください</string>
+    <string name="photo_no_device">端末名が決まっていないため撮影できません。アプリの設定で端末名を入れてください</string>
+    <string name="photo_no_storage">共有ストレージへ書けないため撮影できません。全ファイルアクセスを許可してください</string>
+
     <!-- 手動録音。ボタンは画面の一番上にある。 -->
     <string name="action_record_start">録音開始</string>
     <string name="action_record_stop">録音停止（%1$s から録音中）</string>
@@ -87,6 +111,7 @@
     <string name="permission_location">位置情報・Bluetooth・通知を許可（SSID と機器名に必要）</string>
     <string name="permission_background_location">位置情報を「常に許可」にする（GPX に必要）</string>
     <string name="permission_microphone">マイクを許可（録音に必要）</string>
+    <string name="permission_camera">カメラを許可（ロック解除時の撮影に必要）</string>
     <string name="permission_battery">バッテリー最適化の対象外にする</string>
 
     <string name="storage_permission_not_needed">この Android では全ファイルアクセスの許可は要りません</string>

@@ -186,6 +186,9 @@ ls /sdcard/gkill_autolog/events/
 # 録音が置かれているか (.m4a.tmp が残っていないことも見る)
 ls -l /sdcard/gkill_autolog/audio/
 
+# ロック解除時の写真が置かれているか (.jpg.tmp が残っていないことも見る)
+ls -l /sdcard/gkill_autolog/tpulr/ /sdcard/gkill_autolog/tpulf/
+
 # 取り込まれているか
 ls -la ~/gkill/datas/<接頭辞><端末名>/
 
@@ -231,6 +234,34 @@ stat -c '%y %n' /sdcard/gkill_autolog/audio/*_manual.m4a
 
 区切りの継ぎ目は60分待たないと出ません。確かめるときは `ManualRecording.kt` の
 `CHUNK_MINUTES` を一時的に 1 にしたビルドで見て、戻してからコミットします。
+
+ロック解除時の撮影は、カメラの許可を与えて設定をオンにし、保存してから
+画面を消して解除します。見るところは5つです。
+
+```sh
+# 2枚（背面・前面）増え、mtime が撮った時刻になっているか
+stat -c '%y %n' /sdcard/gkill_autolog/tpulr/*.jpg /sdcard/gkill_autolog/tpulf/*.jpg
+
+# 結果コード 1 が受け付けた、0 が断った（設定がオフのうちは断られる）
+am broadcast -a com.mt3hr.gkill_autolog.TAKE_PHOTO -n com.mt3hr.gkill_autolog/.PhotoReceiver
+
+# 失敗の理由はここに出る
+adb logcat -s AutologCamera
+```
+
+1. **解除の直後にすぐ操作できること。** 画面を掴んでいたら ImageReader 以外の
+   出力が混ざっています（Tasker 版の問題がそのまま戻ってきます）
+2. 設定画面のプルダウンに、その端末が実際に撮れる大きさが並ぶこと。
+   初めて開いたときは 1280x1920 に最も近いものが選ばれます
+3. 最短間隔を 5 分にして保存し、続けて2回解除すると2回目では増えないこと
+4. 再起動の直後に解除しても撮れないこと（音声と同じ制約。正しい動き）。
+   アプリを開くと `写真: 休止（アプリを開くと戻ります）` が待機中に変わり、
+   次の解除から撮れること
+5. カメラアプリを開いたまま解除しても落ちず、設定画面に失敗の理由が出ること
+
+置き場を `config.env` で動かしたときは、設定画面の `写真(背面):` の行が
+その場所に変わり、次の解除でそこへ書かれることを見てください
+（同期スクリプトの glob も揃えること）。
 
 書き出したファイルは取り込み後に消えます。
 `events/` が空なら、渡すものが無いか、まだ書き出していないかのどちらかです。

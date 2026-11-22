@@ -8,16 +8,20 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Size
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.mt3hr.gkill_autolog.collect.AudioCollector
+import com.mt3hr.gkill_autolog.collect.CameraCapture
 import com.mt3hr.gkill_autolog.export.JsonlExporter
 import com.mt3hr.gkill_autolog.store.GpsPointStore
 import java.text.SimpleDateFormat
@@ -84,6 +88,13 @@ class MainActivity : AppCompatActivity() {
         val audioDurationInput = findViewById<EditText>(R.id.audio_duration)
         val audioScreenOffCheckBox = findViewById<CheckBox>(R.id.record_audio_while_screen_off)
         val externalRecordingCheckBox = findViewById<CheckBox>(R.id.accept_external_recording_control)
+        val unlockPhotoCheckBox = findViewById<CheckBox>(R.id.capture_unlock_photo)
+        val unlockPhotoRearCheckBox = findViewById<CheckBox>(R.id.unlock_photo_rear)
+        val unlockPhotoFrontCheckBox = findViewById<CheckBox>(R.id.unlock_photo_front)
+        val unlockPhotoRearSpinner = findViewById<Spinner>(R.id.unlock_photo_rear_size)
+        val unlockPhotoFrontSpinner = findViewById<Spinner>(R.id.unlock_photo_front_size)
+        val unlockPhotoMinIntervalInput = findViewById<EditText>(R.id.unlock_photo_min_interval)
+        val externalPhotoCheckBox = findViewById<CheckBox>(R.id.accept_external_photo_control)
 
         deviceInput.setText(config.device)
         appUsageCheckBox.isChecked = config.collectAppUsage
@@ -109,6 +120,20 @@ class MainActivity : AppCompatActivity() {
         audioDurationInput.setText(config.audioDurationMinutes.toString())
         audioScreenOffCheckBox.isChecked = config.recordAudioWhileScreenOff
         externalRecordingCheckBox.isChecked = config.acceptExternalRecordingControl
+        unlockPhotoCheckBox.isChecked = config.captureUnlockPhoto
+        unlockPhotoRearCheckBox.isChecked = config.unlockPhotoRear
+        unlockPhotoFrontCheckBox.isChecked = config.unlockPhotoFront
+        unlockPhotoMinIntervalInput.setText(config.unlockPhotoMinIntervalMinutes.toString())
+        externalPhotoCheckBox.isChecked = config.acceptExternalPhotoControl
+
+        // 画質の一覧はカメラへ問い合わせて作る。選べる値が端末ごとに違うため、
+        // 決め打ちの一覧は持てない。並びを保存にも使うので控えておく。
+        val rearSizes = fillSizeSpinner(
+            unlockPhotoRearSpinner, CameraCapture.Facing.REAR, config.unlockPhotoRearSize,
+        )
+        val frontSizes = fillSizeSpinner(
+            unlockPhotoFrontSpinner, CameraCapture.Facing.FRONT, config.unlockPhotoFrontSize,
+        )
 
         findViewById<Button>(R.id.save).setOnClickListener {
             config.device = deviceInput.text.toString()
@@ -126,6 +151,16 @@ class MainActivity : AppCompatActivity() {
             config.recordAudio = audioCheckBox.isChecked
             config.recordAudioWhileScreenOff = audioScreenOffCheckBox.isChecked
             config.acceptExternalRecordingControl = externalRecordingCheckBox.isChecked
+            config.captureUnlockPhoto = unlockPhotoCheckBox.isChecked
+            config.unlockPhotoRear = unlockPhotoRearCheckBox.isChecked
+            config.unlockPhotoFront = unlockPhotoFrontCheckBox.isChecked
+            config.acceptExternalPhotoControl = externalPhotoCheckBox.isChecked
+
+            // 使えるカメラが無いときは選びようがないので、保存済みの値をそのまま残す。
+            selectedSize(unlockPhotoRearSpinner, rearSizes)?.let { config.unlockPhotoRearSize = it }
+            selectedSize(unlockPhotoFrontSpinner, frontSizes)?.let {
+                config.unlockPhotoFrontSize = it
+            }
 
             // 空欄や範囲外はそのまま使わず、扱える値へ丸めて画面へ返す。
             val interval = Config.clampLocationInterval(
@@ -188,6 +223,13 @@ class MainActivity : AppCompatActivity() {
             config.chromeHistoryIntervalSeconds = chromeHistoryInterval
             chromeHistoryIntervalInput.setText(chromeHistoryInterval.toString())
 
+            val unlockPhotoMinInterval = Config.clampUnlockPhotoMinInterval(
+                unlockPhotoMinIntervalInput.text.toString().toIntOrNull()
+                    ?: Config.DEFAULT_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES
+            )
+            config.unlockPhotoMinIntervalMinutes = unlockPhotoMinInterval
+            unlockPhotoMinIntervalInput.setText(unlockPhotoMinInterval.toString())
+
             val exportInterval = Config.clampExportInterval(
                 exportIntervalInput.text.toString().toIntOrNull()
                     ?: Config.DEFAULT_EXPORT_INTERVAL_MINUTES
@@ -196,8 +238,8 @@ class MainActivity : AppCompatActivity() {
             exportIntervalInput.setText(exportInterval.toString())
 
             // 収集中なら、新しい設定で購読し直させる。
-            // マイクつきの常駐を掴めるのはここ（画面が前に出ている）だけなので、
-            // 音声や外部からの録音操作をオンにしたときは、この経路が唯一の始まりどころになる。
+            // マイクやカメラつきの常駐を掴めるのはここ（画面が前に出ている）だけなので、
+            // 音声・撮影・外部からの操作をオンにしたときは、この経路が唯一の始まりどころになる。
             AutologService.reloadSettings(this)
             updateStatus()
         }
@@ -235,6 +277,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.permission_microphone).setOnClickListener {
             requestMicrophonePermission()
         }
+        findViewById<Button>(R.id.permission_camera).setOnClickListener {
+            requestCameraPermission()
+        }
         findViewById<Button>(R.id.permission_battery).setOnClickListener {
             requestIgnoreBatteryOptimizations()
         }
@@ -253,23 +298,26 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        rearmMicrophone()
+        rearmMicrophoneAndCamera()
         updateStatus()
     }
 
     /**
-     * マイクつきの常駐を掴み直す。
+     * マイクつき・カメラつきの常駐を掴み直す。
      *
-     * マイクを使う常駐は、アプリがバックグラウンドにいる間は開始できない。
-     * 端末の再起動から始まった常駐はマイクを持てないので、音声だけ記録されない。
+     * マイクとカメラを使う常駐は、アプリがバックグラウンドにいる間は開始できない。
+     * 端末の再起動から始まった常駐はどちらも持てないので、音声と写真だけ記録されない。
      * この画面が見えているいまなら掴めるので、必要なら掴み直させる。
      *
-     * これが再起動後に音声が戻る唯一の道になる。Tasker から手動録音を使うときは、
-     * Tasker が起動時にこの画面を一度開くことで、ここを通す。
+     * これが再起動後に音声と撮影が戻る唯一の道になる。Tasker から手動録音や
+     * 撮影を使うときは、Tasker が起動時にこの画面を一度開くことで、ここを通す。
      */
-    private fun rearmMicrophone() {
-        if (!config.recordAudio && !config.acceptExternalRecordingControl) return
-        if (!hasMicrophonePermission()) return
+    private fun rearmMicrophoneAndCamera() {
+        val needsMicrophone = (config.recordAudio || config.acceptExternalRecordingControl) &&
+            hasMicrophonePermission()
+        val needsCamera = (config.captureUnlockPhoto || config.acceptExternalPhotoControl) &&
+            hasCameraPermission()
+        if (!needsMicrophone && !needsCamera) return
         if (!AutologService.isRunning(this)) {
             // 再起動の直後に Tasker がこの画面を開くと、BootReceiver が常駐を
             // 始めるより先に来ることがある（BOOT_COMPLETED は受け手へ順に配られ、
@@ -280,8 +328,69 @@ class MainActivity : AppCompatActivity() {
             AutologService.startIfEnabled(this)
             return
         }
-        if (AutologService.isMicrophoneForegroundActive()) return
+        val missing = (needsMicrophone && !AutologService.isMicrophoneForegroundActive()) ||
+            (needsCamera && !AutologService.isCameraForegroundActive())
+        if (!missing) return
         AutologService.reloadSettings(this)
+    }
+
+    /**
+     * 画質のプルダウンを、そのカメラで実際に撮れる大きさで埋める。
+     *
+     * **選べる値は端末ごとに、さらに背面と前面でも違う。** だから決め打ちの一覧を
+     * 持たず、カメラへ問い合わせる（Tasker 側では、この一覧に無い値を入れると
+     * 黙って効かないという落とし穴になっていた）。
+     *
+     * 初めて開いたときは、既定の大きさに最も近いものを選んでおく。
+     * そのカメラが無ければ使えないことを出して、選べないようにする。
+     *
+     * 返すのは並べた順の一覧。保存するときに選択位置から引くのに使う。
+     */
+    private fun fillSizeSpinner(
+        spinner: Spinner,
+        facing: CameraCapture.Facing,
+        saved: String,
+    ): List<Size> {
+        val sizes = CameraCapture.availableSizes(this, facing)
+        if (sizes.isEmpty()) {
+            spinner.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf(getString(R.string.photo_size_unavailable)),
+            )
+            spinner.isEnabled = false
+            return sizes
+        }
+
+        spinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            sizes.map { sizeLabel(it) },
+        )
+        val parsed = CameraCapture.parseSize(saved)
+        val exact = sizes.indexOfFirst { it == parsed }
+        val index = if (exact >= 0) {
+            exact
+        } else {
+            val nearest = CameraCapture.pickSize(sizes, parsed ?: CameraCapture.defaultSize())
+            sizes.indexOf(nearest).coerceAtLeast(0)
+        }
+        spinner.setSelection(index)
+        return sizes
+    }
+
+    /** プルダウンで選ばれている大きさ。選べるものが無ければ null。 */
+    private fun selectedSize(spinner: Spinner, sizes: List<Size>): String? {
+        if (sizes.isEmpty()) return null
+        val index = spinner.selectedItemPosition
+        if (index < 0 || index >= sizes.size) return null
+        return CameraCapture.formatSize(sizes[index])
+    }
+
+    /** 例: 1920x1280（2.5 MP） */
+    private fun sizeLabel(size: Size): String {
+        val megaPixels = size.width.toLong() * size.height / 1_000_000.0
+        return String.format(Locale.US, "%dx%d（%.1f MP）", size.width, size.height, megaPixels)
     }
 
     /**
@@ -394,17 +503,25 @@ class MainActivity : AppCompatActivity() {
             appendLine("位置情報:             ${mark(hasLocationPermission())}")
             appendLine("位置情報(常に許可):   ${mark(hasBackgroundLocationPermission())}")
             appendLine("マイク:               ${mark(hasMicrophonePermission())}")
+            appendLine("カメラ:               ${mark(hasCameraPermission())}")
             appendLine("バッテリー最適化除外: ${mark(isIgnoringBatteryOptimizations())}")
             appendLine()
             appendLine("記録する種類: ${enabledCollectTypes()}")
             if (config.recordAudio || config.acceptExternalRecordingControl) {
                 appendLine("音声:         ${audioStatus()}")
             }
+            if (config.captureUnlockPhoto || config.acceptExternalPhotoControl) {
+                appendLine("写真:         ${photoStatus()}")
+            }
             manualRecordingStatus()?.let { appendLine("手動録音:     $it") }
             appendLine()
             appendLine("書き出し先: ${SharedStorage.eventsDir}")
             appendLine("GPX:        ${SharedStorage.gpsLogDir}")
             appendLine("音声:       ${SharedStorage.audioDir}")
+            // 置き場は config.env で動かせる。どこへ書いているかを見えるようにする
+            // （同期スクリプトの glob と揃っているかは、ここを見て確かめる）。
+            appendLine("写真(背面): ${SharedStorage.tpulRearDir}")
+            appendLine("写真(前面): ${SharedStorage.tpulFrontDir}")
             append("取り込みは Termux の autolog が行います")
 
             // 落ちた記録があれば気づけるようにする。
@@ -451,6 +568,24 @@ class MainActivity : AppCompatActivity() {
     private fun hasMicrophonePermission(): Boolean =
         checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun hasCameraPermission(): Boolean =
+        checkSelfPermission(android.Manifest.permission.CAMERA) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * カメラを許可してもらう。
+     *
+     * マイクと同じく、他のボタンにまとめない。ラベルと実際に出るダイアログを
+     * 揃えておくため。
+     */
+    private fun requestCameraPermission() {
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(android.Manifest.permission.CAMERA),
+            REQUEST_PERMISSIONS,
+        )
+    }
 
     /**
      * マイクを許可してもらう。
@@ -502,6 +637,7 @@ class MainActivity : AppCompatActivity() {
             if (config.captureScreenshots) add("スクショ")
             if (config.recordLocation) add("位置情報")
             if (config.recordAudio) add("音声")
+            if (config.captureUnlockPhoto) add("解除時の写真")
         }
         return if (enabled.isEmpty()) "端末の利用のみ" else enabled.joinToString("・")
     }
@@ -527,6 +663,32 @@ class MainActivity : AppCompatActivity() {
         if (at == 0L) return "録音中（まだ録れていません）"
         val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(at))
         return "録音中（最後に録れたのは $stamp）"
+    }
+
+    /**
+     * 写真が実際に撮れているか。
+     *
+     * 音声と同じで、再起動のあとはカメラを掴めず、設定はオンなのに撮れていない
+     * 状態になる。それを黙って続けないよう、掴めているかと直近の結果を出す。
+     */
+    private fun photoStatus(): String {
+        if (!AutologService.isCameraForegroundActive()) {
+            return "休止（アプリを開くと戻ります）"
+        }
+        if (CameraCapture.isCapturing) {
+            return "撮影中（${clock(CameraCapture.capturingSince)} から）"
+        }
+        if (!config.captureUnlockPhoto) {
+            // ロック解除時の撮影はオフで、外部からの撮影のためにカメラを掴んでいる。
+            return "待機中（外部からの撮影操作を受け付けます）"
+        }
+        val failure = CameraCapture.lastFailure
+        if (failure.isNotEmpty()) return "待機中（直近の失敗: $failure）"
+
+        val at = CameraCapture.lastCapturedAt
+        if (at == 0L) return "待機中（まだ撮れていません）"
+        val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(at))
+        return "待機中（最後に撮れたのは $stamp）"
     }
 
     /** 手動録音の状況。録っていなくて失敗も無ければ出さない。 */
