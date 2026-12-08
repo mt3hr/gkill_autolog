@@ -57,6 +57,24 @@ type Options struct {
 	ChromeAddr string
 	// ChromeToken は Chrome 拡張との共有トークン。空なら受け口を開かない。
 	ChromeToken string
+
+	// SkipBrowsing, SkipPlayback は集めない対象（Chrome の閲覧・再生）。
+	// 止めた種別も 2xx で受け取って捨てる。4xx を返すと拡張が件数を半分に絞る処理に入り、
+	// 送信待ちが詰まる（autolog-chrome-ext）。両方止めたら受け口を開かない。
+	SkipBrowsing bool
+	SkipPlayback bool
+}
+
+// discarded は受け取って捨てる種別を返す。
+func (o Options) discarded() map[rawlog.EventType]bool {
+	discard := map[rawlog.EventType]bool{}
+	if o.SkipBrowsing {
+		discard[rawlog.EventBrowserView] = true
+	}
+	if o.SkipPlayback {
+		discard[rawlog.EventMediaPlay] = true
+	}
+	return discard
 }
 
 // Run は受け口を開き、ctx が終わるまで待ち受ける。
@@ -64,11 +82,13 @@ func Run(ctx context.Context, store *rawlog.Store, opts Options, logger *slog.Lo
 	group, groupCtx := errgroup.WithContext(ctx)
 	started := 0
 
-	if opts.ChromeToken == "" {
+	if opts.SkipBrowsing && opts.SkipPlayback {
+		logger.Info("Chrome の閲覧も再生も集めない設定のため、Chrome 拡張の受け口を開かない")
+	} else if opts.ChromeToken == "" {
 		logger.Warn("共有トークンが未設定のため Chrome 拡張の受け口を開かない", "addr", opts.ChromeAddr)
 	} else {
 		started++
-		handler := newHandler(store, logger, opts.ChromeToken, deviceFixed(opts.LocalDevice))
+		handler := newHandler(store, logger, opts.ChromeToken, deviceFixed(opts.LocalDevice), opts.discarded())
 		group.Go(func() error {
 			return serve(groupCtx, "chrome", opts.ChromeAddr, "/ingest", handler, logger)
 		})
@@ -137,7 +157,9 @@ func deviceFixed(device rawlog.Device) deviceResolver {
 }
 
 // newHandler は受け口のハンドラを作る。
-func newHandler(store *rawlog.Store, logger *slog.Logger, token string, resolveDevice deviceResolver) http.Handler {
+//
+// discard の種別は検査まではするが保存しない（集めない設定の対象）。応答は保存したときと同じ 2xx。
+func newHandler(store *rawlog.Store, logger *slog.Logger, token string, resolveDevice deviceResolver, discard map[rawlog.EventType]bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setCORSHeaders(w)
 
@@ -178,14 +200,28 @@ func newHandler(store *rawlog.Store, logger *slog.Logger, token string, resolveD
 			}
 		}
 
-		inserted, err := store.PutBatch(r.Context(), request.Events)
-		if err != nil {
-			logger.Error("受信したイベントを保存できなかった", "count", len(request.Events), "error", err)
-			http.Error(w, "failed to store events", http.StatusInternalServerError)
-			return
+		keep := make([]*rawlog.Event, 0, len(request.Events))
+		for _, event := range request.Events {
+			if !discard[event.EventType] {
+				keep = append(keep, event)
+			}
 		}
-		if inserted != len(request.Events) {
-			logger.Debug("再送分を除いて保存した", "inserted", inserted, "accepted", len(request.Events))
+		if dropped := len(request.Events) - len(keep); dropped > 0 {
+			logger.Debug("集めない設定の種別を捨てた", "dropped", dropped)
+		}
+
+		inserted := 0
+		if len(keep) > 0 {
+			var err error
+			inserted, err = store.PutBatch(r.Context(), keep)
+			if err != nil {
+				logger.Error("受信したイベントを保存できなかった", "count", len(keep), "error", err)
+				http.Error(w, "failed to store events", http.StatusInternalServerError)
+				return
+			}
+		}
+		if inserted != len(keep) {
+			logger.Debug("再送分を除いて保存した", "inserted", inserted, "accepted", len(keep))
 		}
 
 		w.Header().Set("Content-Type", "application/json")

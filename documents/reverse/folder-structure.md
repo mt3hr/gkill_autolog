@@ -13,6 +13,7 @@ gkill_autolog/
     ├── autolog/             Go の CLI（収集・取り込み）
     ├── android/             Android 収集アプリ
     ├── chrome_ext/          Chrome 拡張
+    ├── installer/           Windows インストーラー（Inno Setup）
     ├── scripts/             PowerShell スクリプト（設定・取り込み）
     └── tools/               ビルドの小物（Node）
 ```
@@ -35,6 +36,11 @@ autolog/
 ├── cmd/autolog/          サブコマンド
 │   ├── main.go             エントリポイント。タイムゾーンをここで確定させる
 │   ├── cmd_collect.go      collect: 常駐して集める
+│   ├── cmd_tray.go         tray: collect と同じ収集をタスクトレイのアイコン付きで（Windows）
+│   ├── cmd_setup.go        setup detect / apply: インストーラーが呼ぶ
+│   ├── cmd_autostart.go    autostart: タスクの登録・削除・起動・停止（Windows）
+│   ├── output.go           窓なしの exe のログを日ごとのファイルへ向ける
+│   ├── assets/autolog.ico  exe とトレイのアイコン
 │   ├── cmd_import.go       import: 整理して gkill へ取り込む
 │   ├── cmd_screenshot.go   screenshot: 1枚撮る
 │   ├── cmd_status.go       status: 溜まり具合を見る
@@ -51,6 +57,10 @@ autolog/
 │   ├── gkillclient/      gkill の HTTP API クライアント。書き込みの制御もここ
 │   ├── ledger/           書き込み済み台帳
 │   ├── proclock/         多重起動を防ぐ OS ファイルロック
+│   ├── setup/            インストーラーの処理の本体（調べる・設定を書く・つなぐ・タスクを整える）
+│   ├── autostart/        タスクスケジューラのタスク（Windows）
+│   ├── connect/          設定から gkill への接続を組み立てる（3つの入り方）
+│   ├── localgkill/       同じ PC の gkill を API と既存のサブコマンドで整える（端末別の利用者・Auto の rep・スクリーンショット）
 │   └── config/           設定とディレクトリの解決
 └── schema/
     └── event.schema.json 生ログのスキーマ
@@ -85,6 +95,8 @@ cmd/autolog
     ├→ normalize┘
     ├→ gkillclient ─→ ledger
     ├→ proclock
+    ├→ setup ──→ autostart, connect, localgkill
+    ├→ connect ─→ gkillclient
     └→ config ──→ rawlog
 ```
 
@@ -148,6 +160,17 @@ Service Worker は随時停止するので、イベントはいったん `chrome
 `chrome.alarms` でまとめて送ります。送れた分だけ消します。
 積める上限は5000件で、あふれたら古いものから捨てます。
 
+## src/installer — Windows インストーラー
+
+```
+installer/windows/
+└── autolog.iss         Inno Setup 6 のスクリプト（画面と、autolog.exe の呼び出しだけ）
+```
+
+処理は持たず、`autolog setup` と `autolog autostart` を呼ぶだけです（gkill 本体のインストーラーと同じ分け方）。
+BOM 付きの UTF-8・CRLF で保存します（`.gitattributes`）。BOM が無いと ISCC が日本語の文言を化けさせます。
+ビルドは `npm run build_windows_installer`（`build/installer/` に組み立てる。追跡しない）。
+
 ## src/scripts — 運用スクリプト
 
 | スクリプト | 用途 |
@@ -187,6 +210,9 @@ Linux の収集をサービスではなく**ユーザーのユニット**にす�
 | --- | --- |
 | `build_go.mjs` | 指定したプラットフォーム向けに autolog をビルドする |
 | `build_apk.mjs` | 収集アプリの APK を作る。バージョンは package.json から決まる |
+| `build_windows_installer.mjs` | Windows インストーラーを作る（exe と拡張を揃えて ISCC を呼ぶ） |
+| `make_windows_icon.mjs` | exe とトレイのアイコン（`autolog.ico`）を作る |
+| `__tests__/` | 上の小物とインストーラーのテスト（`npm run test_tools`） |
 | `verify_release_artifacts.mjs` | 成果物が狙ったプラットフォーム向けか、中身を見て確かめる |
 
 ### 成果物の中身を必ず確かめる

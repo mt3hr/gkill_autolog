@@ -50,6 +50,9 @@ const (
 
 	// ENDSESSION_LOGOFF が立っていればログオフ、立っていなければシャットダウン。
 	endSessionLogoff = 0x80000000
+	// ENDSESSION_CLOSEAPP は Restart Manager（インストーラーの「使用中のアプリを閉じる」など）からの終了。
+	// ログオフでもシャットダウンでもないので、そう記録してはいけない。
+	endSessionCloseApp = 0x00000001
 
 	wsOverlapped = 0x00000000
 )
@@ -75,6 +78,15 @@ const (
 // ShowWindow を呼ばないので画面には出ない。
 type SessionWatcher struct {
 	events chan SessionEventKind
+
+	// OnEndSession が nil でなければ、終了の知らせ（WM_ENDSESSION）をイベントとして流す代わりに、
+	// 知らせを受けた窓のスレッドからこれを呼び、戻るまで知らせを返さない。
+	// GUI のプロセスは WM_ENDSESSION を返した後いつでも殺されるので、最後の書き出しはこの中で待つ。
+	// kind はログオフかシャットダウン。どちらでもない終了（Restart Manager）では空。Run より前に設定すること。
+	OnEndSession func(kind SessionEventKind)
+
+	// Tray が nil でなければ、この窓にタスクトレイのアイコンを載せる。Run より前に設定すること。
+	Tray *TrayConfig
 }
 
 // NewSessionWatcher はウォッチャを作る。Run を呼ぶまで何もしない。
@@ -101,7 +113,13 @@ func (w *SessionWatcher) Run(ctx context.Context) error {
 
 	instance, _, _ := procGetModuleHandleW.Call(0)
 
+	// アイコンは窓を作った後に用意する。窓を作っている最中に届くメッセージはトレイに触れない。
+	var tray *trayIcon
+
 	wndProc := windows.NewCallback(func(hwnd uintptr, message uint32, wParam uintptr, lParam uintptr) uintptr {
+		if tray != nil && tray.handle(message, lParam) {
+			return 0
+		}
 		switch message {
 		case wmWTSSessionChange:
 			switch wParam {
@@ -131,10 +149,19 @@ func (w *SessionWatcher) Run(ctx context.Context) error {
 
 		case wmEndSession:
 			if wParam != 0 {
-				if lParam&endSessionLogoff != 0 {
-					w.emit(SessionLogoff)
-				} else {
-					w.emit(SessionShutdown)
+				var kind SessionEventKind
+				switch {
+				case lParam&endSessionCloseApp != 0:
+					// Restart Manager からの終了。ログオフでもシャットダウンでもない
+				case lParam&endSessionLogoff != 0:
+					kind = SessionLogoff
+				default:
+					kind = SessionShutdown
+				}
+				if w.OnEndSession != nil {
+					w.OnEndSession(kind)
+				} else if kind != "" {
+					w.emit(kind)
 				}
 			}
 			return 0
@@ -177,6 +204,15 @@ func (w *SessionWatcher) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to register session notification: %w", err)
 	}
 	defer procWTSUnRegisterSessionNotification.Call(hwnd)
+
+	if w.Tray != nil {
+		tray = newTrayIcon(hwnd, w.Tray)
+		tray.add()
+		defer tray.remove()
+		if w.Tray.Ready != nil {
+			w.Tray.Ready(tray.notify)
+		}
+	}
 
 	// ctx が終わったらウィンドウを閉じてメッセージループを抜けさせる。
 	stopped := make(chan struct{})

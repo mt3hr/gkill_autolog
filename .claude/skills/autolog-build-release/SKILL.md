@@ -1,11 +1,11 @@
 ---
 name: autolog-build-release
-description: "gkill_autolog のビルド・配布・テスト実行の約束。npm スクリプトの構成とクロスコンパイル、APK は release 署名固定で versionCode を package.json の version から導くこと（上げ忘れると Android が引き下げを拒んで入れ替えられない）、成果物は中身を見て別プラットフォームでないか検査すること、.gitattributes の改行固定（.ps1 は CRLF、gradlew と .sh は LF）、Go テストと Chrome 拡張テストの走らせ方、本番の gkill に対して試さないことを扱う。package.json・src/tools/build_go.mjs・build_apk.mjs・verify_release_artifacts.mjs・src/android/app/build.gradle.kts・.gitattributes を編集するとき、ビルドやリリースを頼まれたとき必読。「APK を入れ替えられない」「成果物が別プラットフォームのまま」の調査でも必読。"
+description: "gkill_autolog のビルド・配布・テスト実行の約束。npm スクリプトの構成とクロスコンパイル、APK は release 署名固定で versionCode を package.json の version から導くこと（上げ忘れると Android が引き下げを拒んで入れ替えられない）、成果物は中身を見て別プラットフォームでないか検査すること（autologw.exe は GUI サブシステムか）、Windows インストーラー（Inno Setup）は画面と呼び出しだけで処理を autolog setup / autostart に置くこと、.gitattributes の改行固定（.ps1 と .iss は CRLF、gradlew と .sh は LF）、Go テストと Chrome 拡張テストの走らせ方、本番の gkill に対して試さないことを扱う。package.json・src/tools/build_go.mjs・build_apk.mjs・build_windows_installer.mjs・verify_release_artifacts.mjs・src/installer/windows/autolog.iss・src/android/app/build.gradle.kts・.gitattributes を編集するとき、ビルドやリリースを頼まれたとき必読。「APK を入れ替えられない」「成果物が別プラットフォームのまま」の調査でも必読。"
 ---
 
 # ビルド・配布・テストの不変条件
 
-対象: `package.json` / `src/tools/**` / `src/android/**/build.gradle.kts` / `.gitattributes`
+対象: `package.json` / `src/tools/**` / `src/installer/**` / `src/android/**/build.gradle.kts` / `.gitattributes`
 
 **このファイルは全文が、実際に起きた事故の再発防止である。該当作業では飛ばさずに読むこと。**
 
@@ -13,14 +13,16 @@ description: "gkill_autolog のビルド・配布・テスト実行の約束。n
 
 | コマンド | 用途 |
 | --- | --- |
-| `npm run build` | Windows 向けにビルド（`release/windows_amd64/autolog.exe` を出す） |
+| `npm run build` | Windows 向けにビルド（`release/windows_amd64/` に `autolog.exe` と窓なしの `autologw.exe` を出す） |
+| `npm run build_windows_installer` | Windows インストーラーを作る（`build/installer/out/`。Inno Setup 6 の ISCC が要る） |
 | `npm run build_android_arm64` | Android (arm64) 向けにビルド |
 | `npm run build_android_apk` | 収集アプリの APK を作る |
 | `npm run release` | 全プラットフォーム向けにビルドして成果物を検査 |
 | `npm run verify_docs` | 資料の機械検査（入口サイズ・スキル索引・リンク・個人情報 ほか） |
-| `npm test` | `verify_docs` → Go テスト → Chrome 拡張テスト |
+| `npm test` | `verify_docs` → Go テスト → Chrome 拡張テスト → ビルドの小物のテスト |
 | `cd src\autolog && go test ./...` | Go のテスト |
 | `npm run test_chrome_ext` | Chrome 拡張のテスト（Node 標準ランナー + chrome スタブ） |
+| `npm run test_tools` | ビルドの小物とインストーラーのテスト（`src/tools/__tests__/`） |
 | `cd src\android && .\gradlew.bat --% assembleDebug -PversionName=X -PversionCode=N` | APK |
 | `.\src\scripts\check_connection.ps1` | gkill へ繋がるか確認（書き込まない） |
 | `.\src\scripts\run_import.ps1 -DryRun -UntilNow` | 取り込みの内容確認 |
@@ -51,9 +53,36 @@ CGO は使わない（SQLite は純 Go）。
 > Android 向けのつもりが Windows のバイナリ (MZ) になったことがある。
 > **ファイル名では気づけないので、中身を見て確かめる。**
 
+## Windows の exe は2つ作る。autologw.exe は GUI サブシステム
+
+`build_go.mjs` は Windows 向けのとき、同じ `cmd/autolog` から `autolog.exe`（コンソール。インストーラーと手の操作が呼ぶ）と
+`autologw.exe`（`-H windowsgui`。タスクとトレイが起動する）を作る。**`autologw.exe` がコンソールのまま出来ると、
+ログオンのたびに黒い窓が開きっぱなしになる。** `verify_release_artifacts.mjs` が PE の Subsystem を見て止める。
+
+exe のアイコンは `cmd/autolog/assets/autolog.ico`（`src/tools/make_windows_icon.mjs` で作る）を rsrc で `.syso` にして埋め、
+ビルドの後に消す（`.syso` は追跡しない）。rsrc が無ければ警告してアイコンなしで作る。版は `package.json` の version を
+`-X main.version` で埋める（`autolog version`）。
+
+## インストーラーは画面と呼び出しだけ。処理は autolog の setup / autostart
+
+`src/installer/windows/autolog.iss`（Inno Setup 6）は gkill 本体のインストーラーと同じ分け方にしてある。
+何をどの順でするか（止める・設定を書く・つなぐ・確かめる・タスクを登録する・起動する）は
+`autolog setup apply` と `autolog autostart`（`internal/setup`・`internal/autostart`）が持ち、Go のテストで固めてある。
+
+- **`[Code]` に処理を足さない。** 呼ぶのは `autostart stop`・`setup detect`・`setup apply --input`・`autostart unregister` の4つだけ。
+  `src/tools/__tests__/windows_installer.test.mjs` が、呼ぶサブコマンドの実在・画面が渡すキーを `setup apply` が読むこと・
+  `[Code]` に schtasks や DB が無いこと・パスワードをコマンドラインに載せないこと・日英の文言がそろうことを見張る
+- **画面の値はファイルで渡す**（`{tmp}` に書き、`setup apply` が読んだら消す）。コマンドラインはプロセスの一覧から見える
+- **`.iss` は BOM 付きの UTF-8。** BOM が無いと ISCC が ANSI と読んで日本語の文言が化ける
+- **試すときは隠し引数で本番と分ける**（`/AUTOLOGHOME=`・`/TASKPREFIX=`・`/INPUTFILE=`。使い方は `.iss` の先頭）。
+  アンインストーラーには入れたときの引数が渡らないので、記録の置き場とタスク名の接頭辞は HKCU のレジストリに残して使う。
+  Git Bash から `/VERYSILENT` などを渡すとパスに書き換えられるので、PowerShell から起動する
+- **設定（`setup apply`）に失敗したら終了コード 10。** ファイルは入っているので、直してもう一度入れればよい
+- `npm run release` は `build_x_compile` の後に `build_windows_installer.mjs --release` を呼び、出来た exe を作り直さずに使う
+
 ## `.gitattributes` の改行固定を崩さない
 
-`*.ps1 text eol=crlf`（PowerShell 5.1 の実行環境）/ `*.sh`・`gradlew` は `text eol=lf`
+`*.ps1 text eol=crlf`（PowerShell 5.1 の実行環境）・`*.iss text eol=crlf`（Inno Setup）/ `*.sh`・`gradlew` は `text eol=lf`
 （そうでないと実行できない）。`*.apk` `*.jar` などは binary。
 
 **作業ツリーは CRLF になっている**（`core.autocrlf` の過去のチェックアウトによる）。

@@ -74,7 +74,7 @@ func browserViewEvent(eventID, url string, start time.Time, seconds int) map[str
 
 func TestChromeEndpointStoresEventsWithLocalDevice(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	rec := postEvents(t, handler, testToken, Request{})
 	if rec.Code != http.StatusOK {
@@ -118,7 +118,7 @@ func TestChromeEndpointStoresEventsWithLocalDevice(t *testing.T) {
 
 func TestChromeEndpointOverridesClaimedDevice(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	event := browserViewEvent("view-1", "https://example.com/", baseTime(), 60)
 	event["device"] = "Phone"
@@ -139,7 +139,7 @@ func TestChromeEndpointOverridesClaimedDevice(t *testing.T) {
 
 func TestResendIsIdempotent(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	body := map[string]any{"events": []any{
 		browserViewEvent("view-1", "https://example.com/", baseTime(), 60),
@@ -174,7 +174,7 @@ func TestResendIsIdempotent(t *testing.T) {
 
 func TestTokenIsRequired(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 	body := map[string]any{"events": []any{
 		browserViewEvent("view-1", "https://example.com/", baseTime(), 60),
 	}}
@@ -207,7 +207,7 @@ func TestTokenIsRequired(t *testing.T) {
 
 func TestInvalidEventsAreRejectedWholesale(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	valid := browserViewEvent("view-1", "https://example.com/", baseTime(), 60)
 	invalid := browserViewEvent("", "https://example.com/bad", baseTime(), 60)
@@ -228,7 +228,7 @@ func TestInvalidEventsAreRejectedWholesale(t *testing.T) {
 
 func TestUnsupportedSchemaVersionIsRejected(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	event := browserViewEvent("view-1", "https://example.com/", baseTime(), 60)
 	event["schema_version"] = 99
@@ -241,7 +241,7 @@ func TestUnsupportedSchemaVersionIsRejected(t *testing.T) {
 
 func TestMalformedJSONIsRejected(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	req := httptest.NewRequest(http.MethodPost, "/ingest", bytes.NewReader([]byte("{not json")))
 	req.Header.Set("Authorization", "Bearer "+testToken)
@@ -294,7 +294,7 @@ func bodyOfExactSize(t *testing.T, eventID string, size int) []byte {
 // 巨大な本文で受け口が読み続けないことをここで固定しておく。
 func TestBodySizeLimit(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	rec := postRaw(t, handler, bodyOfExactSize(t, "view-at-limit", maxBodyBytes))
 	if rec.Code != http.StatusOK {
@@ -320,7 +320,7 @@ func TestBodySizeLimit(t *testing.T) {
 // 全体を失敗させれば拡張はまとめて再送してくるので取りこぼさない。
 func TestNullEventIsRejectedWholesale(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	valid := browserViewEvent("view-1", "https://example.com/", baseTime(), 60)
 	rec := postEvents(t, handler, testToken, map[string]any{"events": []any{valid, nil}})
@@ -342,7 +342,7 @@ func TestNullEventIsRejectedWholesale(t *testing.T) {
 // このフィールドを付ける前の拡張からの送信を捨てないため。
 func TestOmittedSchemaVersionIsFilled(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	event := browserViewEvent("view-1", "https://example.com/", baseTime(), 60)
 	delete(event, "schema_version")
@@ -394,7 +394,7 @@ func (c *addrCapture) WithGroup(string) slog.Handler      { return c }
 // mux は serve が組み立てるので、実際にポートを開いて HTTP 越しに確かめる。
 func TestServeRoutesOnlyIngestPath(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	capture := &addrCapture{ch: make(chan string, 1)}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -462,7 +462,7 @@ func TestServeRoutesOnlyIngestPath(t *testing.T) {
 
 func TestCORSHeadersArePresent(t *testing.T) {
 	store := newTestStore(t)
-	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")))
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
 
 	// Chrome 拡張の fetch はプリフライトを送るため、認証前にヘッダが付いている必要がある。
 	rec := postEvents(t, handler, "", Request{})
@@ -477,5 +477,35 @@ func TestCORSHeadersArePresent(t *testing.T) {
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Headers"); got == "" {
 		t.Error("Access-Control-Allow-Headers が無い")
+	}
+}
+
+// 集めない設定の種別も 2xx で受け取って捨てる。4xx を返すと拡張が件数を半分に絞る処理に入り、
+// 送信待ちが詰まる。
+func TestChromeEndpointDiscardsSkippedKinds(t *testing.T) {
+	store := newTestStore(t)
+	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")),
+		Options{SkipBrowsing: true}.discarded())
+
+	body := map[string]any{"events": []any{
+		browserViewEvent("view-1", "https://example.com/a", baseTime(), 45),
+	}}
+	rec := postEvents(t, handler, testToken, body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+	var response Response
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("応答を解釈できない: %v (%s)", err, rec.Body)
+	}
+	if response.Accepted != 1 || response.Inserted != 0 {
+		t.Errorf("response = %+v, want accepted=1 inserted=0", response)
+	}
+	events, err := store.Range(context.Background(), rawlog.RangeQuery{})
+	if err != nil {
+		t.Fatalf("Range: %v", err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("捨てるはずの閲覧が %d 件保存された", len(events))
 	}
 }

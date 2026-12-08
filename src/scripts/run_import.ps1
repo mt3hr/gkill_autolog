@@ -100,8 +100,13 @@ Write-Log "autolog: $autolog"
 
 # 書き込み先が決まっているか先に確かめる。
 # 未設定のまま走らせると、全件が失敗して原因が分かりにくい。
-if (-not $DryRun -and -not $env:GKILL_AUTO_PASSWORD_SHA256) {
-    Write-Log 'ERROR GKILL_AUTO_PASSWORD_SHA256 が未設定。.\src\scripts\set_auto_password.ps1 を実行すること'
+# 入り方は2つある（GKILL_AUTH）。今ある利用者へ入る password は GKILL_PASSWORD_SHA256、
+# 端末別の専用利用者へ入る auto_users は GKILL_AUTO_PASSWORD_SHA256 を使う。
+# 値は autolog.env のほか $AUTOLOG_HOME\config.env にも書けるので、そちらがあれば判断を autolog に任せる。
+$autologHome = if ($env:AUTOLOG_HOME) { $env:AUTOLOG_HOME } else { Join-Path $env:LOCALAPPDATA 'gkill_autolog' }
+$hasCredential = $env:GKILL_PASSWORD_SHA256 -or $env:GKILL_AUTO_PASSWORD_SHA256
+if (-not $DryRun -and -not $hasCredential -and -not (Test-Path (Join-Path $autologHome 'config.env'))) {
+    Write-Log 'ERROR gkill へ入るためのパスワードが未設定。.\src\scripts\set_password.ps1（今ある利用者）か .\src\scripts\set_auto_password.ps1（端末別の専用利用者）を実行すること'
     exit 1
 }
 

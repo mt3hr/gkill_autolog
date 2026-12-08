@@ -1,12 +1,12 @@
 ---
 name: autolog-windows-collect
-description: "Windows の常駐収集（src/autolog/internal/collect/・winapi/・shot/・proclock/）の約束。Wi-Fi の SSID 取得には位置情報の許可が要り無いと ERROR_ACCESS_DENIED で空になること、Bluetooth の接続判定は fConnected ではなく SetupAPI で行うこと、停止時の最後の書き出しはロック待ち3秒（Windows は既定5秒でプロセスを殺す）、キューが詰まったらイベントを捨てて操作を遅くしないこと、スクリーンショットは保存後に mtime を撮影時刻へ合わせること、collect と import の多重起動を防ぐファイルロックを扱う。src/autolog/internal/collect/・internal/winapi/・internal/shot/・internal/proclock/・cmd/autolog/cmd_collect.go を編集するとき必読。「SSID が空になる」「ログオフで最後の記録が消える」の調査でも必読。"
+description: "Windows の常駐収集（src/autolog/internal/collect/・winapi/・shot/・proclock/・autostart/）の約束。SSID は位置情報の許可が無いと ERROR_ACCESS_DENIED で空になること、Bluetooth は fConnected でなく SetupAPI で判定すること、停止時の書き出しはロック待ち3秒（Windows は5秒で殺す）、キューが詰まったら捨てること、スクリーンショットの mtime を撮影時刻へ合わせること、多重起動を防ぐファイルロック、窓なしの常駐（autologw.exe tray）は WM_ENDSESSION の中で書き出しを待ち ENDSESSION_CLOSEAPP をシャットダウンと記録しないこと、止めるときは名前付きイベントで頼み schtasks /End は最後の手段にすること、収集する対象は既定で集め「端末の利用」は外せないことを扱う。src/autolog/internal/collect/・internal/winapi/・internal/shot/・internal/proclock/・internal/autostart/・cmd/autolog/cmd_collect.go・cmd_tray.go を編集するとき必読。「SSID が空になる」「ログオフで最後の記録が消える」の調査でも必読。"
 ---
 
 # Windows 収集の不変条件
 
 対象: `src/autolog/internal/collect/**` / `internal/winapi/**` / `internal/shot/**` /
-`internal/proclock/**` / `cmd/autolog/cmd_collect.go` / `cmd_screenshot.go`
+`internal/proclock/**` / `internal/autostart/**` / `cmd/autolog/cmd_collect.go` / `cmd_tray.go` / `cmd_screenshot.go`
 
 **このファイルは全文が、実際に起きた事故の再発防止である。該当作業では飛ばさずに読むこと。**
 
@@ -33,6 +33,53 @@ const finalFlushBusyWait = 3 * time.Second
 
 `finalFlush` は**書けなかった分の持ち越しをしない（失われる）**。これは許容している挙動で、
 未終了セッションは次回起動の `recoverUnfinishedSession` が補う。
+
+## ログオフ・シャットダウンは WM_ENDSESSION の中で書き出しを待つ
+
+user32 を読み込んだプロセスには、コンソールのログオフ・シャットダウンの通知が届かない。
+`signal.NotifyContext` が効くのは Ctrl-C とコンソールを閉じたときだけなので、
+終了の知らせはセッションの監視の窓（`winapi.SessionWatcher`）が受ける。コンソール版の `collect` も
+窓なしの `autologw.exe tray` も同じ経路を通る（`collect/endsession.go`）。
+
+- **知らせの中で待つ。** Windows は WM_ENDSESSION を処理し終えたプロセスをいつでも殺せる。
+  待たずに返すと `collector_stop` と直前の入力が消える。待ちの上限は `endSessionWaitLimit`（4秒。
+  ロック待ち3秒に余裕を足し、5秒の枠に収める）
+- **知らせを受けたらコレクタは監視の終了を待たずに返る。** 知らせを受けたスレッドはメッセージループそのもので、
+  待つ間はループが止まる。止まったループの終了を待つコレクタがいると、書き出しが始まらないまま殺される
+- **`ENDSESSION_CLOSEAPP` をシャットダウンとして記録しない。** Restart Manager（インストーラーの
+  「使用中のアプリを閉じる」）からの終了で、ログオフでもシャットダウンでもない。インストーラーは
+  `CloseApplications=no` にして、止めるのは `autostart stop` に任せる
+- **トレイのアイコンは監視と同じ窓・同じスレッドに載せる。** 終了の知らせを受ける窓を1つにする
+
+## 止めるときは名前付きイベントで頼む。`schtasks /End` は最後の手段
+
+`schtasks /End` は強制終了なので `collector_stop` が残らず、次の起動が recovered lock を書く。
+`autolog autostart stop`（`internal/autostart`）は、記録の置き場ごとの名前付きイベント
+（`cmd/autolog/stop.go` の `stopEventName`）で止めるよう頼み、`collect.lock` が空くのを待つ。
+空かなければそこで初めて `/End` する。
+
+既定の接頭辞のタスク名（`gkill_autolog_import`）は、手で登録した古い取り込みのタスクと重なる。
+**`autostart` は、操作が `autologw.exe` のタスクだけを止め・消す**（`ownedTask`）。手で入れた取り込みを黙って止めない。
+
+## 窓なしの exe には標準出力が無い
+
+`autologw.exe`（`-H windowsgui`）は標準のハンドルが無い。そのときはログと panic を
+`$AUTOLOG_HOME\logs\<サブコマンド>_YYYYMMDD.log` へ書く（`cmd/autolog/output.go`）。
+誤りをメッセージボックスで出すのは、手で起動した `tray` だけ（タスクからの起動で出すと、ログオン直後に誰も見ていない箱が積もる）。
+子プロセス（`schtasks`・`gkill_server`）には `CREATE_NO_WINDOW` を付ける。付けないと黒い窓が一瞬出る。
+
+## 収集する対象は既定で集める。「端末の利用」は外せない
+
+`config.env` の `AUTOLOG_COLLECT_{APP,WIFI,BLUETOOTH,CHARGING,SCREENSHOT,BROWSING,PLAYBACK}`。
+**書いていなければ集める**（`off`・`false`・`0`・`no` だけが止める）。既定を「止める」にすると、
+更新しただけで今まで集めていたものが黙って止まる（Android の記録種別と同じ理由）。
+
+- **「端末の利用」（ロック・解除・ログオン・ログオフ・電源）に切り替えを置かない。**
+  `collector_start`／`collector_stop` がほかの区間を閉じる土台なので、止めると区間が閉じられなくなる
+- 止めた対象のコレクタは起動しない（Wi-Fi・Bluetooth・充電を3つとも止めたら `netPowerCollector` ごと）。
+  Linux も同じキーを読む（キーが黙って効かない環境を作らない）
+- 対象を変えたら収集を止めて起動し直す（`setup apply` がする）。止めるときの `collector_stop` が開いていた区間を閉じる
+- Chrome の閲覧・再生を止めたときの受け口の振る舞いは [autolog-chrome-ext](../autolog-chrome-ext/SKILL.md)
 
 ## キューが詰まったら捨てる
 
@@ -70,7 +117,8 @@ Kyou になる（要件 §10）。
 ## セッション0で動かさない
 
 `cmd/autolog/console_windows.go` —— セッション0で動くようになると入力デスクトップを開けなくなり、
-**スクリーンショットが撮れなくなる**。
+**スクリーンショットが撮れなくなる**。インストール版はタスクの XML（`InteractiveToken`・`LeastPrivilege`。
+`internal/autostart`）で守る。「ログオンしているかどうかにかかわらず実行」へ変えると セッション0 で動く。
 
 ## 関連スキル
 

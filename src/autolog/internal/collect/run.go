@@ -29,10 +29,18 @@ func Run(ctx context.Context, store *rawlog.Store, opts Options, logger *slog.Lo
 
 	emitter := NewEmitter(store, opts.Device, logger)
 
+	// コレクタだけを止める ctx。OS から終了の知らせを受けたときは、
+	// 呼び出し側の ctx を待たずにこれで止め、最後の書き出しを急ぐ。
+	ctx, cancelCollectors := context.WithCancel(ctx)
+	defer cancelCollectors()
+	end := newEndSession(cancelCollectors, opts.Stop)
+	// どの道を通って返っても、終了の知らせの窓を待たせたままにしない。
+	defer end.finished()
+
 	// プラットフォームの判定を recoverUnfinishedSession より先に行う。
 	// 逆にすると、収集できない環境 (Android・macOS) の autolog collect が
 	// 偽の recovered lock を1件書いてからエラー終了する。
-	collectorFns, err := newPlatformCollectors(emitter, opts, logger)
+	collectorFns, err := newPlatformCollectors(emitter, opts, logger, end)
 	if err != nil {
 		return err
 	}
@@ -68,6 +76,8 @@ func Run(ctx context.Context, store *rawlog.Store, opts Options, logger *slog.Lo
 	if emitterErr := <-emitterDone; emitterErr != nil && !errors.Is(emitterErr, context.Canceled) {
 		err = errors.Join(err, emitterErr)
 	}
+	// 最後の書き出しが済んだ。終了の知らせを受けた窓は、これを待ってから返る。
+	end.finished()
 	if errors.Is(err, context.Canceled) {
 		return nil
 	}

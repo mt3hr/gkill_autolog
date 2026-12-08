@@ -10,6 +10,7 @@
 | Chrome 拡張 | なし（そのまま読み込める。テストは Node の標準ランナー） |
 | スクリプト | Windows PowerShell 5.1 または PowerShell 7（Linux は POSIX sh と systemd） |
 | 端末別ユーザーの作成 | PATH に通った `sqlite3` |
+| Windows インストーラー | Inno Setup 6（`ISCC.exe`。`winget install JRSoftware.InnoSetup`）。exe にアイコンを埋めるなら rsrc（`go install github.com/akavel/rsrc@latest`） |
 
 **最初に一度 `npm install` を実行してください。** ビルドの npm スクリプトは
 `cross-env` などの devDependencies を使うため、これが無いと最初の

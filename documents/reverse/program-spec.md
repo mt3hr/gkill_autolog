@@ -9,7 +9,7 @@
 [収集]                    [保管]              [整理]           [書き込み]
 Windows collect ──┐
 Chrome 拡張 ──────┼──→  raw.db  ──→  normalize  ──→  gkill HTTP API
-Android アプリ ───┘    (追記専用)      (提案)         (端末別ユーザー)
+Android アプリ ───┘    (追記専用)      (提案)         (取り込み先の利用者)
    └→ JSONL → inbox                                      │
                                                     ledger.db
                                                     (書き込み済み)
@@ -23,15 +23,20 @@ gkill へ入れるのは同期スクリプトの役目です。
 | コマンド | 何をするか |
 | --- | --- |
 | `autolog collect` | 常駐して集める。Chrome 拡張の受け口も開く |
+| `autolog tray` | `collect` と同じ収集を、タスクトレイのアイコン付きで行う（Windows。窓なしの `autologw.exe` から起動する） |
 | `autolog import` | 生ログを整理して gkill へ取り込む |
 | `autolog screenshot` | スクリーンショットを1枚撮る |
 | `autolog status` | 生ログの溜まり具合と処理カーソルを表示する |
+| `autolog version` | 版を表示する（`package.json` の version をビルドで埋める） |
+| `autolog setup detect` / `setup apply` | インストーラーが呼ぶ。今の設定と同じ PC の gkill を調べる／画面の値で設定・接続・タスクを整える |
+| `autolog autostart register` / `unregister` / `start` / `stop` | タスク（ログオン時の常駐・毎日の取り込み）を扱う（Windows） |
 
 ### フラグ
 
 | コマンド | フラグ | 既定 | 何をするか |
 | --- | --- | --- | --- |
-| `collect` `import` | `--log` | `info` | ログレベル (debug, info, warn, error) |
+| すべて | `--home` | `AUTOLOG_HOME` | 記録の置き場。タスクの XML には環境変数を書けないので、タスクはこれで渡す |
+| `collect` `tray` `import` | `--log` | `info` | ログレベル (debug, info, warn, error) |
 | `collect` | `--no-screenshot` | オフ | 定期撮影をしない。タスクスケジューラから `screenshot` を回すとき |
 | `collect` | `--screenshot-interval` | 1時間 | 撮影間隔。`AUTOLOG_SCREENSHOT_INTERVAL` より優先する |
 | `import` | `--dry-run` | オフ | gkill を呼ばず、書き込む予定だけを表示する |
@@ -39,6 +44,9 @@ gkill へ入れるのは同期スクリプトの役目です。
 | `import` | `--cutoff` | 直近の午前4時 | 上限時刻 (RFC3339) |
 | `import` | `--since` | 前回のカーソル | 開始位置 (RFC3339) |
 | `import` | `--dump-proposals` | なし | 提案を `proposals.jsonl` として書き出すディレクトリ |
+| `import` | `--screenshots` | オフ | 取り込みの後に、スクリーンショットを同じ PC の gkill へ取り込む（`GKILL_LOCAL_SCREENSHOT_DIR` へ運んで `gkill_server idf`） |
+| `setup` `autostart` | `--task_prefix` | `gkill_autolog` | タスク名の接頭辞（試験で本番と分けるとき） |
+| `setup apply` | `--input` | なし | 画面で決めた値（key=value）のファイル。読んだら消す |
 | `screenshot` | `--at` | 現在時刻 | 撮影時刻として記録する日時 (`2006-01-02T15:04:05`) |
 | `status` | `--since` | `24h` | 集計開始位置。期間 (`24h`, `7d`) か RFC3339 の時刻 |
 | `status` | `--dump` | オフ | 件数だけでなくイベントの中身も表示する |
@@ -520,7 +528,17 @@ HTTP 200 でも `errors` に中身が入ることがあります。
 `create_device` に端末名が入ります。
 
 `rep_name` は送っても無視されます（追加ユースケースが書き込み用リポジトリ固定のため）。
-書き分けは端末別ユーザーで行います。
+書き分けは書き込む利用者で行います。
+
+### 入り方は2つ（`GKILL_AUTH`）
+
+| `GKILL_AUTH` | 書き込む先 | 入り方 |
+|---|---|---|
+| `auto_users` | 端末別の専用利用者（インストーラーの既定） | `GKILL_AUTO_USER_PREFIX` + 端末名と `GKILL_AUTO_PASSWORD_SHA256` で `/api/login` |
+| `password` | 今ある利用者 | `GKILL_USER` と `GKILL_PASSWORD_SHA256` で `/api/login` |
+
+`GKILL_AUTH` が無い設定は、接頭辞と共通のパスワードがあれば `auto_users`、無ければ `password` と読みます。
+接続の組み立ては `internal/connect` の1か所です。
 
 ### ログインの失敗は繰り返さない
 
@@ -607,6 +625,53 @@ URLog のサーバ側フェッチやログイン枠を浪費しないためと�
 
 端末をまたぐ受け口は持ちません。
 
+収集する対象で Chrome の閲覧・再生を止めたときも、その種別は 2xx で受けて捨てます
+（4xx を返すと拡張が送信待ちを減らせなくなるため）。閲覧も再生も止めたら受け口を開きません。
+
+## internal/setup・internal/autostart — Windows への導入
+
+インストーラー（`src/installer/windows/autolog.iss`）は画面と呼び出しだけを持ち、処理はここにあります。
+
+`setup detect` は、今の `config.env`・同じ PC の gkill（gkill のインストーラーが HKCU に残す場所と、応答した待ち受け）・
+手で登録した古いタスクとその `autolog.env`・設定を上書きしてしまう環境変数を、1行ずつ `key=value` で出します。
+
+`setup apply` は次の順に進めます。何度通してもよい作りです（修復・更新・設定の変更も同じ手順）。
+
+1. 書く値を決める（端末名は、既に決まっていれば変えない。手で入れた環境の値を引き継ぐ）。
+   同じ PC の端末別の専用利用者なら、ここで gkill を整える（下の「同じ PC の gkill を整える」）
+2. 入れることを1回だけ確かめる（ここで失敗したら何も止めず、何も書かない）
+3. 収集を穏やかに止める（手で登録した古い収集のタスクも止める）
+4. `config.env` を書く（BOM 付きの UTF-8。知らないキーとコメントは残す）
+5. Chrome 拡張のフォルダに `installed_settings.json`（受け口の URL・トークン・revision）を書く
+6. 古いタスクを消し、新しいタスクを登録する
+7. 常駐のタスクを起動し、収集が始まるまで待つ
+
+タスクは2つです。`<接頭辞>_tray` はログオン時に `autologw.exe tray`、`<接頭辞>_import` は毎日決めた時刻に
+`autologw.exe import --until-now`（起動し損ねたら次に起動したとき。スクリーンショットの運び先があれば `--screenshots` 付き）。
+どちらも対話セッションで、管理者権限なしで動きます。
+
+止めるときは、記録の置き場ごとの名前付きイベントで止めるよう頼み、`collect.lock` が空くのを待ちます。
+`schtasks /End`（強制終了）は最後の手段です。
+
+### 同じ PC の gkill を整える（internal/localgkill）
+
+gkill 本体に手を入れず、gkill の DB も直接は読みません。起動中の gkill の HTTP API に管理者で1回だけ入り
+（パスワードは保存しない）、次の順に進めます。何度通しても同じ結果になります。
+
+1. `get_server_configs` で利用者と全利用者の rep を読む。記録を見せる利用者は、指定が無ければ gkill の自動ログインと同じ条件で決める
+2. 端末別の専用利用者（接頭辞が無ければ `<記録を見せる利用者>_auto_` + 端末名）が無ければ `add_user`（gkill が既定の rep と空のファイルを作る）
+3. その利用者の書き込み先のうち TimeIs・URLog・Kmemo・タグを、gkill が作ったまま空のものだけ `Auto<種別>_<端末名>.db` へ付け替える（`update_user_reps`）。
+   gkill は rep の名前をファイル名から付けるので、これで名前が `Auto` で始まる
+4. 作ったか、autolog の手元にパスワードが無ければ、乱数のパスワードを決める（`reset_password`・`set_new_password`）
+5. 記録を見せる利用者に、同じファイルを指す読み取り専用の rep と、スクリーンショットのフォルダ `AutoScreenshot_<端末名>` の rep を足す。
+   `update_user_reps` は全件置換なので、今の rep に足したものを渡す。同じファイルを（パターンで）指す rep が既にあれば足さない
+
+管理者のパスワードが分からないときは、gkill の既存の `gkill_server reset_password <管理者>` の出力からトークンを読み、
+乱数で決め直してから入ります（決め直したパスワードは保存しない）。
+
+取り込みの `--screenshots` は、撮りためたスクリーンショットを `GKILL_LOCAL_SCREENSHOT_DIR` の `YYYY-MM` の下へ mtime を保って運び、
+`gkill_server idf` で登録します。
+
 ## internal/config — 設定
 
 優先順位は次のとおりです。
@@ -628,7 +693,13 @@ URLog のサーバ側フェッチやログイン枠を浪費しないためと�
 Android では省略時に `/sdcard/gkill_autolog` になります。
 Android 以外では空で、受け渡しそのものを行いません。
 
-`AUTOLOG_HOME` も同じ理由で、実質的に環境変数だけで決まります。
+`AUTOLOG_HOME` も同じ理由で、実質的に環境変数だけで決まります（`--home` を付けたときはそちらが優先します）。
+
+### 収集する対象
+
+`AUTOLOG_COLLECT_{APP,WIFI,BLUETOOTH,CHARGING,SCREENSHOT,BROWSING,PLAYBACK}` に `off`（`false`・`0`・`no`）を書くと、
+その対象を集めません。**書いていなければ集めます。** 端末を使っていた時間（ロック・解除・ログオン・ログオフ・電源）は
+ほかの区間を閉じる土台なので、止められません。
 
 ### 端末名の既定値
 

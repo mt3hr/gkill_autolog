@@ -16,9 +16,13 @@ src/chrome_ext/installed_settings.json
 *.dll
 *.so
 *.dylib
+# exe のアイコン。src/tools/build_go.mjs が rsrc で作り、ビルドの後に消す。
+*.syso
 # npm run build 系が出すビルド成果物。
 # android/arm64 のバイナリは拡張子が無いのでディレクトリごと指定する。
 /release/
+# インストーラーの組み立て場所（src/tools/build_windows_installer.mjs が作る）。
+/build/
 
 # Go のローカルワークスペース。環境ごとに違うので共有しない。
 go.work

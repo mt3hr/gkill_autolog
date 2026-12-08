@@ -21,6 +21,7 @@
 | [`autolog/`](autolog/) | Go の CLI。収集と取り込み。`go.mod` はここ |
 | [`android/`](android/) | Android の収集アプリ。集めて共有ストレージへ書き出すだけ |
 | [`chrome_ext/`](chrome_ext/) | Chrome 拡張 (Manifest V3)。閲覧と再生を送る |
+| [`installer/`](installer/) | Windows インストーラー (Inno Setup)。画面と呼び出しだけで、処理は `setup`・`autostart` |
 | [`scripts/`](scripts/) | PowerShell スクリプト。設定・取り込みの起動・切り分け。`linux/` に sh と systemd のユニット |
 | [`tools/`](tools/) | ビルドの小物 (Node)。npm スクリプトから呼ばれる |
 
@@ -40,15 +41,20 @@
 | `ledger` | 書き込み済み台帳 |
 | `config` | 設定とディレクトリの解決 |
 | `proclock` | 多重起動を防ぐファイルロック (collect / import) |
+| `setup` | インストーラーの処理の本体。調べる (`setup detect`) と、設定・接続・タスクを整える (`setup apply`) |
+| `autostart` | タスクスケジューラのタスク（ログオン時の常駐・毎日の取り込み）と穏やかな停止 (Windows) |
+| `connect` | 設定から gkill への接続を組み立てる（`auto_users`・`password`） |
+| `localgkill` | 同じ PC の gkill を API と既存のサブコマンドで整える（端末別の専用利用者・`Auto` の rep・スクリーンショットの登録） |
 
 ## ビルドとテスト
 
 ```powershell
-npm run build                # Windows (amd64) 向け
+npm run build                # Windows (amd64) 向け（autolog.exe と窓なしの autologw.exe）
+npm run build_windows_installer  # Windows インストーラー（Inno Setup 6 が要る）
 npm run build_linux_amd64    # Linux (amd64) 向け
 npm run build_android_arm64  # Android (arm64) 向け
 
-npm test                     # 資料の検査・別プラットフォームの型検査・Go と Chrome 拡張のテスト
+npm test                     # 資料の検査・別プラットフォームの型検査・Go と Chrome 拡張とビルドの小物のテスト
 npm run vet_linux            # Linux 向けの型検査だけ
 npm run vet_android          # Android 向けの型検査だけ (linux && !android の抜けを捕まえる)
 cd autolog

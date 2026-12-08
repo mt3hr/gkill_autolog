@@ -58,10 +58,41 @@ func newNetPowerCollector(emitter *Emitter, logger *slog.Logger, probes netPower
 		emitter:     emitter,
 		logger:      logger,
 		reobserve:   make(chan struct{}, 1),
-		ssidFn:      probes.ssid,
-		bluetoothFn: probes.bluetooth,
-		chargingFn:  probes.charging,
+		ssidFn:      orNotObserved(probes.ssid),
+		bluetoothFn: orNotObserved(probes.bluetooth),
+		chargingFn:  orNotObserved(probes.charging),
 	}
+}
+
+// orNotObserved は、集めない対象（nil の観測関数）を「取れなかった」と同じ扱いにする。
+// 取れなかった回は何も記録しないので、その種別のイベントは1件も出ない。
+func orNotObserved[T any](fn func() (T, bool)) func() (T, bool) {
+	if fn != nil {
+		return fn
+	}
+	return func() (T, bool) {
+		var zero T
+		return zero, false
+	}
+}
+
+// any は観測関数が1つでもあるかを返す。1つも無ければ接続の収集を起動しない。
+func (p netPowerProbes) any() bool {
+	return p.ssid != nil || p.bluetooth != nil || p.charging != nil
+}
+
+// without は集めない対象の観測関数を外す。
+func (p netPowerProbes) without(targets Targets) netPowerProbes {
+	if targets.SkipWifi {
+		p.ssid = nil
+	}
+	if targets.SkipBluetooth {
+		p.bluetooth = nil
+	}
+	if targets.SkipCharging {
+		p.charging = nil
+	}
+	return p
 }
 
 // requestReobserve は接続状態の取り直しを求める。どのゴルーチンから呼んでもよい。

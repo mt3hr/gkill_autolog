@@ -25,7 +25,7 @@ import (
 // Go では GOOS=android が linux のビルドタグも満たすため。
 // linux だけで分けると Android 向けビルドがこのファイルを取り込み、
 // Termux の autolog が収集を始めてしまう（収集は Kotlin アプリの役目）。
-func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger) ([]collectorFunc, error) {
+func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger, end *endSession) ([]collectorFunc, error) {
 	env := linuxapi.DetectEnvironment()
 
 	// 画面付きのログインセッションでなければ収集しない。
@@ -50,12 +50,19 @@ func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger) 
 	// 開いた区間が永久に閉じず、電源が入っていなかった時間までつながる。
 	watcher := linuxapi.NewSessionWatcher()
 	session := newSessionCollector(emitter, logger, watcher)
+	session.abandon = end.started
 
-	probes, available := newLinuxProbes(opts.Linux, logger)
+	if opts.Tray != nil {
+		logger.Warn("タスクトレイは Windows でだけ出す。Linux では出さない")
+	}
+
+	probes, available := newLinuxProbes(opts.Linux, opts.Targets, logger)
 
 	collectors := []collectorFunc{keepAlive("session", logger, session.run)}
 
-	if window, input, ok := newLinuxWindowInputs(opts.Linux, env, logger); ok {
+	if opts.Targets.SkipApp {
+		logger.Info("アプリの利用は集めない設定になっている")
+	} else if window, input, ok := newLinuxWindowInputs(opts.Linux, env, logger); ok {
 		collector := newWindowCollector(emitter, logger, input, linuxForegroundWindow(window))
 		collectors = append(collectors, keepAlive("window", logger, func(ctx context.Context) error {
 			defer window.Close()
@@ -71,7 +78,7 @@ func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger) 
 		session.onResume = netPower.requestReobserve
 		collectors = append(collectors, keepAlive("netpower", logger, netPower.run))
 	} else {
-		logger.Warn("Wi-Fi・Bluetooth・充電のどれも観測できないため、接続の記録を行わない")
+		logger.Warn("Wi-Fi・Bluetooth・充電のどれも観測しないため、接続の記録を行わない")
 	}
 
 	// 監視の途中で分かった不足は起動時にまとめて出す。
@@ -187,7 +194,7 @@ func keepAlive(name string, logger *slog.Logger, fn collectorFunc) collectorFunc
 // 手段の無い種別は「常に取得失敗」を返す静かな関数に差し替える。
 // 共通側 (netpower.go) は失敗した種別を何もしないだけなので、
 // 15秒ごとに警告が出続けることがなくなる。
-func newLinuxProbes(opts LinuxOptions, logger *slog.Logger) (netPowerProbes, bool) {
+func newLinuxProbes(opts LinuxOptions, targets Targets, logger *slog.Logger) (netPowerProbes, bool) {
 	probes := netPowerProbes{
 		ssid:      func() (string, bool) { return "", false },
 		bluetooth: func() ([]string, bool) { return nil, false },
@@ -195,7 +202,10 @@ func newLinuxProbes(opts LinuxOptions, logger *slog.Logger) (netPowerProbes, boo
 	}
 	var available bool
 
-	if wifi, err := linuxapi.NewWifiSource(opts.SSIDCommand); err != nil {
+	// 集めない対象は、観測の手段を探しもしない（無い手段の警告を出さない）。
+	if targets.SkipWifi {
+		logger.Info("Wi-Fi は集めない設定になっている")
+	} else if wifi, err := linuxapi.NewWifiSource(opts.SSIDCommand); err != nil {
 		logger.Warn("Wi-Fi の SSID を取る手段が無いため記録しない", "error", err)
 	} else {
 		logger.Info("Wi-Fi の観測手段", "backend", wifi.Backend())
@@ -204,7 +214,9 @@ func newLinuxProbes(opts LinuxOptions, logger *slog.Logger) (netPowerProbes, boo
 		available = true
 	}
 
-	if bluetooth, err := linuxapi.NewBluetoothSource(); err != nil {
+	if targets.SkipBluetooth {
+		logger.Info("Bluetooth は集めない設定になっている")
+	} else if bluetooth, err := linuxapi.NewBluetoothSource(); err != nil {
 		logger.Warn("Bluetooth を取る手段が無いため記録しない", "error", err)
 	} else {
 		logger.Info("Bluetooth の観測手段", "backend", bluetooth.Backend())
@@ -213,7 +225,9 @@ func newLinuxProbes(opts LinuxOptions, logger *slog.Logger) (netPowerProbes, boo
 		available = true
 	}
 
-	if power, err := linuxapi.NewPowerSource(); err != nil {
+	if targets.SkipCharging {
+		logger.Info("充電は集めない設定になっている")
+	} else if power, err := linuxapi.NewPowerSource(); err != nil {
 		logger.Warn("充電状態を取る手段が無いため記録しない", "error", err)
 	} else {
 		logger.Info("充電状態の観測手段", "backend", power.Backend())

@@ -25,6 +25,54 @@ type Options struct {
 
 	// Linux は Linux でだけ使う設定。他のプラットフォームでは無視される。
 	Linux LinuxOptions
+
+	// Targets は集める対象。ゼロ値は「全部集める」。
+	//
+	// 止める側を書く形にしてあるのは、設定に何も書いていない利用者（更新前からの利用者）が
+	// 黙って何かを集めなくならないようにするため（Android の記録種別の既定値と同じ約束）。
+	// 「端末の利用」（ロック・解除・ログオン・ログオフ・電源）は止められない。
+	// collector_start / collector_stop が他の区間を閉じる土台だから。
+	Targets Targets
+
+	// Stop は、OS から終了の知らせ（Windows のログオフ・シャットダウン）を受けたときに呼ぶ。
+	// 収集の外で動いているもの（撮影・Chrome の受け口）も止めるため、呼び出し側の ctx を止める関数を渡す。
+	// nil なら収集だけを止める。
+	Stop func()
+
+	// Tray はタスクトレイのアイコン。nil なら出さない。Windows だけで使い、ほかでは無視する。
+	// 終了の知らせを受ける窓を1つにするため、アイコンはセッションの監視と同じ窓に載せる。
+	Tray *TrayOptions
+}
+
+// Targets は集めない対象。どれも false（ゼロ値）なら全部集める。
+type Targets struct {
+	// SkipApp はアプリの利用（操作を伴う前面ウィンドウ）を集めない。入力のフックも掛けない。
+	SkipApp bool
+	// SkipWifi は Wi-Fi の SSID を集めない。
+	SkipWifi bool
+	// SkipBluetooth は Bluetooth の接続を集めない。
+	SkipBluetooth bool
+	// SkipCharging は充電の状態を集めない。
+	SkipCharging bool
+}
+
+// TrayOptions はタスクトレイのアイコンとメニュー。
+type TrayOptions struct {
+	// Icon は .ico ファイルの中身。
+	Icon []byte
+	// Tooltip はアイコンに重ねたときに出す文。
+	Tooltip string
+	// Items はメニューの項目。Label が空の項目は区切り線。
+	// Action はメッセージループとは別のゴルーチンで呼ぶので、時間が掛かってもよい。
+	Items []TrayItem
+	// Ready はアイコンを出した後に1度だけ呼ぶ。通知を出す関数を渡す（どのゴルーチンから呼んでもよい）。
+	Ready func(notify func(title string, message string))
+}
+
+// TrayItem はタスクトレイのメニューの1項目。
+type TrayItem struct {
+	Label  string
+	Action func()
 }
 
 // LinuxOptions は Linux の収集手段に関する設定。

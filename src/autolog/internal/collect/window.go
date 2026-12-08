@@ -35,6 +35,9 @@ type windowCollector[K ~string] struct {
 	logger     *slog.Logger
 	hook       eventSource[K]
 	foreground foregroundWindowFunc
+
+	// abandon が閉じたら、止めるときに入力フックの終了を待たない（sessionCollector と同じ）。
+	abandon <-chan struct{}
 }
 
 func newWindowCollector[K ~string](emitter *Emitter, logger *slog.Logger, hook eventSource[K], foreground foregroundWindowFunc) *windowCollector[K] {
@@ -89,7 +92,7 @@ func (c *windowCollector[K]) run(ctx context.Context) error {
 			if tracking && lastInput.After(lastEmitted) {
 				emit()
 			}
-			return <-hookDone
+			return awaitSource(hookDone, c.abandon)
 
 		case err := <-hookDone:
 			return err

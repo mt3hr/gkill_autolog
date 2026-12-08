@@ -184,3 +184,83 @@ func TestScreenshotIntervalIsClamped(t *testing.T) {
 		})
 	}
 }
+
+// GKILL_AUTH を書いていない（手で入れた）設定は、今までどおりほかのキーから入り方を導く。
+func TestResolveAuthMode(t *testing.T) {
+	cases := []struct {
+		name     string
+		explicit string
+		prefix   string
+		password string
+		want     AuthMode
+		wantErr  bool
+	}{
+		{name: "書いていない・接頭辞とパスワードあり", prefix: "user_auto_", password: "abc", want: AuthAutoUsers},
+		{name: "書いていない・接頭辞だけ", prefix: "user_auto_", want: AuthPassword},
+		{name: "書いていない・何も無い", want: AuthPassword},
+		{name: "local_session は読めない値", explicit: "local_session", wantErr: true},
+		{name: "大文字と空白", explicit: " Password ", want: AuthPassword},
+		{name: "auto_users を書いた", explicit: "auto_users", want: AuthAutoUsers},
+		{name: "読めない値", explicit: "oauth", wantErr: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := resolveAuthMode(c.explicit, c.prefix, c.password)
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("エラーにならなかった（%q）", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("resolveAuthMode: %v", err)
+			}
+			if got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// 集める対象のキーを書いていなければ全部集める。off などで書いたものだけ止める。
+func TestLoadCollectTargets(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv(EnvHome, home)
+	t.Setenv(EnvDevice, "Laptop")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Collect != (CollectTargets{}) {
+		t.Fatalf("キーを書いていないのに止まっている対象がある: %+v", cfg.Collect)
+	}
+
+	writeConfigFile(t, home, "AUTOLOG_COLLECT_WIFI=off\nAUTOLOG_COLLECT_BROWSING=false\nAUTOLOG_COLLECT_APP=on\nAUTOLOG_COLLECT_PLAYBACK=0\nAUTOLOG_COLLECT_SCREENSHOT=typo\n")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := CollectTargets{SkipWifi: true, SkipBrowsing: true, SkipPlayback: true}
+	if cfg.Collect != want {
+		t.Errorf("Collect = %+v, want %+v", cfg.Collect, want)
+	}
+}
+
+// --home は AUTOLOG_HOME より優先する（タスクの XML には環境変数を書けないため）。
+func TestHomeOverride(t *testing.T) {
+	envHome := t.TempDir()
+	flagHome := t.TempDir()
+	t.Setenv(EnvHome, envHome)
+	t.Setenv(EnvDevice, "Laptop")
+	SetHomeOverride(flagHome)
+	t.Cleanup(func() { SetHomeOverride("") })
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Home != flagHome {
+		t.Errorf("Home = %s, want %s", cfg.Home, flagHome)
+	}
+}

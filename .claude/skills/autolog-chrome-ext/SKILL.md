@@ -92,6 +92,12 @@ Service Worker が止まっていた場合、**現在時刻は終了時刻とし
 >
 > 端末をまたぐ受け口は持たない。各端末は自分で集めて自分の gkill へ取り込む。
 
+**収集する対象で止めた種別（閲覧 `AUTOLOG_COLLECT_BROWSING=off`・再生 `AUTOLOG_COLLECT_PLAYBACK=off`）も 2xx で受けて捨てる。**
+4xx を返すと拡張は件数を半分に絞る処理に入り、止めた種別しか来ないキューが永久に減らない。
+中身の検査は止めていない種別と同じに行い（不正なものは 400）、通ったものを書かずに捨てる。
+応答の `accepted` は受け取った件数、`inserted` は書いた件数。閲覧も再生も止めたら受け口そのものを開かない
+（`ingest.Options` の `SkipBrowsing`・`SkipPlayback`）。
+
 `maxBodyBytes = 8 << 20` —— Chrome 拡張はまとめて送ってくるが、それでもこの大きさを超えることはない。
 `shutdownTimeout = 5 * time.Second` —— 停止時に送信中のリクエストを待つ時間。
 

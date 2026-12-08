@@ -16,24 +16,71 @@ import (
 //
 // 収集そのもののロジックは OS を知らないタグ無しのファイルにあり、
 // ここは winapi との配線だけを行う。
-func newPlatformCollectors(emitter *Emitter, _ Options, logger *slog.Logger) ([]collectorFunc, error) {
-	probes := &windowsProbes{logger: logger}
-	netPower := newNetPowerCollector(emitter, logger, netPowerProbes{
-		ssid:      probes.pollSSID,
-		bluetooth: probes.pollBluetooth,
-		charging:  probes.pollCharging,
-	})
+func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger, end *endSession) ([]collectorFunc, error) {
+	watcher := winapi.NewSessionWatcher()
+	session := newSessionCollector(emitter, logger, watcher)
+	session.abandon = end.started
 
-	// スリープ復帰をセッションの収集から接続の収集へ伝える。
-	// suspend で normalize が接続区間を閉じるため、復帰後は状態を取り直して
-	// 「つながっているもの」を記録し直す必要がある。ポーリング間隔からの
-	// 自前検知 (sleepGapThreshold) では30秒未満のスリープを取りこぼす。
-	session := newSessionCollector[winapi.SessionEventKind](emitter, logger, winapi.NewSessionWatcher())
-	session.onResume = netPower.requestReobserve
+	// ログオフ・シャットダウンの知らせ（WM_ENDSESSION）は、知らせを受けた窓の中で
+	// 最後の書き出しを待ってから返す。返した直後にプロセスは殺されうる。
+	// user32 を読み込んだプロセスにはコンソールのログオフ・シャットダウンの知らせが届かず、
+	// 窓なしの exe（autologw.exe）にはコンソールそのものが無いので、ここが唯一の経路になる。
+	// kind が空なのは、ログオフでもシャットダウンでもない終了（Restart Manager など）。
+	watcher.OnEndSession = func(kind winapi.SessionEventKind) {
+		if kind != "" {
+			session.record(kind)
+		}
+		if !end.begin() {
+			logger.Warn("終了の知らせの後、最後の書き出しが時間内に終わらなかった")
+		}
+	}
+	if opts.Tray != nil {
+		watcher.Tray = trayConfigOf(opts.Tray)
+	}
 
-	window := newWindowCollector[winapi.InputKind](emitter, logger, winapi.NewInputHook(), foregroundWindowOf)
+	collectors := []collectorFunc{session.run}
 
-	return []collectorFunc{window.run, session.run, netPower.run}, nil
+	if opts.Targets.SkipApp {
+		logger.Info("アプリの利用は集めない設定になっている")
+	} else {
+		window := newWindowCollector(emitter, logger, winapi.NewInputHook(), foregroundWindowOf)
+		window.abandon = end.started
+		collectors = append(collectors, window.run)
+	}
+
+	windows := &windowsProbes{logger: logger}
+	probes := netPowerProbes{
+		ssid:      windows.pollSSID,
+		bluetooth: windows.pollBluetooth,
+		charging:  windows.pollCharging,
+	}.without(opts.Targets)
+	if probes.any() {
+		netPower := newNetPowerCollector(emitter, logger, probes)
+		// スリープ復帰をセッションの収集から接続の収集へ伝える。
+		// suspend で normalize が接続区間を閉じるため、復帰後は状態を取り直して
+		// 「つながっているもの」を記録し直す必要がある。ポーリング間隔からの
+		// 自前検知 (sleepGapThreshold) では30秒未満のスリープを取りこぼす。
+		session.onResume = netPower.requestReobserve
+		collectors = append(collectors, netPower.run)
+	} else {
+		logger.Info("Wi-Fi・Bluetooth・充電はどれも集めない設定になっている")
+	}
+
+	return collectors, nil
+}
+
+// trayConfigOf はタスクトレイの設定を winapi の形へ写す。
+func trayConfigOf(tray *TrayOptions) *winapi.TrayConfig {
+	items := make([]winapi.TrayMenuItem, 0, len(tray.Items))
+	for _, item := range tray.Items {
+		items = append(items, winapi.TrayMenuItem{Label: item.Label, Action: item.Action})
+	}
+	return &winapi.TrayConfig{
+		Icon:    tray.Icon,
+		Tooltip: tray.Tooltip,
+		Items:   items,
+		Ready:   tray.Ready,
+	}
 }
 
 // foregroundWindowOf は winapi の前面ウィンドウを collect 側の型へ写す。

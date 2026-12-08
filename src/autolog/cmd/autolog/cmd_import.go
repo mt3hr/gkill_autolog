@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/connect"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/gkillclient"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/inbox"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/ledger"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/localgkill"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/normalize"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/proclock"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
@@ -20,13 +22,232 @@ import (
 
 func newImportCmd() *cobra.Command {
 	var (
-		dryRun     bool
-		untilNow   bool
-		logLevel   string
-		cutoffFlag string
-		sinceFlag  string
-		dumpDir    string
+		dryRun      bool
+		untilNow    bool
+		logLevel    string
+		cutoffFlag  string
+		sinceFlag   string
+		dumpDir     string
+		screenshots bool
 	)
+
+	runImport := func(cmd *cobra.Command) error {
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		if err := cfg.EnsureDirs(); err != nil {
+			return err
+		}
+
+		// 取り込みの多重起動を防ぐ。
+		// Kyou の ID は提案から決定的に導くので単純な二重登録にはならないが、
+		// 並行して走ると2つの実行が読む範囲・持ち越し・台帳スナップショットで
+		// ずれて別 ID の提案が組み上がりうるうえ、URLog のサーバ取得と
+		// ログイン枠 (IP ごとに 15 分で 10 回) を二重に消費する。
+		// (午前4時のタスクと手動実行・同期スクリプトの重なりが現実に起きる)
+		lock, err := proclock.Acquire(filepath.Join(cfg.Home, "import.lock"))
+		if errors.Is(err, proclock.ErrBusy) {
+			return fmt.Errorf("別の取り込みが実行中のため中止した: %w", err)
+		}
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Release() }()
+
+		logger, err := newLogger(logLevel)
+		if err != nil {
+			return err
+		}
+
+		ctx := cmd.Context()
+		out := cmd.OutOrStdout()
+
+		store, err := rawlog.OpenStore(cfg.RawDBPath())
+		if err != nil {
+			return err
+		}
+		defer store.Close()
+
+		// 収集アプリが共有ディレクトリへ置いた分を先に取り込む（Android）。
+		// Windows では共有ディレクトリを使わないので何もしない。
+		inboxStats, err := inbox.Ingest(ctx, store, inbox.Options{
+			Dir:            cfg.InboxDir(),
+			AllowedDevices: cfg.AllowedDevices,
+			DefaultDevice:  cfg.Device,
+			// dry-run では Android の受け口のファイルを消さない。
+			// 生ログの取り込み自体は冪等なので消しても失われはしないが、
+			// 「試しただけ」のつもりで手元のファイルが消えるのは意図に反する。
+			KeepFiles: dryRun,
+		}, logger)
+		if err != nil {
+			return err
+		}
+		if inboxStats.Files > 0 {
+			fmt.Fprintf(out, "Android の受け口: %d ファイル / %d 件読み込み / %d 件追加 / %d 件除外\n",
+				inboxStats.Files, inboxStats.Read, inboxStats.Inserted, inboxStats.Skipped)
+		}
+
+		cutoff, err := resolveImportCutoff(cutoffFlag, untilNow)
+		if err != nil {
+			return err
+		}
+		from, backfillMark, err := resolveFrom(ctx, store, sinceFlag)
+		if err != nil {
+			return err
+		}
+		// 上限が処理済みの位置に届いていなければ、何もせずに終える。
+		// --until-now の取り込み（トレイ・同期スクリプト）でカーソルが「いま」近くまで
+		// 進んだ後に、既定の上限（直近の午前4時）で取り込むと、上限がカーソルより前に来る。
+		// そのまま流すと何も読まないのに、カーソルを上限まで巻き戻し、
+		// 空の実行から作った持ち越しで前回の持ち越しを上書きしてしまう。
+		// --since を明示したときは、読み直す範囲を利用者が決めているので位置では止めない。
+		processed, hasProcessed, err := store.GetCursor(ctx, rawlog.CursorNormalize)
+		if err != nil {
+			return err
+		}
+		if sinceFlag != "" {
+			hasProcessed = false
+		}
+		if cutoffNotAhead(cutoff, from, processed, hasProcessed) {
+			fmt.Fprintf(out, "上限 %s が処理済みの位置に届いていないため、何もしない\n", rawlog.FormatTime(cutoff))
+			return nil
+		}
+		if !backfillMark.IsZero() && backfillMark.Equal(from) {
+			fmt.Fprintf(out, "遅れて届いた生ログがあるため %s まで遡って読み直す\n", rawlog.FormatTime(from))
+		}
+
+		// 読む範囲をここで確定した印。Range の後に収集プロセスが挿入した
+		// イベントは今回のバッチに入らないので、カーソルを進める前に
+		// この印より後の挿入を調べて取りこぼしを防ぐ (AdvanceCursorChecked)。
+		rangedRowID, err := store.MaxRowID(ctx)
+		if err != nil {
+			return err
+		}
+		events, err := store.Range(ctx, rawlog.RangeQuery{From: from, To: cutoff})
+		if err != nil {
+			return err
+		}
+
+		denyList, denyPath, err := loadDenyList(cfg)
+		if err != nil {
+			return err
+		}
+		notificationDenyList, notificationDenyPath, err := loadNotificationDenyList(cfg)
+		if err != nil {
+			return err
+		}
+
+		// 前回から持ち越した区間を渡す。
+		// これが無いと、開始イベントが窓の外に出た時点で接続区間を作れなくなり、
+		// アプリ利用やメディア再生は窓の切れ目で細切れになる。
+		openStates, err := store.LoadOpenStates(ctx)
+		if err != nil {
+			return err
+		}
+		// 前回までに記録した通知の内容を渡す。
+		// これが無いと、窓の切れ目をまたいだ同内容の再通知がすり抜ける。
+		notificationSeen, err := store.LoadNotificationSeen(ctx)
+		if err != nil {
+			return err
+		}
+
+		result, err := normalize.Run(events, normalize.Options{
+			Cutoff:               cutoff,
+			DenyList:             denyList,
+			NotificationDenyList: notificationDenyList,
+			OpenStates:           openStates,
+			NotificationSeen:     notificationSeen,
+			UsageTitle:           cfg.UsageTitle,
+		})
+		if err != nil {
+			return err
+		}
+
+		fmt.Fprintf(out, "対象期間: %s 〜 %s\n", rawlog.FormatTime(from), rawlog.FormatTime(cutoff))
+		fmt.Fprintf(out, "生ログ:   %d 件\n", len(events))
+		fmt.Fprintf(out, "提案:     %d 件\n", len(result.Proposals))
+		fmt.Fprintf(out, "  URL の除外パターン:  %d 個 (%s)\n", denyList.Len(), denyPath)
+		fmt.Fprintf(out, "  通知の除外パターン:  %d 個 (%s)\n", notificationDenyList.Len(), notificationDenyPath)
+		fmt.Fprintln(out)
+
+		// 中身を確かめたいときのために、提案をそのまま書き出せるようにしておく。
+		if dumpDir != "" {
+			path := filepath.Join(dumpDir, proposalsFileName)
+			if err := writeJSONL(path, result.Proposals); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "提案を書き出した: %s\n\n", path)
+		}
+
+		ledgerDB, err := ledger.Open(cfg.LedgerDBPath())
+		if err != nil {
+			return err
+		}
+		defer ledgerDB.Close()
+
+		var resolve gkillclient.ClientResolver
+		if !dryRun {
+			resolve = newClientResolver(ctx, cfg, logger)
+		}
+
+		writer := gkillclient.NewWriter(resolve, ledgerDB, logger, gkillclient.WriteOptions{
+			DryRun:       dryRun,
+			DescribeUser: cfg.GkillUserFor,
+		})
+		stats, err := writer.WriteAll(ctx, result.Proposals)
+		if err != nil {
+			return err
+		}
+
+		fmt.Fprintf(out, "  書き込み:   %d 件\n", stats.Written)
+		fmt.Fprintf(out, "  台帳で除外: %d 件\n", stats.Skipped)
+		if stats.Overlapped > 0 {
+			fmt.Fprintf(out, "  重なりで除外: %d 件 (遅着イベントが確定済み区間を延ばした分)\n", stats.Overlapped)
+		}
+		fmt.Fprintf(out, "  失敗:       %d 件\n", stats.Failed)
+		fmt.Fprintf(out, "付与したタグ: %d 件\n", stats.TagsAdded)
+
+		if dryRun {
+			fmt.Fprintln(out, "\n(dry-run のため実際には書き込んでいない。カーソルも進めない)")
+			return nil
+		}
+
+		cursor := pullBackCursor(result.SafeCursor, result.Proposals, stats.FailedProposalIDs)
+
+		// まだ確定していない区間を次回へ渡す。
+		// カーソルの更新より先に保存する。ここで落ちても、次回は
+		// 同じ範囲を読み直すだけで区間を失わない。
+		if err := store.SaveOpenStates(ctx, result.OpenStates); err != nil {
+			return err
+		}
+		// 通知の重複判定に使う記録も次回へ渡す。
+		// 判定の窓を過ぎたものは捨てる。残しても使わないので溜める意味がない。
+		// ただし基準は cutoff ではなくカーソルにする。カーソルより後の通知は
+		// 引き戻しで読み直されるので、その再判定に使う分まで捨てると
+		// 一度抑えた再通知が Kmemo として復活してしまう。
+		expireBefore := cursor
+		if expireBefore.IsZero() {
+			expireBefore = result.SafeCursor
+		}
+		if err := store.SaveNotificationSeen(ctx, result.NotificationSeen, expireBefore.Add(-normalize.NotificationDedupeWindow)); err != nil {
+			return err
+		}
+
+		if cursor.IsZero() {
+			fmt.Fprintln(out, "\nカーソルは更新しない")
+			return nil
+		}
+		// カーソルの前進と合わせて、Range の後に挿入された遅着イベントの
+		// 検査と、読み直した低水位マークの削除も1つのトランザクションで行う。
+		// 取り込みの最中に新しい遅着イベントがマークを更新していたら
+		// 値が一致せず、消えずに次回へ引き継がれる。
+		if err := store.AdvanceCursorChecked(ctx, rawlog.CursorNormalize, cursor, rangedRowID, backfillMark); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "\nカーソルを %s まで進めた\n", rawlog.FormatTime(cursor))
+		return nil
+	}
 
 	cmd := &cobra.Command{
 		Use:   "import",
@@ -36,207 +257,18 @@ func newImportCmd() *cobra.Command {
 			"書き込みに成功した分だけ台帳へ記録し、処理カーソルを進める。\n" +
 			"URL の取捨は閾値と $AUTOLOG_HOME/url_denylist.txt だけで決まる。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := config.Load()
-			if err != nil {
+			if err := runImport(cmd); err != nil {
 				return err
 			}
-			if err := cfg.EnsureDirs(); err != nil {
-				return err
-			}
-
-			// 取り込みの多重起動を防ぐ。
-			// Kyou の ID は提案から決定的に導くので単純な二重登録にはならないが、
-			// 並行して走ると2つの実行が読む範囲・持ち越し・台帳スナップショットで
-			// ずれて別 ID の提案が組み上がりうるうえ、URLog のサーバ取得と
-			// ログイン枠 (IP ごとに 15 分で 10 回) を二重に消費する。
-			// (午前4時のタスクと手動実行・同期スクリプトの重なりが現実に起きる)
-			lock, err := proclock.Acquire(filepath.Join(cfg.Home, "import.lock"))
-			if errors.Is(err, proclock.ErrBusy) {
-				return fmt.Errorf("別の取り込みが実行中のため中止した: %w", err)
-			}
-			if err != nil {
-				return err
-			}
-			defer func() { _ = lock.Release() }()
-
-			logger, err := newLogger(logLevel)
-			if err != nil {
-				return err
-			}
-
-			ctx := cmd.Context()
-			out := cmd.OutOrStdout()
-
-			store, err := rawlog.OpenStore(cfg.RawDBPath())
-			if err != nil {
-				return err
-			}
-			defer store.Close()
-
-			// 収集アプリが共有ディレクトリへ置いた分を先に取り込む（Android）。
-			// Windows では共有ディレクトリを使わないので何もしない。
-			inboxStats, err := inbox.Ingest(ctx, store, inbox.Options{
-				Dir:            cfg.InboxDir(),
-				AllowedDevices: cfg.AllowedDevices,
-				DefaultDevice:  cfg.Device,
-				// dry-run では Android の受け口のファイルを消さない。
-				// 生ログの取り込み自体は冪等なので消しても失われはしないが、
-				// 「試しただけ」のつもりで手元のファイルが消えるのは意図に反する。
-				KeepFiles: dryRun,
-			}, logger)
-			if err != nil {
-				return err
-			}
-			if inboxStats.Files > 0 {
-				fmt.Fprintf(out, "Android の受け口: %d ファイル / %d 件読み込み / %d 件追加 / %d 件除外\n",
-					inboxStats.Files, inboxStats.Read, inboxStats.Inserted, inboxStats.Skipped)
-			}
-
-			cutoff, err := resolveImportCutoff(cutoffFlag, untilNow)
-			if err != nil {
-				return err
-			}
-			from, backfillMark, err := resolveFrom(ctx, store, sinceFlag)
-			if err != nil {
-				return err
-			}
-			if !backfillMark.IsZero() && backfillMark.Equal(from) {
-				fmt.Fprintf(out, "遅れて届いた生ログがあるため %s まで遡って読み直す\n", rawlog.FormatTime(from))
-			}
-
-			// 読む範囲をここで確定した印。Range の後に収集プロセスが挿入した
-			// イベントは今回のバッチに入らないので、カーソルを進める前に
-			// この印より後の挿入を調べて取りこぼしを防ぐ (AdvanceCursorChecked)。
-			rangedRowID, err := store.MaxRowID(ctx)
-			if err != nil {
-				return err
-			}
-			events, err := store.Range(ctx, rawlog.RangeQuery{From: from, To: cutoff})
-			if err != nil {
-				return err
-			}
-
-			denyList, denyPath, err := loadDenyList(cfg)
-			if err != nil {
-				return err
-			}
-			notificationDenyList, notificationDenyPath, err := loadNotificationDenyList(cfg)
-			if err != nil {
-				return err
-			}
-
-			// 前回から持ち越した区間を渡す。
-			// これが無いと、開始イベントが窓の外に出た時点で接続区間を作れなくなり、
-			// アプリ利用やメディア再生は窓の切れ目で細切れになる。
-			openStates, err := store.LoadOpenStates(ctx)
-			if err != nil {
-				return err
-			}
-			// 前回までに記録した通知の内容を渡す。
-			// これが無いと、窓の切れ目をまたいだ同内容の再通知がすり抜ける。
-			notificationSeen, err := store.LoadNotificationSeen(ctx)
-			if err != nil {
-				return err
-			}
-
-			result, err := normalize.Run(events, normalize.Options{
-				Cutoff:               cutoff,
-				DenyList:             denyList,
-				NotificationDenyList: notificationDenyList,
-				OpenStates:           openStates,
-				NotificationSeen:     notificationSeen,
-				UsageTitle:           cfg.UsageTitle,
-			})
-			if err != nil {
-				return err
-			}
-
-			fmt.Fprintf(out, "対象期間: %s 〜 %s\n", rawlog.FormatTime(from), rawlog.FormatTime(cutoff))
-			fmt.Fprintf(out, "生ログ:   %d 件\n", len(events))
-			fmt.Fprintf(out, "提案:     %d 件\n", len(result.Proposals))
-			fmt.Fprintf(out, "  URL の除外パターン:  %d 個 (%s)\n", denyList.Len(), denyPath)
-			fmt.Fprintf(out, "  通知の除外パターン:  %d 個 (%s)\n", notificationDenyList.Len(), notificationDenyPath)
-			fmt.Fprintln(out)
-
-			// 中身を確かめたいときのために、提案をそのまま書き出せるようにしておく。
-			if dumpDir != "" {
-				path := filepath.Join(dumpDir, proposalsFileName)
-				if err := writeJSONL(path, result.Proposals); err != nil {
-					return err
-				}
-				fmt.Fprintf(out, "提案を書き出した: %s\n\n", path)
-			}
-
-			ledgerDB, err := ledger.Open(cfg.LedgerDBPath())
-			if err != nil {
-				return err
-			}
-			defer ledgerDB.Close()
-
-			var resolve gkillclient.ClientResolver
-			if !dryRun {
-				resolve = newClientResolver(ctx, cfg, logger)
-			}
-
-			writer := gkillclient.NewWriter(resolve, ledgerDB, logger, gkillclient.WriteOptions{
-				DryRun:       dryRun,
-				DescribeUser: cfg.GkillUserFor,
-			})
-			stats, err := writer.WriteAll(ctx, result.Proposals)
-			if err != nil {
-				return err
-			}
-
-			fmt.Fprintf(out, "  書き込み:   %d 件\n", stats.Written)
-			fmt.Fprintf(out, "  台帳で除外: %d 件\n", stats.Skipped)
-			if stats.Overlapped > 0 {
-				fmt.Fprintf(out, "  重なりで除外: %d 件 (遅着イベントが確定済み区間を延ばした分)\n", stats.Overlapped)
-			}
-			fmt.Fprintf(out, "  失敗:       %d 件\n", stats.Failed)
-			fmt.Fprintf(out, "付与したタグ: %d 件\n", stats.TagsAdded)
-
-			if dryRun {
-				fmt.Fprintln(out, "\n(dry-run のため実際には書き込んでいない。カーソルも進めない)")
+			if !screenshots || dryRun {
 				return nil
 			}
-
-			cursor := pullBackCursor(result.SafeCursor, result.Proposals, stats.FailedProposalIDs)
-
-			// まだ確定していない区間を次回へ渡す。
-			// カーソルの更新より先に保存する。ここで落ちても、次回は
-			// 同じ範囲を読み直すだけで区間を失わない。
-			if err := store.SaveOpenStates(ctx, result.OpenStates); err != nil {
-				return err
-			}
-			// 通知の重複判定に使う記録も次回へ渡す。
-			// 判定の窓を過ぎたものは捨てる。残しても使わないので溜める意味がない。
-			// ただし基準は cutoff ではなくカーソルにする。カーソルより後の通知は
-			// 引き戻しで読み直されるので、その再判定に使う分まで捨てると
-			// 一度抑えた再通知が Kmemo として復活してしまう。
-			expireBefore := cursor
-			if expireBefore.IsZero() {
-				expireBefore = result.SafeCursor
-			}
-			if err := store.SaveNotificationSeen(ctx, result.NotificationSeen, expireBefore.Add(-normalize.NotificationDedupeWindow)); err != nil {
-				return err
-			}
-
-			if cursor.IsZero() {
-				fmt.Fprintln(out, "\nカーソルは更新しない")
-				return nil
-			}
-			// カーソルの前進と合わせて、Range の後に挿入された遅着イベントの
-			// 検査と、読み直した低水位マークの削除も1つのトランザクションで行う。
-			// 取り込みの最中に新しい遅着イベントがマークを更新していたら
-			// 値が一致せず、消えずに次回へ引き継がれる。
-			if err := store.AdvanceCursorChecked(ctx, rawlog.CursorNormalize, cursor, rangedRowID, backfillMark); err != nil {
-				return err
-			}
-			fmt.Fprintf(out, "\nカーソルを %s まで進めた\n", rawlog.FormatTime(cursor))
-			return nil
+			return importScreenshots(cmd)
 		},
 	}
 
+	cmd.Flags().BoolVar(&screenshots, "screenshots", false,
+		"取り込みのあとに、スクリーンショットも同じ PC の gkill へ取り込む（運んで gkill_server idf で登録する）")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "gkill を呼ばず、書き込む予定の内容だけを表示する")
 	cmd.Flags().BoolVar(&untilNow, "until-now", false,
 		"既定の午前4時ではなく、いまの2分手前までを処理する (結合窓を跨ぐ確定を防ぐための猶予)")
@@ -274,15 +306,8 @@ func newClientResolver(ctx context.Context, cfg *config.Config, logger *slog.Log
 			return nil, err
 		}
 
-		client, err := gkillclient.New(gkillclient.Options{
-			BaseURL:        cfg.GkillBaseURL,
-			User:           user,
-			PasswordSHA256: cfg.GkillPasswordFor(device),
-			Device:         device,
-			Insecure:       cfg.GkillInsecure,
-		})
+		client, err := connect.NewClient(cfg, device)
 		if err != nil {
-			err = fmt.Errorf("端末 %q 用の接続を作れない (gkill user %s): %w", device, user, err)
 			entries[device] = entry{err: err}
 			return nil, err
 		}
@@ -320,6 +345,17 @@ func resolveImportCutoff(flag string, untilNow bool) (time.Time, error) {
 	return resolveCutoff(flag)
 }
 
+// cutoffNotAhead は、取り込みの上限が読み始める位置（または処理カーソル）より先に無いかを返す。
+// 真なら読む範囲が空で、カーソルを進めるどころか巻き戻してしまうので、取り込みを行わない。
+// 低水位マークで from がカーソルより前に下がっていても、上限がカーソルに届いていなければ止める
+// （マークの分は、上限がカーソルを越える次の取り込みが読み直す）。
+func cutoffNotAhead(cutoff time.Time, from time.Time, cursor time.Time, hasCursor bool) bool {
+	if !cutoff.After(from) {
+		return true
+	}
+	return hasCursor && !cutoff.After(cursor)
+}
+
 // pullBackCursor は次回の開始位置を決める。
 //
 // normalize が出した安全な位置を上限としつつ、
@@ -344,4 +380,27 @@ func pullBackCursor(safeCursor time.Time, proposals []normalize.Proposal, failed
 		}
 	}
 	return cursor
+}
+
+// importScreenshots は撮りためたスクリーンショットを同じ PC の gkill へ取り込む。
+// gkill が読むフォルダ（インストーラーが整えた GKILL_LOCAL_SCREENSHOT_DIR。既定の利用者の rep
+// 「AutoScreenshot_<端末名>」が指す）へ mtime を撮影時刻のまま運び、gkill の既存の gkill_server idf で登録する。
+// 別の PC の gkill のときと、運び先を決めていないときは何もしない。
+func importScreenshots(cmd *cobra.Command) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if !cfg.ImportsScreenshotsLocally() {
+		fmt.Fprintln(out, "スクリーンショットは取り込まない（同じ PC の gkill の運び先が無いか、集めない設定）")
+		return nil
+	}
+	server := localgkill.New(cfg.GkillLocalServer, cfg.GkillLocalHome)
+	moved, err := server.ImportScreenshots(cmd.Context(), cfg.ScreenshotDir, cfg.GkillLocalScreenshotDir, time.Now())
+	if err != nil {
+		return fmt.Errorf("スクリーンショットを取り込めない（運んだのは %d 枚）: %w", moved, err)
+	}
+	fmt.Fprintf(out, "スクリーンショットを %d 枚取り込んだ\n", moved)
+	return nil
 }

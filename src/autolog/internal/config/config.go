@@ -71,7 +71,58 @@ const (
 	EnvAutoUserPrefix = "GKILL_AUTO_USER_PREFIX"
 	// EnvAutoPasswordSHA256 は端末別ユーザー共通のパスワード。
 	EnvAutoPasswordSHA256 = "GKILL_AUTO_PASSWORD_SHA256"
+
+	// EnvGkillAuth は gkill への入り方。password / auto_users。
+	// 書いていなければ、ほかのキーから今までどおりに導く（AuthMode を参照）。
+	EnvGkillAuth = "GKILL_AUTH"
+	// EnvGkillLocalServer は同じ PC の gkill_server.exe の場所（スクリーンショットを idf で登録するときに使う）。
+	EnvGkillLocalServer = "GKILL_LOCAL_SERVER"
+	// EnvGkillLocalHome は同じ PC の gkill のホーム（gkill_server の --gkill_home_dir に渡す）。
+	// 空なら gkill_server の既定のホーム。
+	EnvGkillLocalHome = "GKILL_LOCAL_HOME"
+	// EnvGkillLocalScreenshotDir は同じ PC の gkill が読むスクリーンショットのフォルダ。
+	// インストーラーが端末別の利用者を整えたときに書く（既定の利用者の rep「AutoScreenshot_<端末名>」が指す）。
+	// 取り込みのあと、撮りためたものをここへ運んで gkill_server idf で登録する。空なら運ばない。
+	EnvGkillLocalScreenshotDir = "GKILL_LOCAL_SCREENSHOT_DIR"
+	// EnvGkillMainUser は端末別の利用者の記録を読み取り専用で見せる利用者（インストーラーが書く。取り込みは使わない）。
+	EnvGkillMainUser = "GKILL_MAIN_USER"
+
+	// 集める対象。off / false / 0 / no で止める。書いていなければ集める。
+	// 更新しただけで今まで集めていたものが黙って止まらないよう、既定は「集める」にする
+	// （Android の記録種別の既定値と同じ約束）。「端末の利用」は止められないので、キーを置かない。
+	EnvCollectApp        = "AUTOLOG_COLLECT_APP"
+	EnvCollectWifi       = "AUTOLOG_COLLECT_WIFI"
+	EnvCollectBluetooth  = "AUTOLOG_COLLECT_BLUETOOTH"
+	EnvCollectCharging   = "AUTOLOG_COLLECT_CHARGING"
+	EnvCollectScreenshot = "AUTOLOG_COLLECT_SCREENSHOT"
+	EnvCollectBrowsing   = "AUTOLOG_COLLECT_BROWSING"
+	EnvCollectPlayback   = "AUTOLOG_COLLECT_PLAYBACK"
+
+	// EnvImportTime は定期の取り込みの時刻（HH:MM）。タスクを登録するときに使う。
+	EnvImportTime = "AUTOLOG_IMPORT_TIME"
 )
+
+// AuthMode は gkill への入り方。
+type AuthMode string
+
+const (
+	// AuthPassword は、今ある利用者へパスワードで入る（GKILL_USER・GKILL_PASSWORD_SHA256）。
+	AuthPassword AuthMode = "password"
+	// AuthAutoUsers は、端末別の専用利用者へ共通のパスワードで入る
+	// （GKILL_AUTO_USER_PREFIX・GKILL_AUTO_PASSWORD_SHA256）。
+	AuthAutoUsers AuthMode = "auto_users"
+)
+
+// CollectTargets は集めない対象。どれも false（ゼロ値）なら全部集める。
+type CollectTargets struct {
+	SkipApp        bool
+	SkipWifi       bool
+	SkipBluetooth  bool
+	SkipCharging   bool
+	SkipScreenshot bool
+	SkipBrowsing   bool
+	SkipPlayback   bool
+}
 
 // ConfigFileName は環境変数の代わりに設定を書けるファイル。
 //
@@ -143,6 +194,19 @@ type Config struct {
 	// AutoPasswordSHA256 は端末別ユーザー共通のパスワード。
 	AutoPasswordSHA256 string
 
+	// GkillAuth は gkill への入り方。Load が必ず埋める。
+	GkillAuth AuthMode
+	// GkillLocalServer, GkillLocalHome, GkillLocalScreenshotDir は同じ PC の gkill（スクリーンショットの取り込みで使う）。
+	GkillLocalServer        string
+	GkillLocalHome          string
+	GkillLocalScreenshotDir string
+
+	// Collect は集めない対象。
+	Collect CollectTargets
+
+	// ImportTime は定期の取り込みの時刻（HH:MM）。空ならタスクの既定。
+	ImportTime string
+
 	// Linux は Linux の収集手段に関する設定。他の OS では使わない。
 	Linux LinuxConfig
 }
@@ -167,7 +231,36 @@ type LinuxConfig struct {
 
 // UseAutoUsers は端末別ユーザーへ書き分ける設定かどうかを返す。
 func (c *Config) UseAutoUsers() bool {
-	return c.AutoUserPrefix != "" && c.AutoPasswordSHA256 != ""
+	return c.GkillAuth == AuthAutoUsers
+}
+
+// resolveAuthMode は gkill への入り方を決める。
+//
+// GKILL_AUTH を書いていない設定（インストーラーより前に手で入れた環境）は、
+// 今までどおり「端末別ユーザーの接頭辞と共通パスワードがあれば auto_users、無ければ password」と読む。
+func resolveAuthMode(explicit string, autoUserPrefix string, autoPassword string) (AuthMode, error) {
+	switch mode := AuthMode(strings.ToLower(strings.TrimSpace(explicit))); mode {
+	case AuthPassword, AuthAutoUsers:
+		return mode, nil
+	case "":
+		if autoUserPrefix != "" && autoPassword != "" {
+			return AuthAutoUsers, nil
+		}
+		return AuthPassword, nil
+	default:
+		return "", fmt.Errorf("%s の値 %q を読めない。%s か %s を書いてください",
+			EnvGkillAuth, explicit, AuthPassword, AuthAutoUsers)
+	}
+}
+
+// isOff は集める対象の設定値が「止める」かを返す。書いていない・読めない値は「集める」。
+func isOff(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "off", "false", "0", "no":
+		return true
+	default:
+		return false
+	}
 }
 
 // GkillUserFor は指定した端末の書き込み先ユーザー名を返す。
@@ -186,6 +279,13 @@ func (c *Config) GkillPasswordFor(device rawlog.Device) string {
 		return c.GkillPasswordSHA256
 	}
 	return c.AutoPasswordSHA256
+}
+
+// ImportsScreenshotsLocally は、取り込みのあとにスクリーンショットも同じ PC の gkill へ取り込むかを返す。
+// 別の PC の gkill へつなぐときは取り込まない（ファイルを運ぶ手段が無い）。運び先は
+// インストーラーが端末別の利用者を整えたときに決める（GKILL_LOCAL_SCREENSHOT_DIR）。
+func (c *Config) ImportsScreenshotsLocally() bool {
+	return c.GkillLocalServer != "" && c.GkillLocalScreenshotDir != "" && !c.Collect.SkipScreenshot
 }
 
 // Load は環境変数と $AUTOLOG_HOME/config.env から設定を組み立てる。
@@ -212,12 +312,26 @@ func Load() (*Config, error) {
 	}
 
 	// 環境変数を優先し、無い項目だけをファイルで埋める。
-	lookup := func(key string) string {
+	return build(home, sharedDir, func(key string) string {
 		if v := os.Getenv(key); v != "" {
 			return v
 		}
 		return fileSettings[key]
-	}
+	})
+}
+
+// FromSettings は設定ファイルの中身だけから設定を組み立てる（環境変数は見ない）。
+// インストーラーが、書く前の設定で gkill へ入れるかを確かめるのに使う。
+func FromSettings(home string, settings map[string]string) (*Config, error) {
+	return build(home, "", func(key string) string { return settings[key] })
+}
+
+// DefaultDeviceName は端末名の既定値（ホスト名から導いたもの）を返す。インストーラーの初期値に使う。
+func DefaultDeviceName() string {
+	return defaultDeviceName()
+}
+
+func build(home string, sharedDir string, lookup func(key string) string) (*Config, error) {
 	lookupOr := func(key, fallback string) string {
 		if v := lookup(key); v != "" {
 			return v
@@ -247,27 +361,46 @@ func Load() (*Config, error) {
 	// dvnf はディレクトリを渡すと移動先に入れ子で作ってしまう
 	// (gkill/dvnf/cmd/move.go の move が target/元ディレクトリ名 へ入れる)。
 	// ファイルを直接移動させたいので、ここでは日付ディレクトリを作らない。
+	authMode, err := resolveAuthMode(lookup(EnvGkillAuth), lookup(EnvAutoUserPrefix), lookup(EnvAutoPasswordSHA256))
+	if err != nil {
+		return nil, err
+	}
+
 	screenshotDir := lookup(EnvScreenshotDir)
 	if screenshotDir == "" {
 		screenshotDir = filepath.Join(home, "screenshots")
 	}
 
 	return &Config{
-		Home:                home,
-		SharedDir:           sharedDir,
-		Device:              device,
-		IngestAddr:          lookupOr(EnvIngestAddr, DefaultIngestAddr),
-		IngestToken:         lookup(EnvIngestToken),
-		ScreenshotDir:       screenshotDir,
-		ScreenshotInterval:  ClampScreenshotInterval(ParseDuration(lookup(EnvScreenshotInterval), DefaultScreenshotInterval)),
-		GkillBaseURL:        lookupOr(EnvGkillBaseURL, DefaultGkillBaseURL),
-		GkillUser:           lookup(EnvGkillUser),
-		GkillPasswordSHA256: lookup(EnvGkillPasswordSHA256),
-		GkillInsecure:       isTruthy(lookup(EnvGkillInsecure)),
-		AllowedDevices:      allowedDevices,
-		UsageTitle:          lookup(EnvUsageTitle),
-		AutoUserPrefix:      lookup(EnvAutoUserPrefix),
-		AutoPasswordSHA256:  lookup(EnvAutoPasswordSHA256),
+		Home:                    home,
+		SharedDir:               sharedDir,
+		Device:                  device,
+		IngestAddr:              lookupOr(EnvIngestAddr, DefaultIngestAddr),
+		IngestToken:             lookup(EnvIngestToken),
+		ScreenshotDir:           screenshotDir,
+		ScreenshotInterval:      ClampScreenshotInterval(ParseDuration(lookup(EnvScreenshotInterval), DefaultScreenshotInterval)),
+		GkillBaseURL:            lookupOr(EnvGkillBaseURL, DefaultGkillBaseURL),
+		GkillUser:               lookup(EnvGkillUser),
+		GkillPasswordSHA256:     lookup(EnvGkillPasswordSHA256),
+		GkillInsecure:           isTruthy(lookup(EnvGkillInsecure)),
+		AllowedDevices:          allowedDevices,
+		UsageTitle:              lookup(EnvUsageTitle),
+		AutoUserPrefix:          lookup(EnvAutoUserPrefix),
+		AutoPasswordSHA256:      lookup(EnvAutoPasswordSHA256),
+		GkillAuth:               authMode,
+		GkillLocalServer:        lookup(EnvGkillLocalServer),
+		GkillLocalHome:          lookup(EnvGkillLocalHome),
+		GkillLocalScreenshotDir: lookup(EnvGkillLocalScreenshotDir),
+		ImportTime:              lookup(EnvImportTime),
+		Collect: CollectTargets{
+			SkipApp:        isOff(lookup(EnvCollectApp)),
+			SkipWifi:       isOff(lookup(EnvCollectWifi)),
+			SkipBluetooth:  isOff(lookup(EnvCollectBluetooth)),
+			SkipCharging:   isOff(lookup(EnvCollectCharging)),
+			SkipScreenshot: isOff(lookup(EnvCollectScreenshot)),
+			SkipBrowsing:   isOff(lookup(EnvCollectBrowsing)),
+			SkipPlayback:   isOff(lookup(EnvCollectPlayback)),
+		},
 		Linux: LinuxConfig{
 			WindowCommand:     lookup(EnvLinuxWindowCommand),
 			InputMethod:       lookup(EnvLinuxInputMethod),
@@ -390,7 +523,26 @@ func resolveSharedDir() string {
 	return ""
 }
 
+// homeOverride は --home で渡したホーム。環境変数より優先する。
+//
+// タスクスケジューラの XML には環境変数を書けないので、試験用のホームへ向けるにはフラグが要る。
+var homeOverride string
+
+// SetHomeOverride は --home の値を設定する。空なら何もしない（環境変数と既定で決める）。
+func SetHomeOverride(home string) {
+	homeOverride = strings.TrimSpace(home)
+}
+
+// ResolveHome は $AUTOLOG_HOME を決める。設定ファイルを読めないときにも、
+// ログの置き場を決めるために使う（config.Load と同じ順で決める）。
+func ResolveHome() (string, error) {
+	return resolveHome()
+}
+
 func resolveHome() (string, error) {
+	if homeOverride != "" {
+		return homeOverride, nil
+	}
 	if home := os.Getenv(EnvHome); home != "" {
 		return home, nil
 	}

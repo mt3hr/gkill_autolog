@@ -7,9 +7,18 @@
 //
 // CGO は使わない。SQLite が純 Go の実装なので不要で、
 // Windows 上で NDK の clang を指定すると Windows のバイナリが出てしまう。
+//
+// 版は package.json の version を -ldflags -X main.version で埋める（autolog version）。
+//
+// Windows 向けのときは、同じ cmd/autolog から2つ作る。
+//   - autolog.exe: コンソールの CLI（インストーラーと手動の操作が使う）
+//   - autologw.exe: -H windowsgui の窓なし（タスクとトレイが使う。黒い窓を出さない）
+// どちらにも exe のアイコン（src/autolog/cmd/autolog/assets/autolog.ico）を埋める。
+// gkill と同じく rsrc で .syso を作り、ビルドが終わったら消す（リポジトリには置かない）。
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -21,15 +30,51 @@ if (!target || !fileName) {
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const moduleDir = path.join(repoRoot, "src", "autolog");
+const cmdDir = path.join(moduleDir, "cmd", "autolog");
 const outDir = path.join(repoRoot, "release", target);
 const outFile = path.join(outDir, fileName);
+const version = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8")).version;
+const ldflags = `-s -w -X main.version=${version}`;
 
 mkdirSync(outDir, { recursive: true });
 
-execFileSync(
-  "go",
-  ["build", "-trimpath", "-ldflags", "-s -w", "-o", outFile, "./cmd/autolog"],
-  { cwd: moduleDir, stdio: "inherit" },
-);
+function goBuild(extraLdflags, output) {
+  execFileSync(
+    "go",
+    ["build", "-trimpath", "-ldflags", `${ldflags}${extraLdflags}`, "-o", output, "./cmd/autolog"],
+    { cwd: moduleDir, stdio: "inherit" },
+  );
+  console.log(`${target}: ${path.relative(repoRoot, output)}`);
+}
 
-console.log(`${target}: ${path.relative(repoRoot, outFile)}`);
+// findRsrc は rsrc の場所を返す。PATH に無ければ go install の置き場を見る。
+function findRsrc() {
+  const name = process.platform === "win32" ? "rsrc.exe" : "rsrc";
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (dir && existsSync(path.join(dir, name))) return path.join(dir, name);
+  }
+  const gopath = process.env.GOPATH || path.join(os.homedir(), "go");
+  const candidate = path.join(gopath, "bin", name);
+  return existsSync(candidate) ? candidate : null;
+}
+
+if (process.env.GOOS !== "windows") {
+  goBuild("", outFile);
+} else {
+  const arch = process.env.GOARCH || "amd64";
+  // 名前に _windows_<arch> を付けると、そのプラットフォームのビルドにだけ入る（並べて走る Linux 向けに混ざらない）。
+  const syso = path.join(cmdDir, `rsrc_windows_${arch}.syso`);
+  const rsrc = findRsrc();
+  if (rsrc) {
+    execFileSync(rsrc, ["-ico", path.join(cmdDir, "assets", "autolog.ico"), "-arch", arch, "-o", syso], { stdio: "inherit" });
+  } else {
+    console.warn("warning: rsrc が見つからないため、exe にアイコンを埋めない（go install github.com/akavel/rsrc@latest）");
+  }
+  try {
+    goBuild("", outFile);
+    const guiName = fileName.replace(/\.exe$/i, "") + "w.exe";
+    goBuild(" -H windowsgui", path.join(outDir, guiName));
+  } finally {
+    rmSync(syso, { force: true });
+  }
+}

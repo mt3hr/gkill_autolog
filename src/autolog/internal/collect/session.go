@@ -25,6 +25,11 @@ type sessionCollector[K ~string] struct {
 	// onResume はスリープ復帰を観測したときに呼ぶ。run より前に設定すること。
 	// 接続の収集 (netPowerCollector) が suspend で閉じた区間を取り直すために使う。
 	onResume func()
+
+	// abandon が閉じたら、止めるときに監視の終了を待たない（endSession.started）。
+	// 終了の知らせ（WM_ENDSESSION）の中では監視のメッセージループが止まっていて、
+	// 待つと返れなくなる。nil なら終了まで待つ。run より前に設定すること。
+	abandon <-chan struct{}
 }
 
 func newSessionCollector[K ~string](emitter *Emitter, logger *slog.Logger, watcher eventSource[K]) *sessionCollector[K] {
@@ -48,7 +53,7 @@ func (c *sessionCollector[K]) run(ctx context.Context) error {
 			c.emitter.Emit(rawlog.EventSession, time.Now(), nil, rawlog.SessionPayload{
 				Action: rawlog.SessionCollectorStop,
 			})
-			return <-watcherDone
+			return awaitSource(watcherDone, c.abandon)
 
 		case err := <-watcherDone:
 			return err
@@ -57,16 +62,22 @@ func (c *sessionCollector[K]) run(ctx context.Context) error {
 			if !ok {
 				return <-watcherDone
 			}
-			action, mapped := mapSessionAction(kind)
-			if !mapped {
-				continue
-			}
-			c.logger.Info("セッション状態が変化した", "action", action)
-			c.emitter.Emit(rawlog.EventSession, time.Now(), nil, rawlog.SessionPayload{Action: action})
-			if action == rawlog.SessionResume && c.onResume != nil {
-				c.onResume()
-			}
+			c.record(kind)
 		}
+	}
+}
+
+// record は観測したセッションの変化を記録する。どのゴルーチンから呼んでもよい
+// （終了の知らせは、監視の窓のスレッドから直接ここへ来る）。
+func (c *sessionCollector[K]) record(kind K) {
+	action, mapped := mapSessionAction(kind)
+	if !mapped {
+		return
+	}
+	c.logger.Info("セッション状態が変化した", "action", action)
+	c.emitter.Emit(rawlog.EventSession, time.Now(), nil, rawlog.SessionPayload{Action: action})
+	if action == rawlog.SessionResume && c.onResume != nil {
+		c.onResume()
 	}
 }
 

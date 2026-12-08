@@ -19,7 +19,7 @@ import (
 // ビルドタグに !linux ではなく (!linux || android) と書いてあるのは、
 // Go では GOOS=android が linux のビルドタグも満たすため。
 // linux だけで分けると Android 向けビルドが Linux の収集を取り込んでしまう。
-func newPlatformCollectors(_ *Emitter, _ Options, _ *slog.Logger) ([]collectorFunc, error) {
+func newPlatformCollectors(_ *Emitter, _ Options, _ *slog.Logger, _ *endSession) ([]collectorFunc, error) {
 	return nil, fmt.Errorf("autolog collect is only supported on windows and linux (running on %s): %w",
 		runtime.GOOS, ErrUnsupportedPlatform)
 }

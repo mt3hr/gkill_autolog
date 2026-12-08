@@ -10,6 +10,8 @@
 *.ps1 text eol=crlf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+# Inno Setup のスクリプト（src/installer/windows/autolog.iss）。BOM 付きの UTF-8 でないと ISCC が ANSI と読んで日本語が化ける。
+*.iss text eol=crlf
 
 # Unix のシェルスクリプトは必ず LF。CRLF だと実行できない。
 *.sh    text eol=lf
