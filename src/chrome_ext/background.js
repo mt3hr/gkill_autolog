@@ -10,7 +10,7 @@
 
 // 編集前に読む: .claude/skills/autolog-chrome-ext/SKILL.md（この領域の不変条件の正本）
 
-import { DEFAULT_ENDPOINT, KEY_QUEUE, KEY_SETTINGS } from "./shared.js";
+import { applyInstalledSettings, DEFAULT_ENDPOINT, KEY_QUEUE, KEY_SETTINGS } from "./shared.js";
 
 const ALARM_NAME = "gkill-autolog-tick";
 
@@ -104,6 +104,10 @@ async function flush() {
   }
   flushing = true;
   try {
+    // インストーラーが拡張のフォルダに書いた設定を、新しければ写す。
+    // 心拍ごとに読み直すので、受け口のポートを変えても Chrome の再起動なしで追従する。
+    // ロックの外で読む（withState は呼ばない）。settings は状態の処理が触らないキー。
+    await applyInstalledSettings();
     const { endpoint, token } = await loadSettings();
     if (!token) {
       return;

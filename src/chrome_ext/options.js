@@ -1,4 +1,4 @@
-import { DEFAULT_ENDPOINT, KEY_QUEUE, KEY_SETTINGS } from "./shared.js";
+import { applyInstalledSettings, DEFAULT_ENDPOINT, KEY_QUEUE, KEY_SETTINGS } from "./shared.js";
 
 const endpointInput = document.getElementById("endpoint");
 const tokenInput = document.getElementById("token");
@@ -22,11 +22,33 @@ document.getElementById("save").addEventListener("click", async () => {
     return;
   }
 
+  // {endpoint, token} だけを書く。写し終えたインストーラーの revision は別のキーにあるので
+  // ここでは消えず、インストーラーが revision を上げるまで手の設定が保たれる。
   await chrome.storage.local.set({ [KEY_SETTINGS]: { endpoint, token } });
-  statusLabel.textContent = "保存しました";
-  setTimeout(() => {
-    statusLabel.textContent = "";
-  }, 2000);
+  showStatus("保存しました");
 });
 
-load();
+// インストーラーが書いた installed_settings.json を、写し終えた revision に関係なく写す。
+// 手で直した設定をインストーラーの設定へ戻したいときに使う。
+document.getElementById("reload-installed").addEventListener("click", async () => {
+  const result = await applyInstalledSettings({ force: true });
+  if (result !== "applied") {
+    showStatus("インストーラーの設定が見つからないか、読めませんでした");
+    return;
+  }
+  await load();
+  showStatus("インストーラーの設定を読み直しました");
+});
+
+function showStatus(text) {
+  statusLabel.textContent = text;
+  setTimeout(() => {
+    if (statusLabel.textContent === text) {
+      statusLabel.textContent = "";
+    }
+  }, 2000);
+}
+
+// 開いた時点でもインストーラーの設定を（新しければ）写す。導入の直後に開くと、
+// Service Worker の次の心拍より先にトークンが欄へ入っている。
+applyInstalledSettings().finally(load);

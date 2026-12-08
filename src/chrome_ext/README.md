@@ -18,6 +18,28 @@
 送信先は既定で `http://127.0.0.1:19921/ingest`。
 `AUTOLOG_INGEST_ADDR` を変えた場合はオプション画面の送信先も合わせる。
 
+### インストーラーで入れた場合
+
+Windows のインストーラーは拡張をインストール先の `chrome_ext\` に置き、
+そこへ `installed_settings.json` を書く。
+
+```json
+{"endpoint": "http://127.0.0.1:<ポート>/ingest", "token": "<共有トークン>", "revision": 1}
+```
+
+拡張はこれを心拍（30 秒）ごとに読み、`revision` が写し終えたものより新しければ
+送信先とトークンを設定へ写す。**トークンを貼り付けなくても送り始める**（上の手順 4 は要らない）。
+インストーラーの「設定を変える」で受け口のポートを変えると `revision` が上がるので、
+Chrome を再起動しなくても次の心拍で新しい送信先へ切り替わる。
+
+- オプション画面で手で直した設定は、インストーラーが `revision` を上げるまで保たれる。
+  写し終えた `revision` は設定 (`settings`) とは別のキー (`installedSettingsRevision`) に持つので、
+  オプション画面の保存で消えない
+- インストーラーの設定へ戻したいときは、オプション画面の「インストーラーの設定を読み直す」を押す
+  （`revision` に関係なく写す）
+- ファイルが無い・JSON が壊れている・欄が欠けているときは何もせず、今の設定を保つ
+- `installed_settings.json` はトークンを含むので、リポジトリでは追跡しない（`.gitignore`）
+
 ## 動作確認
 
 1. 適当なページを 1 分ほど開いてからタブを切り替える。
@@ -126,7 +148,7 @@ MV3 の Service Worker はいつでも停止されるため、状態とキュー
   状態を触る関数はロックを取らず、入口（イベントリスナ）だけで取る決まり。
   例外は `removeFromQueue` で、ロックの外で走る送信 (`flush`) から呼ばれるため自分で取る。
 
-**storage のキーと既定の送信先は `shared.js` に置く。**
+**storage のキーと既定の送信先、`installed_settings.json` の読み込みは `shared.js` に置く。**
 Service Worker と設定画面の両方で使うので、片方だけ直すと
 「設定画面で保存したのに送られない」という気づきにくい壊れ方をする。
 Service Worker は `"type": "module"`、設定画面は
@@ -142,12 +164,14 @@ Node の標準テストランナーで `src/chrome_ext/*.test.mjs` を動かす�
 
 | ファイル | 何を検証しているか |
 | --- | --- |
-| `background.test.mjs` | Service Worker。キューの直列化、閲覧区間のライフサイクル (タブ切替・同一URLの再表示・タイトルの後着)、確定済み再生の墓標と差分化 |
+| `background.test.mjs` | Service Worker。キューの直列化、閲覧区間のライフサイクル (タブ切替・同一URLの再表示・タイトルの後着)、確定済み再生の墓標と差分化、`installed_settings.json` の取り込み (無い・古い・新しい・手で直した後・壊れた中身・読み直し) |
 | `content_media.test.mjs` | 計測。一時停止・シーク・広告・ループ/短尺/消音の除外、コンテンツ切替、途中報告 |
 | `content_media_insecure.test.mjs` | 保護されていないページでの取り扱い |
 
 chrome API は `chrome.storage` の非同期性だけを再現したスタブで、
 並行イベントでキューが消えないことなどを検証している。
+`fetch` は URL で振り分けるスタブで、拡張のオリジン (`chrome.runtime.getURL`) への
+`installed_settings.json` の取得と、受け口への送信を別々に差し替える。
 `content_media.js` は読み込み時に `location.hostname` を見て挙動を決めるため、
 ホスト依存の分岐はクエリ付きの再 import (`./content_media.js?host=generic`) か
 別ファイルで検証する。

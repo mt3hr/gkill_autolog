@@ -3,6 +3,8 @@
 autolog.env
 # 共有トークン（通常は $AUTOLOG_HOME に作られるが、念のため）
 ingest_token.txt
+# インストーラーが拡張のフォルダに書く設定（共有トークンを含む）。
+src/chrome_ext/installed_settings.json
 # APK の署名鍵。置き場はリポジトリの外だが、持ち込んでも追跡しない。
 *.keystore
 *.jks

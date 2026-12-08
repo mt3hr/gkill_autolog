@@ -24,6 +24,49 @@ let store = {};
 // null ならブラウザが前面でない状態。
 let visibleTab = null;
 
+// ---------------------------------------------------------------- fetch の振り分け
+//
+// background.js は2種類の取得をする。拡張のフォルダの installed_settings.json と、
+// 受け口への送信。1つの関数で差し替えると、送信のテストが設定ファイルの取得にも
+// 応答してしまうので、URL で振り分ける。
+const EXTENSION_ORIGIN = "chrome-extension://testextension/";
+const INSTALLED_SETTINGS_URL = `${EXTENSION_ORIGIN}installed_settings.json`;
+
+// installedSettingsBody は installed_settings.json の中身 (文字列)。
+// null ならファイルが無い (404)。"throw" なら取得そのものが失敗する
+// (Chrome は無い拡張リソースを 404 ではなく取得の失敗で返すことがある)。
+let installedSettingsBody = null;
+// ingestFetch は受け口への送信の応答。既定は成功。
+let ingestFetch = async () => ({ ok: true, status: 200, text: async () => "" });
+// installedSettingsFetches は installed_settings.json を取りに行った回数。
+let installedSettingsFetches = 0;
+
+globalThis.fetch = async (url, init) => {
+  const target = String(url);
+  if (target.startsWith(EXTENSION_ORIGIN)) {
+    if (target === INSTALLED_SETTINGS_URL) {
+      installedSettingsFetches++;
+      if (installedSettingsBody === "throw") {
+        throw new TypeError("Failed to fetch");
+      }
+      if (installedSettingsBody !== null) {
+        const body = installedSettingsBody;
+        return { ok: true, status: 200, text: async () => body };
+      }
+    }
+    return { ok: false, status: 404, text: async () => "" };
+  }
+  return ingestFetch(url, init);
+};
+
+// resetEnvironment はテストごとの初期状態。store だけでなく設定ファイルと送信の応答も戻す。
+function resetEnvironment() {
+  store = {};
+  installedSettingsBody = null;
+  ingestFetch = async () => ({ ok: true, status: 200, text: async () => "" });
+  installedSettingsFetches = 0;
+}
+
 globalThis.chrome = {
   storage: {
     local: {
@@ -59,6 +102,7 @@ globalThis.chrome = {
     onAlarm: { addListener: (fn) => listeners.alarm.push(fn) },
   },
   runtime: {
+    getURL: (path) => `${EXTENSION_ORIGIN}${path}`,
     onInstalled: { addListener: (fn) => listeners.installed.push(fn) },
     onStartup: { addListener: (fn) => listeners.startup.push(fn) },
     onMessage: { addListener: (fn) => listeners.message.push(fn) },
@@ -80,6 +124,7 @@ globalThis.chrome = {
 };
 
 await import("./background.js");
+const { applyInstalledSettings } = await import("./shared.js");
 
 // sendMediaProgress は content script からの報告を再現する。応答が返るまで待つ。
 function sendMediaProgress(message) {
@@ -121,7 +166,7 @@ function settleListeners() {
 test("タブ閉鎖の閲覧確定と再生の最終報告が並行しても、イベントが両方残る", async () => {
   // 再生中のタブを閉じると onRemoved (閲覧の確定) と pagehide の報告 (再生の確定) が
   // ほぼ同時に走る。storage の get→set が交錯すると後勝ちで片方が消える。
-  store = {};
+  resetEnvironment();
   const now = Date.now();
   store.currentView = {
     url: "https://example.com/article",
@@ -152,7 +197,7 @@ test("タブ閉鎖の閲覧確定と再生の最終報告が並行しても、�
 });
 
 test("複数の再生報告が並行しても、pendingPlays が後勝ちで消えない", async () => {
-  store = {};
+  resetEnvironment();
   const now = Date.now();
 
   // 2つのタブの再生報告が同時に届く。
@@ -185,7 +230,7 @@ test("複数の再生報告が並行しても、pendingPlays が後勝ちで消�
 });
 
 test("確定済みと同じ内容の再送は、新しいイベントを作らない", async () => {
-  store = {};
+  resetEnvironment();
   const now = Date.now();
   const report = {
     playId: "p-dup",
@@ -209,7 +254,7 @@ test("確定済みと同じ内容の再送は、新しいイベントを作ら�
 test("確定後に同じ再生が続いた場合、続きは差分の区間になり二重計上しない", async () => {
   // スリープ復帰の典型: 報告が途絶えて心拍が確定させたあと、
   // ページ側は生きていて累計の playedSeconds のまま報告を再開する。
-  store = {};
+  resetEnvironment();
   const now = Date.now();
   const firstEnd = now - 200_000;
   store.pendingPlays = {
@@ -255,7 +300,7 @@ test("確定後に同じ再生が続いた場合、続きは差分の区間に�
 });
 
 test("アラームの心拍で報告が途切れた再生が確定する", async () => {
-  store = {};
+  resetEnvironment();
   const now = Date.now();
   // STALE_MS (90秒) より古い報告を仕込む。
   store.pendingPlays = {
@@ -284,7 +329,7 @@ test("アラームの心拍で報告が途切れた再生が確定する", async
 test("心拍が長く途絶えたあとの同じタブは、眠っていた時間を閲覧に含めず開き直す", async () => {
   // スリープ復帰後、ロックなし運用ではフォーカスも同じタブのまま心拍が再開する。
   // 継続扱いにすると眠っていた数時間が「閲覧中」になる。
-  store = {};
+  resetEnvironment();
   const now = Date.now();
   const lastBeat = now - 3 * 60 * 60 * 1000; // 3時間前に心拍が止まった
   store.currentView = {
@@ -311,10 +356,10 @@ test("心拍が長く途絶えたあとの同じタブは、眠っていた時�
 test("400 以外の 4xx (環境起因) ではキューを捨てない", async () => {
   // 送信先のパス違いなどで別のサーバが 404 を返す場合。
   // 二分破棄に入ると、設定を直す前にキューが空になってしまう。
-  store = {};
+  resetEnvironment();
   store.settings = { endpoint: "http://127.0.0.1:19921/ingest", token: "t" };
   store.queue = [{ event_id: "x1", event_type: "browser_view" }];
-  globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => "not found" });
+  ingestFetch = async () => ({ ok: false, status: 404, text: async () => "not found" });
 
   await fireAlarm();
 
@@ -322,14 +367,14 @@ test("400 以外の 4xx (環境起因) ではキューを捨てない", async ()
 });
 
 test("受け口の 400 は原因の1件だけを捨てて、残りは送って前へ進む", async () => {
-  store = {};
+  resetEnvironment();
   store.settings = { endpoint: "http://127.0.0.1:19921/ingest", token: "t" };
   store.queue = [
     { event_id: "bad", event_type: "browser_view" },
     { event_id: "good", event_type: "browser_view" },
   ];
   const sentBatches = [];
-  globalThis.fetch = async (_url, init) => {
+  ingestFetch = async (_url, init) => {
     const events = JSON.parse(init.body).events;
     sentBatches.push(events.map((event) => event.event_id));
     if (events.some((event) => event.event_id === "bad")) {
@@ -349,7 +394,7 @@ test("差分ゼロの再送が墓標を生かし続け、TTL 超えの再開で�
   // 一時停止した再生が再開すると、「確定から24時間」で墓標を掃除する実装では
   // 墓標が消えていて、累計の全量が新しい再生として二重計上されていた。
   // 掃除の起点は「最後にその playId の報告を見てから」でなければならない。
-  store = {};
+  resetEnvironment();
   const realDateNow = Date.now;
   try {
     let now = realDateNow();
@@ -416,7 +461,7 @@ test("差分ゼロの再送が墓標を生かし続け、TTL 超えの再開で�
 test("タブ切替で前のタブの閲覧が確定し、新しいタブの閲覧が始まる", async () => {
   // onActivated は閲覧区間を切り替える主経路。前のタブの区間が閉じられないと
   // 閲覧が開きっぱなしになり、新しい区間が開かれないと次の閲覧が残らない。
-  store = {};
+  resetEnvironment();
   const realDateNow = Date.now;
   try {
     let now = realDateNow();
@@ -458,7 +503,7 @@ test("同一 URL の再表示は、前の閲覧の続きではなく別の閲覧
   // すると間に挟まった B と区間が重なる。再表示は新しい startedAt で開き直され、
   // event_id も別になる (同じだと受け口の (device, event_id) で1件に畳まれて
   // 2回目の閲覧が消える) ことを検証する。
-  store = {};
+  resetEnvironment();
   const realDateNow = Date.now;
   try {
     let now = realDateNow();
@@ -512,7 +557,7 @@ test("タイトルが後から確定したとき、閲覧中の区間を開き�
   // 読み込み直後のタブは title が空のまま閲覧が始まることがある。
   // 後から届く onUpdated (title) で拾い直さないと browser_view が空タイトルで
   // 残り、逆に開き直してしまうと1つの閲覧が分断される。
-  store = {};
+  resetEnvironment();
   const realDateNow = Date.now;
   try {
     let now = realDateNow();
@@ -550,4 +595,151 @@ test("タイトルが後から確定したとき、閲覧中の区間を開き�
     Date.now = realDateNow;
     visibleTab = null;
   }
+});
+
+// ---------------------------------------------------------------- installed_settings.json
+//
+// インストーラーが拡張のフォルダに書く設定。flush (心拍) のたびに読み、
+// revision が写し終えたものより新しいときだけ settings へ写す。
+
+const HAND_SETTINGS = { endpoint: "http://127.0.0.1:19921/ingest", token: "hand-token" };
+
+function installedSettings(revision, port = 19922, token = "installer-token") {
+  return JSON.stringify({ endpoint: `http://127.0.0.1:${port}/ingest`, token, revision });
+}
+
+test("installed_settings.json が無ければ、今の設定のまま何も写さない", async () => {
+  for (const body of [null, "throw"]) {
+    resetEnvironment();
+    store.settings = { ...HAND_SETTINGS };
+    installedSettingsBody = body;
+
+    await fireAlarm();
+
+    assert.ok(installedSettingsFetches > 0, "installed_settings.json を読みに行っていない");
+    assert.deepEqual(store.settings, HAND_SETTINGS,
+      `ファイルが無い (${body === null ? "404" : "取得の失敗"}) のに設定が変わった`);
+    assert.equal(store.installedSettingsRevision, undefined);
+  }
+});
+
+test("インストーラーの設定を写すと、トークンを貼らなくても送り始める", async () => {
+  resetEnvironment();
+  store.queue = [{ event_id: "q1", event_type: "browser_view" }];
+  installedSettingsBody = installedSettings(1);
+  const sent = [];
+  ingestFetch = async (url, init) => {
+    sent.push({ url, authorization: init.headers.Authorization });
+    return { ok: true, status: 200, text: async () => "" };
+  };
+
+  await fireAlarm();
+
+  assert.deepEqual(store.settings,
+    { endpoint: "http://127.0.0.1:19922/ingest", token: "installer-token" });
+  assert.equal(store.installedSettingsRevision, 1);
+  assert.deepEqual(sent, [
+    { url: "http://127.0.0.1:19922/ingest", authorization: "Bearer installer-token" },
+  ], "インストーラーの送信先とトークンで送っていない");
+  assert.equal((store.queue || []).length, 0);
+});
+
+test("revision が写し終えたもの以下なら写さない", async () => {
+  for (const revision of [2, 3]) {
+    resetEnvironment();
+    store.settings = { ...HAND_SETTINGS };
+    store.installedSettingsRevision = 3;
+    installedSettingsBody = installedSettings(revision);
+
+    await fireAlarm();
+
+    assert.deepEqual(store.settings, HAND_SETTINGS,
+      `revision ${revision} (写し終えたのは 3) で設定が上書きされた`);
+    assert.equal(store.installedSettingsRevision, 3);
+  }
+});
+
+test("revision が新しければ写す (受け口のポートを変えたあと、再起動なしで追従する)", async () => {
+  resetEnvironment();
+  store.settings = { endpoint: "http://127.0.0.1:19922/ingest", token: "installer-token" };
+  store.installedSettingsRevision = 3;
+  installedSettingsBody = installedSettings(4, 19950);
+
+  await fireAlarm();
+
+  assert.deepEqual(store.settings,
+    { endpoint: "http://127.0.0.1:19950/ingest", token: "installer-token" });
+  assert.equal(store.installedSettingsRevision, 4);
+});
+
+test("設定画面で手で直した設定は、インストーラーが revision を上げるまで保たれる", async () => {
+  resetEnvironment();
+  installedSettingsBody = installedSettings(1);
+  await fireAlarm();
+  assert.equal(store.settings.token, "installer-token");
+
+  // options.js の保存と同じ形で書く ({endpoint, token} だけ。revision のキーは触らない)。
+  store.settings = { ...HAND_SETTINGS };
+  await fireAlarm();
+  await fireAlarm();
+  assert.deepEqual(store.settings, HAND_SETTINGS,
+    "同じ revision のまま、手で直した設定がインストーラーの値で上書きされた");
+
+  // インストーラーがポートを変えて revision を上げたら、そちらへ追従する。
+  installedSettingsBody = installedSettings(2, 19960);
+  await fireAlarm();
+  assert.deepEqual(store.settings,
+    { endpoint: "http://127.0.0.1:19960/ingest", token: "installer-token" });
+  assert.equal(store.installedSettingsRevision, 2);
+});
+
+test("壊れた JSON・欠けた欄の installed_settings.json は無視して今の設定を保つ", async () => {
+  const realWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const broken = [
+      "{ \"endpoint\": ",
+      "",
+      "null",
+      "[]",
+      JSON.stringify({ token: "t", revision: 5 }),
+      JSON.stringify({ endpoint: "http://127.0.0.1:19922/ingest", revision: 5 }),
+      JSON.stringify({ endpoint: "http://127.0.0.1:19922/ingest", token: "t" }),
+      JSON.stringify({ endpoint: "http://127.0.0.1:19922/ingest", token: "", revision: 5 }),
+      JSON.stringify({ endpoint: "http://127.0.0.1:19922/ingest", token: "t", revision: "5" }),
+      JSON.stringify({ endpoint: "http://127.0.0.1:19922/ingest", token: "t", revision: 5.5 }),
+    ];
+    for (const body of broken) {
+      resetEnvironment();
+      store.settings = { ...HAND_SETTINGS };
+      store.installedSettingsRevision = 1;
+      installedSettingsBody = body;
+
+      await fireAlarm();
+
+      assert.deepEqual(store.settings, HAND_SETTINGS, `不正な中身で設定が変わった: ${body}`);
+      assert.equal(store.installedSettingsRevision, 1);
+    }
+  } finally {
+    console.warn = realWarn;
+  }
+});
+
+test("読み直し (force) は、写し終えた revision に関係なくインストーラーの設定へ戻す", async () => {
+  resetEnvironment();
+  store.settings = { ...HAND_SETTINGS };
+  store.installedSettingsRevision = 3;
+  installedSettingsBody = installedSettings(3);
+
+  assert.equal(await applyInstalledSettings(), "unchanged");
+  assert.deepEqual(store.settings, HAND_SETTINGS);
+
+  assert.equal(await applyInstalledSettings({ force: true }), "applied");
+  assert.deepEqual(store.settings,
+    { endpoint: "http://127.0.0.1:19922/ingest", token: "installer-token" });
+  assert.equal(store.installedSettingsRevision, 3);
+
+  installedSettingsBody = null;
+  assert.equal(await applyInstalledSettings({ force: true }), "missing",
+    "ファイルが無いのに読み直せたことになっている");
 });

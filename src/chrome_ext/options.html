@@ -32,6 +32,7 @@
       }
       button {
         margin-top: 1.5rem;
+        margin-right: 0.5rem;
         padding: 0.5rem 1.5rem;
       }
       #status {
@@ -62,9 +63,18 @@
       <code>%LOCALAPPDATA%\gkill_autolog\ingest_token.txt</code>
       に生成される。その中身を貼り付ける。
     </p>
+    <p class="hint">
+      インストーラーで入れた場合は、拡張のフォルダにある
+      <code>installed_settings.json</code> から送信先とトークンを自動で読むので、貼り付けは要らない。
+    </p>
 
     <button id="save">保存</button>
+    <button id="reload-installed">インストーラーの設定を読み直す</button>
     <span id="status"></span>
+    <p class="hint">
+      手で直した設定は、インストーラーが設定を書き換える（受け口のポートを変えるなど）まで保たれる。
+      「読み直す」を押すと、手で直した設定をインストーラーの設定で置き換える。
+    </p>
 
     <div id="queue">未送信のイベント: <span id="queue-count">-</span> 件</div>
 

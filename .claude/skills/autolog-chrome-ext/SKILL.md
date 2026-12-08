@@ -1,6 +1,6 @@
 ---
 name: autolog-chrome-ext
-description: "Chrome 拡張（src/chrome_ext/、Manifest V3）と受け口（src/autolog/internal/ingest/）の約束。chrome.storage の get から set は原子的でないので Promise チェーンで直列化すること、ロックの中から withState を呼ぶとデッドロックするので入口だけでロックを取ること（例外は removeFromQueue）、イベントを積んでから区間を消す順序、4xx は件数を半分に絞って原因を追い込み1件まで絞れたら捨てて前進すること、再生の区間を一時停止でまたがせず広告では切らないこと、受け口は 127.0.0.1 のみに bind し Bearer トークンを要求し本文上限 8MB であることを扱う。src/chrome_ext/background.js・content_media.js・shared.js・src/autolog/internal/ingest/server.go を編集するとき必読。「閲覧が送られてこない」「キューが減らない」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
+description: "Chrome 拡張（src/chrome_ext/、Manifest V3）と受け口（src/autolog/internal/ingest/）の約束。chrome.storage の get から set は原子的でないので Promise チェーンで直列化すること、ロックの中から withState を呼ぶとデッドロックするので入口だけでロックを取ること（例外は removeFromQueue）、イベントを積んでから区間を消す順序、4xx は件数を半分に絞って原因を追い込み1件まで絞れたら捨てて前進すること、再生の区間を一時停止でまたがせず広告では切らないこと、受け口は 127.0.0.1 のみに bind し Bearer トークンを要求し本文上限 8MB であること、インストーラーが拡張のフォルダに書く installed_settings.json を revision が新しいときだけ settings へ写し写し終えた revision を settings と別のキーに持つことを扱う。src/chrome_ext/background.js・content_media.js・shared.js・options.js・src/autolog/internal/ingest/server.go を編集するとき必読。「閲覧が送られてこない」「キューが減らない」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
 ---
 
 # Chrome 拡張と受け口の不変条件
@@ -94,6 +94,26 @@ Service Worker が止まっていた場合、**現在時刻は終了時刻とし
 
 `maxBodyBytes = 8 << 20` —— Chrome 拡張はまとめて送ってくるが、それでもこの大きさを超えることはない。
 `shutdownTimeout = 5 * time.Second` —— 停止時に送信中のリクエストを待つ時間。
+
+## インストーラーの設定は revision が新しいときだけ写す。適用済みの revision は settings と別のキーに持つ
+
+`src/chrome_ext/shared.js` の `applyInstalledSettings` が正本。
+
+Windows のインストーラーは拡張のフォルダに `installed_settings.json`
+（`{"endpoint", "token", "revision"}`）を書く。`flush` が `loadSettings` の前に
+`chrome.runtime.getURL` で読み、`revision` が写し終えたものより大きいときだけ
+`settings` へ写す。心拍ごとに読むので、受け口のポートを変えても Chrome の再起動なしで追従する。
+
+- **写し終えた revision は `settings` と別のキー（`installedSettingsRevision`）に持つ。**
+  設定画面の保存は `settings` を `{endpoint, token}` で丸ごと書くので、同じキーに持つと
+  保存のたびに revision が消え、次の心拍でインストーラーの値が**手で直した設定を黙って上書きする**
+- **ファイルが無い・壊れた JSON・欄の欠けは何もしない。** 半端な値で今の設定を潰さない。
+  Chrome は無い拡張リソースを 404 ではなく取得の失敗で返すことがあるので、両方を「無い」と扱う
+- `flush` はロックの外で走るので、ここでも **`withState` を呼ばない**。`settings` は
+  状態の処理が触らないキーなので直列化は要らない
+- 設定画面の「インストーラーの設定を読み直す」は revision に関係なく写す（`force`）
+- `installed_settings.json` はトークンを含むので追跡しない（`.gitignore`）。
+  テストは `fetch` を URL で振り分け、拡張のオリジンへの取得と受け口への送信を別々に差し替える
 
 ## 関連スキル
 
