@@ -204,6 +204,16 @@ func TestLinkCreatesAutoUserAndReadOnlyReps(t *testing.T) {
 			t.Errorf("付け替え先のファイルが無い: %v", err)
 		}
 	}
+	// 付け替えて使われなくなった gkill の既定のファイル（空）は消す。付け替えない種別のファイルは残す。
+	autoDir := filepath.Join(api.userDir, "testuser_auto_Laptop")
+	for _, name := range []string{"TimeIs.db", "URLog.db", "Kmemo.db", "Tag.db"} {
+		if _, err := os.Stat(filepath.Join(autoDir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("使われなくなった %s が残っている: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(autoDir, "Mi.db")); err != nil {
+		t.Errorf("付け替えない Mi.db を消した: %v", err)
+	}
 
 	// 既定の利用者: 既存の rep は残り、Auto で始まる読み取り専用の rep が5つ（4種別＋スクリーンショット）増える。
 	main := api.repsOf("testuser")
@@ -452,5 +462,30 @@ func TestLinkDefaultsPrefixFromMainUser(t *testing.T) {
 	}
 	if result.UserPrefix != "testuser_auto_" || result.AutoUser != "testuser_auto_Laptop" || result.MainUser != "testuser" {
 		t.Errorf("result = %+v", result)
+	}
+}
+
+// 使われなくなったファイルでも、中身があるものと、まだどれかの rep が指すものは消さない。
+func TestRemoveLeftoversKeepsUsedFiles(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "TimeIs.db")
+	filled := filepath.Join(dir, "URLog.db")
+	shared := filepath.Join(dir, "Kmemo.db")
+	for path, content := range map[string][]byte{empty: nil, filled: []byte("data"), shared: nil} {
+		if err := os.WriteFile(path, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := []*Repository{{UserID: "testuser", Type: "kmemo", File: shared}}
+
+	removeLeftovers([]string{empty, filled, shared, filepath.Join(dir, "Missing.db")}, all)
+
+	if _, err := os.Stat(empty); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("空で使われていない %s が残っている: %v", empty, err)
+	}
+	for _, path := range []string{filled, shared} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s を消した: %v", path, err)
+		}
 	}
 }

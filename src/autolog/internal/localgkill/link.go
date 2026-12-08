@@ -151,15 +151,16 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 
 	// 2. 書き込み先の付け替え
 	autoReps := repsOf(sc.Repositories, result.AutoUser)
-	targets, renamed, notes, err := renameWriteReps(autoReps, device)
+	targets, leftovers, notes, err := renameWriteReps(autoReps, device)
 	if err != nil {
 		return result, err
 	}
 	result.Notes = append(result.Notes, notes...)
-	if renamed {
+	if len(leftovers) > 0 {
 		if err := api.UpdateUserReps(ctx, result.AutoUser, autoReps); err != nil {
 			return result, fmt.Errorf("端末別の利用者 %s の書き込み先を付け替えられない: %w", result.AutoUser, err)
 		}
+		removeLeftovers(leftovers, sc.Repositories)
 	}
 
 	// 3. パスワード
@@ -234,8 +235,9 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 }
 
 // renameWriteReps は端末別の利用者の書き込み先のうち、gkill が作ったまま空のものを「Auto<種別>_<端末名>.db」へ付け替える
-// （reps の中身を書き換える）。既定の利用者に見せる rep の元（名前が Auto で始まるもの）を返す。
-func renameWriteReps(reps []*Repository, device string) (targets []*Repository, renamed bool, notes []string, err error) {
+// （reps の中身を書き換える）。既定の利用者に見せる rep の元（名前が Auto で始まるもの）と、
+// 付け替えで使われなくなった元のファイル（leftovers。空なら付け替えていない）を返す。
+func renameWriteReps(reps []*Repository, device string) (targets []*Repository, leftovers []string, notes []string, err error) {
 	for _, auto := range AutoReps {
 		want := auto.Prefix + "_" + device + ".db"
 		var write *Repository
@@ -255,11 +257,11 @@ func renameWriteReps(reps []*Repository, device string) (targets []*Repository, 
 		case strings.EqualFold(base, auto.GkillFile) && isEmptyOrMissing(write.File):
 			newFile := filepath.Join(filepath.Dir(write.File), want)
 			if err := createEmpty(newFile); err != nil {
-				return nil, false, nil, err
+				return nil, nil, nil, err
 			}
+			leftovers = append(leftovers, write.File)
 			write.File = newFile
 			write.RepName = ""
-			renamed = true
 		default:
 			// 中身がある・手で整えた。付け替えると書いた記録が見えなくなるので触らない。
 			notes = append(notes, fmt.Sprintf("%s の書き込み先 %s は手で整えた形なので、既定の利用者には足さない", auto.Type, base))
@@ -267,7 +269,25 @@ func renameWriteReps(reps []*Repository, device string) (targets []*Repository, 
 		}
 		targets = append(targets, write)
 	}
-	return targets, renamed, notes, nil
+	return targets, leftovers, notes, nil
+}
+
+// removeLeftovers は付け替えの後に残った gkill の既定のファイルを消す。
+// 空のまま（gkill が作っただけ）で、どの利用者の rep もまだ指していないものだけを消す。
+// all は付け替えた後の全利用者の rep（端末別の利用者の rep は renameWriteReps がその場で書き換えている）。
+// 消せなくても（gkill が開いたままなど）害は無いので、誤りにしない。
+func removeLeftovers(leftovers []string, all []*Repository) {
+	for _, path := range leftovers {
+		if !isEmptyFile(path) || slices.ContainsFunc(all, func(r *Repository) bool { return r != nil && samePath(r.File, path) }) {
+			continue
+		}
+		_ = os.Remove(path)
+	}
+}
+
+func isEmptyFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir() && info.Size() == 0
 }
 
 // DefaultMainUser は記録を見せる既定の利用者を返す。決められなければ空。
