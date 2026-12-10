@@ -99,8 +99,8 @@ ja.AdminTitle=gkill の管理者
 en.AdminTitle=gkill administrator
 ja.AdminDescription=端末別の利用者を作り、ふだんの利用者に読み取り専用の記録を足すため、gkill の管理者で1回だけ入ります。管理者のパスワードは保存しません。
 en.AdminDescription=To create the per-device user and add read-only records to your usual user, the installer signs in to gkill once as the administrator. The administrator password is not saved.
-ja.AdminDescriptionOptional=設定を変えるだけなら空欄のままで構いません（gkill には触りません）。端末別の利用者を整え直すときだけ入れてください。
-en.AdminDescriptionOptional=Leave this blank if you are only changing settings (gkill is not touched). Fill it in only to set up the per-device user again.
+ja.AdminDescriptionOptional=設定を変えるだけなら空欄のままで構いません（gkill には触りません）。端末別の利用者を整え直すときだけ入れてください（管理者で1回入り、パスワードは保存しません）。
+en.AdminDescriptionOptional=Leave blank if you are only changing settings (gkill is not touched). To set up the per-device user again, sign in once as the administrator (the password is not saved).
 ja.AdminUser=管理者の利用者 ID:
 en.AdminUser=Administrator user ID:
 ja.AdminPassword=管理者のパスワード:
@@ -187,8 +187,8 @@ ja.SetupFailed=gkill_autolog の設定に失敗しました。%n%n%1%nファイ�
 en.SetupFailed=Setting up gkill_autolog failed.%n%n%1%nThe files are installed. Start gkill, then run this installer again.
 ja.FinishedText=gkill_autolog はタスクトレイ（画面の右下。隠れているときは ^ の中）に常駐して記録を集めます。アイコンを右クリックすると、状況・今すぐ取り込む・設定を変える・収集を止める、を選べます。
 en.FinishedText=gkill_autolog runs in the notification area (bottom right; look inside ^ if hidden) and collects records. Right-click the icon to see the status, import now, change settings or stop collecting.
-ja.FinishedChrome=Chrome の閲覧と再生を記録するには、拡張機能を読み込んでください:%n  1. Chrome で chrome://extensions を開き、右上の「デベロッパー モード」を入れる%n  2.「パッケージ化されていない拡張機能を読み込む」で、次のフォルダを選ぶ%n     %1%n設定は拡張機能が自動で読みます（トークンを貼る必要はありません）。
-en.FinishedChrome=To record Chrome browsing and playback, load the extension:%n  1. Open chrome://extensions in Chrome and turn on "Developer mode" (top right)%n  2. Click "Load unpacked" and choose this folder%n     %1%nThe extension reads its settings automatically (no token to paste).
+ja.FinishedChrome=Chrome の閲覧と再生を記録するには、拡張機能を読み込んでください:%n  1. Chrome で chrome://extensions を開き、右上の「デベロッパー モード」を入れる%n  2.「パッケージ化されていない拡張機能を読み込む」で、下の欄のフォルダを選ぶ%n設定は拡張機能が自動で読みます（トークンを貼る必要はありません）。
+en.FinishedChrome=To record Chrome browsing and playback, load the extension:%n  1. Open chrome://extensions in Chrome and turn on "Developer mode" (top right)%n  2. Click "Load unpacked" and choose the folder shown below%nThe extension reads its settings automatically (no token to paste).
 ja.FinishedLegacy=手で入れた gkill_autolog のタスクを、このインストールのものに置き換えました。同期スクリプトなどから作業ツリーの run_import.ps1 を呼んでいるなら、外すか、AUTOLOG_EXE をインストールした autolog.exe へ向けてください（2つの autolog が同じ記録を扱わないように）。
 en.FinishedLegacy=The manually registered gkill_autolog tasks were replaced by this installation. If a sync script calls run_import.ps1 from a working tree, remove that call or point AUTOLOG_EXE to the installed autolog.exe (so that two autologs do not handle the same records).
 ja.OpenExtFolder=Chrome 拡張機能のフォルダを開く
@@ -216,7 +216,7 @@ Root: HKCU; Subkey: "Software\gkill_autolog\installer"; ValueType: string; Value
 
 [Run]
 Filename: "{app}\chrome_ext"; Description: "{cm:OpenExtFolder}"; Flags: postinstall shellexec nowait skipifsilent unchecked; Check: ChromeWanted
-Filename: "chrome.exe"; Parameters: "chrome://extensions"; Description: "{cm:OpenChromeExtensions}"; Flags: postinstall shellexec nowait skipifsilent unchecked; Check: ChromeWanted
+Filename: "chrome.exe"; Parameters: "chrome://extensions"; Description: "{cm:OpenChromeExtensions}"; Flags: postinstall shellexec nowait skipifsilent unchecked; Check: ChromePageWanted
 
 [UninstallRun]
 Filename: "{app}\autolog.exe"; Parameters: "autostart unregister{code:GetAutologArgs}"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterAutostart"
@@ -242,6 +242,8 @@ var
   DestPage: TInputOptionWizardPage;
   AdminPage: TInputQueryWizardPage;
   AdminResetCheck: TNewCheckBox;
+  // 完了画面の拡張のフォルダ。長いパスは文の欄では折り返しで下の文を押し出すので、コピーできる欄に分けて出す
+  ExtFolderEdit: TNewEdit;
   AccountPage: TInputQueryWizardPage;
   CollectPage: TInputOptionWizardPage;
   SettingsPage: TInputQueryWizardPage;
@@ -378,6 +380,13 @@ begin
     After := MaintenancePage.ID;
   end;
 
+  ExtFolderEdit := TNewEdit.Create(WizardForm);
+  ExtFolderEdit.Parent := WizardForm.FinishedPage;
+  ExtFolderEdit.ReadOnly := True;
+  ExtFolderEdit.Left := WizardForm.FinishedLabel.Left;
+  ExtFolderEdit.Width := WizardForm.FinishedLabel.Width;
+  ExtFolderEdit.Visible := False;
+
   TypePage := CreateInputOptionPage(After, CustomMessage('TypeTitle'), CustomMessage('TypeDescription'), '', True, False);
   TypePage.Add(CustomMessage('TypeQuick'));
   TypePage.Add(CustomMessage('TypeCustom'));
@@ -451,7 +460,8 @@ begin
   AdminPage.Values[0] := Detected('initial.admin_user');
   AdminPage.Values[2] := Detected('initial.main_user');
   if not DetectedTrue('initial.admin_needed') then
-    AdminPage.Description := CustomMessage('AdminDescription') + ' ' + CustomMessage('AdminDescriptionOptional');
+    // 説明の欄は2行まで。2つの文をつなぐと切れるので、空欄でよいことを伝える文だけにする
+    AdminPage.Description := CustomMessage('AdminDescriptionOptional');
   CollectPage.Values[0] := True;
   CollectPage.Values[1] := Detected('initial.collect_app') <> 'off';
   CollectPage.Values[2] := Detected('initial.collect_wifi') <> 'off';
@@ -532,6 +542,23 @@ begin
     Result := (Detected('initial.collect_browsing') <> 'off') or (Detected('initial.collect_playback') <> 'off');
 end;
 
+// Chrome が入っているか。chrome.exe は App Paths の登録で見つかるので、同じ所を見る
+// （無い PC で「拡張機能の画面を開く」を選ぶと、ShellExecuteEx の誤りの箱が出て完了画面が閉じられなくなる）
+function ChromeInstalled(): Boolean;
+var
+  Key: String;
+begin
+  Key := 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe';
+  Result := RegKeyExists(HKCU, Key) or RegKeyExists(HKLM, Key);
+  if (not Result) and IsWin64 then
+    Result := RegKeyExists(HKLM64, Key) or RegKeyExists(HKLM32, Key);
+end;
+
+function ChromePageWanted(): Boolean;
+begin
+  Result := ChromeWanted() and ChromeInstalled();
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
@@ -571,10 +598,20 @@ begin
   begin
     WizardForm.FinishedLabel.Caption := CustomMessage('FinishedText');
     if ChromeWanted() then
-      WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-        FmtMessage(CustomMessage('FinishedChrome'), [ExpandConstant('{app}\chrome_ext')]);
+      WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + CustomMessage('FinishedChrome');
     if Detected('legacy_tasks') <> '' then
       WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + CustomMessage('FinishedLegacy');
+    // 文の欄の高さは、Inno が最初の文に合わせて決めたまま。足した文が切れないように高さを合わせ直し、
+    // 下の「開く」のチェックボックスをその下へずらす
+    WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);
+    WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(12);
+    if ChromeWanted() then
+    begin
+      ExtFolderEdit.Text := ExpandConstant('{app}\chrome_ext');
+      ExtFolderEdit.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(8);
+      ExtFolderEdit.Visible := True;
+      WizardForm.RunList.Top := ExtFolderEdit.Top + ExtFolderEdit.Height + ScaleY(12);
+    end;
   end;
 end;
 

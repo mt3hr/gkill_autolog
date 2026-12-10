@@ -7,6 +7,7 @@ package collect
 import (
 	"errors"
 	"log/slog"
+	"os"
 	"slices"
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/winapi"
@@ -84,10 +85,17 @@ func trayConfigOf(tray *TrayOptions) *winapi.TrayConfig {
 }
 
 // foregroundWindowOf は winapi の前面ウィンドウを collect 側の型へ写す。
+//
+// 自分のプロセスの窓は「前面ウィンドウなし」として扱う。トレイのメニューを開くと、Windows の決まりで
+// 常駐の隠し窓（セッションの監視の窓）が前面になる。そのまま記録すると、窓の内部の名前が
+// アプリの利用の TimeIs として gkill に並ぶ。なしにすれば、入力はそれまでのウィンドウへも付かずに捨てられる。
 func foregroundWindowOf() (foregroundWindow, bool, error) {
 	info, ok, err := winapi.GetForegroundWindow()
 	if err != nil || !ok {
 		return foregroundWindow{}, false, err
+	}
+	if info.PID == uint32(os.Getpid()) {
+		return foregroundWindow{}, false, nil
 	}
 	return foregroundWindow{
 		AppName:        info.AppName,
