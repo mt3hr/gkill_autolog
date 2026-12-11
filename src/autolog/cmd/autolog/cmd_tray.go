@@ -17,6 +17,7 @@ import (
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/collect"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 	"github.com/spf13/cobra"
 )
@@ -43,7 +44,7 @@ func newTrayCmd() *cobra.Command {
 			"ログオン時のタスク（autolog autostart register）が autologw.exe tray を起動する。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if runtime.GOOS != "windows" {
-				return errors.New("tray は Windows だけ。ほかでは autolog collect を使ってください")
+				return i18n.Error("TRAY_WINDOWS_ONLY")
 			}
 			params.tray = buildTray
 			err := runCollect(cmd, params)
@@ -65,7 +66,7 @@ func newTrayCmd() *cobra.Command {
 	return cmd
 }
 
-// trayTexts はトレイの文言。Windows の表示言語で日本語と英語を切り替える。
+// trayTexts はトレイの文言。設定の言語（AUTOLOG_LANGUAGE。無ければ OS の表示言語）で出す。
 type trayTexts struct {
 	tooltip        string
 	status         string
@@ -84,39 +85,21 @@ type trayTexts struct {
 }
 
 func trayText() trayTexts {
-	if uiIsJapanese() {
-		return trayTexts{
-			tooltip:        "gkill_autolog（収集中）",
-			status:         "状況を見る",
-			importNow:      "今すぐ取り込む",
-			settings:       "設定を変える",
-			openLogs:       "ログのフォルダを開く",
-			stop:           "収集を止める",
-			importing:      "取り込みを始めました",
-			importBusy:     "別の取り込みが実行中です。終わってからもう一度試してください",
-			importDone:     "取り込みが終わりました",
-			importFailed:   "取り込みに失敗しました。ログのフォルダを見てください",
-			setupMissing:   "設定の画面（autolog_setup.exe）が見つかりません。インストーラーをもう一度実行してください",
-			alreadyRunning: "gkill_autolog は既にタスクトレイに常駐しています。",
-			failed:         "gkill_autolog を起動できませんでした。",
-			statusTitle:    "gkill_autolog の状況",
-		}
-	}
 	return trayTexts{
-		tooltip:        "gkill_autolog (collecting)",
-		status:         "Show status",
-		importNow:      "Import now",
-		settings:       "Change settings",
-		openLogs:       "Open log folder",
-		stop:           "Stop collecting",
-		importing:      "Import started",
-		importBusy:     "Another import is running. Try again after it finishes",
-		importDone:     "Import finished",
-		importFailed:   "Import failed. See the log folder",
-		setupMissing:   "The settings program (autolog_setup.exe) was not found. Run the installer again",
-		alreadyRunning: "gkill_autolog is already running in the notification area.",
-		failed:         "gkill_autolog could not start.",
-		statusTitle:    "gkill_autolog status",
+		tooltip:        i18n.M("TRAY_TOOLTIP"),
+		status:         i18n.M("TRAY_STATUS"),
+		importNow:      i18n.M("TRAY_IMPORT_NOW"),
+		settings:       i18n.M("TRAY_SETTINGS"),
+		openLogs:       i18n.M("TRAY_OPEN_LOGS"),
+		stop:           i18n.M("TRAY_STOP"),
+		importing:      i18n.M("TRAY_IMPORTING"),
+		importBusy:     i18n.M("TRAY_IMPORT_BUSY"),
+		importDone:     i18n.M("TRAY_IMPORT_DONE"),
+		importFailed:   i18n.M("TRAY_IMPORT_FAILED"),
+		setupMissing:   i18n.M("TRAY_SETUP_MISSING"),
+		alreadyRunning: i18n.M("TRAY_ALREADY_RUNNING"),
+		failed:         i18n.M("TRAY_FAILED"),
+		statusTitle:    i18n.M("TRAY_STATUS_TITLE"),
 	}
 }
 
@@ -251,25 +234,13 @@ func statusSummary(ctx context.Context, cfg *config.Config) (string, error) {
 	}
 
 	var b strings.Builder
-	ja := uiIsJapanese()
-	if ja {
-		fmt.Fprintf(&b, "端末名: %s\n", cfg.Device)
-		fmt.Fprintf(&b, "直近24時間の記録: %d 件\n", total)
-		if ok {
-			fmt.Fprintf(&b, "取り込み済みの位置: %s\n", cursor.Format("2006-01-02 15:04"))
-		} else {
-			fmt.Fprintln(&b, "取り込み済みの位置: まだ取り込んでいません")
-		}
-		fmt.Fprintf(&b, "記録の置き場: %s", cfg.Home)
+	fmt.Fprintln(&b, i18n.M("TRAY_STATUS_DEVICE", "device", cfg.Device))
+	fmt.Fprintln(&b, i18n.M("TRAY_STATUS_RECENT", "count", total))
+	if ok {
+		fmt.Fprintln(&b, i18n.M("TRAY_STATUS_CURSOR", "cursor", cursor.Format("2006-01-02 15:04")))
 	} else {
-		fmt.Fprintf(&b, "Device: %s\n", cfg.Device)
-		fmt.Fprintf(&b, "Records in the last 24 hours: %d\n", total)
-		if ok {
-			fmt.Fprintf(&b, "Imported up to: %s\n", cursor.Format("2006-01-02 15:04"))
-		} else {
-			fmt.Fprintln(&b, "Imported up to: not imported yet")
-		}
-		fmt.Fprintf(&b, "Data folder: %s", cfg.Home)
+		fmt.Fprintln(&b, i18n.M("TRAY_STATUS_CURSOR_NONE"))
 	}
+	fmt.Fprint(&b, i18n.M("TRAY_STATUS_HOME", "path", cfg.Home))
 	return b.String(), nil
 }

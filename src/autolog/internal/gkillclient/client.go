@@ -20,10 +20,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
@@ -59,7 +61,8 @@ type Options struct {
 	// Device は書き込む Kyou の create_device に入る既定値。
 	// 各 Add の入力で個別に指定されていればそちらが優先される。
 	Device rawlog.Device
-	// Locale は API へ渡すロケール。空なら ja。
+	// Locale は API へ渡すロケール（gkill が返す error_message の言語）。空なら ja。
+	// 取り込みは設定の言語を渡す（connect.ClientOptions）。
 	Locale string
 	// Insecure は TLS 証明書の検証を省くかどうか。
 	// gkill を自己署名証明書の HTTPS で動かしている場合に要る。
@@ -95,13 +98,13 @@ type Client struct {
 // New は Client を作る。この時点ではログインしない。
 func New(opts Options) (*Client, error) {
 	if strings.TrimSpace(opts.BaseURL) == "" {
-		return nil, fmt.Errorf("gkill の接続先 (GKILL_BASE_URL) が設定されていない")
+		return nil, i18n.Error("GKILL_BASE_URL_MISSING")
 	}
 	if strings.TrimSpace(opts.User) == "" {
-		return nil, fmt.Errorf("gkill のユーザー名が設定されていない")
+		return nil, i18n.Error("GKILL_USER_MISSING")
 	}
 	if strings.TrimSpace(opts.PasswordSHA256) == "" {
-		return nil, fmt.Errorf("gkill のパスワード (sha256) が設定されていない")
+		return nil, i18n.Error("GKILL_PASSWORD_MISSING")
 	}
 
 	httpClient := opts.HTTPClient
@@ -158,7 +161,7 @@ func (e *APIError) Error() string {
 	for _, gkillError := range e.Errors {
 		parts = append(parts, fmt.Sprintf("%s: %s", gkillError.ErrorCode, gkillError.ErrorMessage))
 	}
-	return fmt.Sprintf("gkill API %s が失敗した: %s", e.Path, strings.Join(parts, "; "))
+	return i18n.M("GKILL_API_FAILED", "path", e.Path, "errors", strings.Join(parts, "; "))
 }
 
 // isAuthError はセッションを取り直せば直る可能性があるかを返す。
@@ -216,14 +219,12 @@ func (c *Client) login(ctx context.Context) error {
 	if len(response.Errors) > 0 {
 		apiError := &APIError{Path: "/api/login", Errors: response.Errors}
 		if apiError.isRateLimited() {
-			return fmt.Errorf("%w\n"+
-				"  gkill はログインを IP ごとに 15 分で 10 回までしか受け付けません。\n"+
-				"  15 分ほど待ってからやり直してください。書けなかった分は次回に持ち越されます", apiError)
+			return i18n.Error("GKILL_LOGIN_RATE_LIMITED", "err", apiError)
 		}
 		return apiError
 	}
 	if response.SessionID == "" {
-		return fmt.Errorf("gkill へログインできたが session_id が返らなかった (user %s)", c.user)
+		return i18n.Error("GKILL_LOGIN_NO_SESSION", "user", c.user)
 	}
 
 	c.sessionID = response.SessionID
@@ -276,18 +277,18 @@ const maxResponseBodyLimit = 8 * 1024 * 1024
 func (c *Client) post(ctx context.Context, path string, body any, out any) error {
 	encoded, err := json.Marshal(body)
 	if err != nil {
-		return fmt.Errorf("リクエストを組み立てられない (%s): %w", path, err)
+		return i18n.Error("GKILL_REQUEST_ENCODE_FAILED", "path", path, "err", err)
 	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(encoded))
 	if err != nil {
-		return fmt.Errorf("リクエストを作れない (%s): %w", path, err)
+		return i18n.Error("GKILL_REQUEST_CREATE_FAILED", "path", path, "err", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 
 	response, err := c.http.Do(request)
 	if err != nil {
-		return fmt.Errorf("gkill (%s) へ接続できない: %w", c.baseURL, err)
+		return i18n.Error("GKILL_CONNECT_FAILED", "url", c.baseURL, "err", err)
 	}
 	defer response.Body.Close()
 
@@ -299,7 +300,7 @@ func (c *Client) post(ctx context.Context, path string, body any, out any) error
 	// 一切効かなくなる**。取り込みがその端末ぶん丸ごと止まる。
 	rawBody, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBodyLimit))
 	if err != nil {
-		return fmt.Errorf("gkill API %s の応答を読めない (HTTP %d): %w", path, response.StatusCode, err)
+		return i18n.Error("GKILL_RESPONSE_READ_FAILED", "path", path, "status", response.StatusCode, "err", err)
 	}
 
 	if err := json.Unmarshal(rawBody, out); err != nil {
@@ -310,10 +311,9 @@ func (c *Client) post(ctx context.Context, path string, body any, out any) error
 			snippet = snippet[:errorBodyLimit]
 		}
 		if response.StatusCode != http.StatusOK {
-			return fmt.Errorf("gkill API %s が HTTP %d を返した: %s",
-				path, response.StatusCode, strings.TrimSpace(string(snippet)))
+			return i18n.Error("GKILL_HTTP_STATUS", "path", path, "status", response.StatusCode, "body", strings.TrimSpace(string(snippet)))
 		}
-		return fmt.Errorf("gkill API %s の応答を解釈できない: %w", path, err)
+		return i18n.Error("GKILL_RESPONSE_PARSE_FAILED", "path", path, "err", err)
 	}
 	return nil
 }
@@ -452,10 +452,10 @@ type tagPayload struct {
 // AddTimeIs は TimeIs を追加し、作った Kyou の ID を返す。
 func (c *Client) AddTimeIs(ctx context.Context, in TimeIs) (string, error) {
 	if in.Title == "" {
-		return "", fmt.Errorf("timeis のタイトルが空")
+		return "", i18n.Error("GKILL_TIMEIS_TITLE_EMPTY")
 	}
 	if in.StartTime.IsZero() || in.EndTime.IsZero() {
-		return "", fmt.Errorf("timeis %q の開始/終了時刻が無い", in.Title)
+		return "", i18n.Error("GKILL_TIMEIS_TIME_MISSING", "title", strconv.Quote(in.Title))
 	}
 
 	endTime := in.EndTime
@@ -484,10 +484,10 @@ func (c *Client) AddTimeIs(ctx context.Context, in TimeIs) (string, error) {
 // タイトルを補おうとする (handle_add_urlog.go -> FillURLogField)。
 func (c *Client) AddURLog(ctx context.Context, in URLog) (string, error) {
 	if in.URL == "" {
-		return "", fmt.Errorf("urlog の URL が空")
+		return "", i18n.Error("GKILL_URLOG_URL_EMPTY")
 	}
 	if in.RelatedTime.IsZero() {
-		return "", fmt.Errorf("urlog %q の関連時刻が無い", in.URL)
+		return "", i18n.Error("GKILL_URLOG_TIME_MISSING", "url", strconv.Quote(in.URL))
 	}
 
 	payload := urlogPayload{
@@ -512,10 +512,10 @@ func (c *Client) AddURLog(ctx context.Context, in URLog) (string, error) {
 // AddKmemo は Kmemo を追加し、作った Kyou の ID を返す。
 func (c *Client) AddKmemo(ctx context.Context, in Kmemo) (string, error) {
 	if in.Content == "" {
-		return "", fmt.Errorf("kmemo の本文が空")
+		return "", i18n.Error("GKILL_KMEMO_CONTENT_EMPTY")
 	}
 	if in.RelatedTime.IsZero() {
-		return "", fmt.Errorf("kmemo の関連時刻が無い")
+		return "", i18n.Error("GKILL_KMEMO_TIME_MISSING")
 	}
 
 	payload := kmemoPayload{
@@ -539,10 +539,10 @@ func (c *Client) AddKmemo(ctx context.Context, in Kmemo) (string, error) {
 // AddTag は既存の Kyou へタグを付ける。
 func (c *Client) AddTag(ctx context.Context, in Tag) (string, error) {
 	if in.Tag == "" {
-		return "", fmt.Errorf("タグ名が空")
+		return "", i18n.Error("GKILL_TAG_EMPTY")
 	}
 	if in.TargetID == "" {
-		return "", fmt.Errorf("タグ %q の対象 ID が空", in.Tag)
+		return "", i18n.Error("GKILL_TAG_TARGET_EMPTY", "tag", strconv.Quote(in.Tag))
 	}
 
 	relatedTime := in.RelatedTime

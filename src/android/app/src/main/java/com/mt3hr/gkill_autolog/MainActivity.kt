@@ -387,10 +387,10 @@ class MainActivity : AppCompatActivity() {
         return CameraCapture.formatSize(sizes[index])
     }
 
-    /** 例: 1920x1280（2.5 MP） */
+    /** 例: 1920x1280（2.5 MP）。小数点は表示言語に合わせる（fr・de・es は 2,5）。 */
     private fun sizeLabel(size: Size): String {
         val megaPixels = size.width.toLong() * size.height / 1_000_000.0
-        return String.format(Locale.US, "%dx%d（%.1f MP）", size.width, size.height, megaPixels)
+        return getString(R.string.photo_size_label, size.width, size.height, megaPixels)
     }
 
     /**
@@ -463,7 +463,7 @@ class MainActivity : AppCompatActivity() {
                 button.isEnabled = true
                 statusView.text = result.fold(
                     onSuccess = { count ->
-                        if (count > 0) getString(R.string.export_done, count)
+                        if (count > 0) resources.getQuantityString(R.plurals.export_done, count, count)
                         else getString(R.string.export_nothing)
                     },
                     onFailure = { getString(R.string.export_failed) },
@@ -479,61 +479,119 @@ class MainActivity : AppCompatActivity() {
         // 失敗しても画面は開いたままにする。
         // 権限を変えて戻ってきた直後にも通る道なので、特に落とせない。
         statusView.text = runCatching { buildStatusText() }
-            .getOrElse { "状態を取得できませんでした: ${it.message}" }
+            .getOrElse { getString(R.string.status_unavailable, it.message.toString()) }
     }
 
     /**
      * 状況表示を組み立てる。
      *
-     * この画面だけは文字列を strings.xml へ出さない。桁を揃えた等幅の
-     * 診断表示で、書式と項目名が一体になっているためで、切り出すと
-     * かえって崩れやすくなる。翻訳の予定も無い（他の言語のリソースは無い）。
+     * 桁を揃えた等幅の診断表示。項目名（status_label_*）と値を分けて strings.xml に持ち、
+     * 桁揃えはここで項目名の表示幅から計算する（[alignedRows]）。言語ごとに項目名の長さが
+     * 違うので、空白を文言に埋め込むと他の言語で崩れる。
      */
     private fun buildStatusText(): String {
         val pending = JsonlExporter(this).pendingCount()
         // 開きっぱなしにすると onResume のたびに接続が増える。
         val gpsPoints = GpsPointStore(this).use { it.count() }
         return buildString {
-            appendLine("未書き出しのイベント: $pending 件")
-            appendLine("記録した位置情報:     $gpsPoints 点")
+            // 件数と権限は1つの塊として桁を揃える（間に空行を挟んでも揃って見えるように）。
+            val counts = listOf(
+                getString(R.string.status_label_pending) to
+                    getString(R.string.status_value_pending, pending),
+                getString(R.string.status_label_gps_points) to
+                    getString(R.string.status_value_gps_points, gpsPoints),
+            )
+            val permissions = listOf(
+                getString(R.string.status_label_storage) to mark(SharedStorage.canWrite()),
+                getString(R.string.status_label_usage) to mark(hasUsageStatsPermission()),
+                getString(R.string.status_label_notification) to mark(hasNotificationAccess()),
+                getString(R.string.status_label_location) to mark(hasLocationPermission()),
+                getString(R.string.status_label_background_location) to
+                    mark(hasBackgroundLocationPermission()),
+                getString(R.string.status_label_microphone) to mark(hasMicrophonePermission()),
+                getString(R.string.status_label_camera) to mark(hasCameraPermission()),
+                getString(R.string.status_label_battery) to mark(isIgnoringBatteryOptimizations()),
+            )
+            val aligned = alignedRows(counts + permissions)
+            aligned.take(counts.size).forEach { appendLine(it) }
             appendLine()
-            appendLine("全ファイルアクセス:   ${mark(SharedStorage.canWrite())}")
-            appendLine("使用状況へのアクセス: ${mark(hasUsageStatsPermission())}")
-            appendLine("通知へのアクセス:     ${mark(hasNotificationAccess())}")
-            appendLine("位置情報:             ${mark(hasLocationPermission())}")
-            appendLine("位置情報(常に許可):   ${mark(hasBackgroundLocationPermission())}")
-            appendLine("マイク:               ${mark(hasMicrophonePermission())}")
-            appendLine("カメラ:               ${mark(hasCameraPermission())}")
-            appendLine("バッテリー最適化除外: ${mark(isIgnoringBatteryOptimizations())}")
+            aligned.drop(counts.size).forEach { appendLine(it) }
             appendLine()
-            appendLine("記録する種類: ${enabledCollectTypes()}")
-            if (config.recordAudio || config.acceptExternalRecordingControl) {
-                appendLine("音声:         ${audioStatus()}")
+
+            val collecting = buildList {
+                add(getString(R.string.status_label_collect_types) to enabledCollectTypes())
+                if (config.recordAudio || config.acceptExternalRecordingControl) {
+                    add(getString(R.string.status_label_audio) to audioStatus())
+                }
+                if (config.captureUnlockPhoto || config.acceptExternalPhotoControl) {
+                    add(getString(R.string.status_label_photo) to photoStatus())
+                }
+                manualRecordingStatus()?.let {
+                    add(getString(R.string.status_label_manual_recording) to it)
+                }
             }
-            if (config.captureUnlockPhoto || config.acceptExternalPhotoControl) {
-                appendLine("写真:         ${photoStatus()}")
-            }
-            manualRecordingStatus()?.let { appendLine("手動録音:     $it") }
+            alignedRows(collecting).forEach { appendLine(it) }
             appendLine()
-            appendLine("書き出し先: ${SharedStorage.eventsDir}")
-            appendLine("GPX:        ${SharedStorage.gpsLogDir}")
-            appendLine("音声:       ${SharedStorage.audioDir}")
+
             // 置き場は config.env で動かせる。どこへ書いているかを見えるようにする
             // （同期スクリプトの glob と揃っているかは、ここを見て確かめる）。
-            appendLine("写真(背面): ${SharedStorage.tpulRearDir}")
-            appendLine("写真(前面): ${SharedStorage.tpulFrontDir}")
-            append("取り込みは Termux の autolog が行います")
+            // GPX は形式の名前なので訳さない。
+            val dirs = listOf(
+                getString(R.string.status_label_export_dir) to SharedStorage.eventsDir.toString(),
+                "GPX" to SharedStorage.gpsLogDir.toString(),
+                getString(R.string.status_label_audio_dir) to SharedStorage.audioDir.toString(),
+                getString(R.string.status_label_photo_rear_dir) to SharedStorage.tpulRearDir.toString(),
+                getString(R.string.status_label_photo_front_dir) to SharedStorage.tpulFrontDir.toString(),
+            )
+            alignedRows(dirs).forEach { appendLine(it) }
+            append(getString(R.string.status_import_by_termux))
 
             // 落ちた記録があれば気づけるようにする。
             val crashLog = java.io.File(SharedStorage.root, AutologApp.CRASH_LOG_NAME)
             if (crashLog.exists()) {
                 appendLine()
                 appendLine()
-                appendLine("落ちた記録があります: $crashLog")
+                appendLine(getString(R.string.status_crash_log, crashLog.toString()))
                 append(crashLog.readText().trim().takeLast(CRASH_EXCERPT_CHARS))
             }
         }
     }
+
+    /**
+     * 「項目名: 値」の行を、値の頭が揃うように並べる。
+     *
+     * 項目名の後ろのコロンを含めた表示幅を数え、いちばん長いものより1桁右に値を置く。
+     * 全角（漢字・かな・ハングル・全角記号）は等幅表示で2桁ぶんとして数える。
+     * 日本語では、strings.xml へ移す前に手で揃えていた桁と同じになる。
+     */
+    private fun alignedRows(rows: List<Pair<String, String>>): List<String> {
+        val width = rows.maxOfOrNull { displayWidth(it.first) + 1 } ?: 0
+        return rows.map { (label, value) ->
+            val head = "$label:"
+            head + " ".repeat(width - displayWidth(head) + 1) + value
+        }
+    }
+
+    /** 等幅表示での桁数。全角を2、それ以外を1として数える。 */
+    private fun displayWidth(text: String): Int {
+        var width = 0
+        var index = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            width += if (isWide(codePoint)) 2 else 1
+            index += Character.charCount(codePoint)
+        }
+        return width
+    }
+
+    private fun isWide(codePoint: Int): Boolean =
+        codePoint in 0x1100..0x115F || // ハングルの字母（頭子音）
+            codePoint in 0x2E80..0xA4CF || // CJK 部首・かな・CJK 統合漢字・注音など
+            codePoint in 0xAC00..0xD7A3 || // ハングルの音節
+            codePoint in 0xF900..0xFAFF || // CJK 互換漢字
+            codePoint in 0xFE30..0xFE4F || // CJK 互換形
+            codePoint in 0xFF00..0xFF60 || // 全角英数・記号
+            codePoint in 0xFFE0..0xFFE6 // 全角の通貨記号など
 
     /**
      * 位置情報を「常に許可」にしてもらう。
@@ -627,19 +685,23 @@ class MainActivity : AppCompatActivity() {
     /** いま記録する設定になっている種類。端末の利用は常に記録するので出さない。 */
     private fun enabledCollectTypes(): String {
         val enabled = buildList {
-            if (config.collectAppUsage) add("アプリ利用")
-            if (config.collectNotifications) add("通知")
-            if (config.collectMediaPlay) add("再生")
-            if (config.readChromeHistory) add("Chrome履歴")
-            if (config.collectWifi) add("Wi-Fi")
-            if (config.collectBluetooth) add("Bluetooth")
-            if (config.collectPower) add("充電")
-            if (config.captureScreenshots) add("スクショ")
-            if (config.recordLocation) add("位置情報")
-            if (config.recordAudio) add("音声")
-            if (config.captureUnlockPhoto) add("解除時の写真")
+            if (config.collectAppUsage) add(getString(R.string.type_app_usage))
+            if (config.collectNotifications) add(getString(R.string.type_notification))
+            if (config.collectMediaPlay) add(getString(R.string.type_media_play))
+            if (config.readChromeHistory) add(getString(R.string.type_chrome_history))
+            if (config.collectWifi) add(getString(R.string.type_wifi))
+            if (config.collectBluetooth) add(getString(R.string.type_bluetooth))
+            if (config.collectPower) add(getString(R.string.type_power))
+            if (config.captureScreenshots) add(getString(R.string.type_screenshot))
+            if (config.recordLocation) add(getString(R.string.type_location))
+            if (config.recordAudio) add(getString(R.string.type_audio))
+            if (config.captureUnlockPhoto) add(getString(R.string.type_unlock_photo))
         }
-        return if (enabled.isEmpty()) "端末の利用のみ" else enabled.joinToString("・")
+        return if (enabled.isEmpty()) {
+            getString(R.string.type_session_only)
+        } else {
+            enabled.joinToString(getString(R.string.collect_types_separator))
+        }
     }
 
     /**
@@ -650,19 +712,19 @@ class MainActivity : AppCompatActivity() {
      */
     private fun audioStatus(): String {
         if (!AutologService.isMicrophoneForegroundActive()) {
-            return "休止（アプリを開くと戻ります）"
+            return getString(R.string.status_paused)
         }
         if (!config.recordAudio) {
             // 定期録音はオフで、外部からの録音操作のためにマイクを掴んでいる。
-            return "待機中（外部からの録音操作を受け付けます）"
+            return getString(R.string.audio_status_standby)
         }
         val failure = AudioCollector.lastFailure
-        if (failure.isNotEmpty()) return "録音中（直近の失敗: $failure）"
+        if (failure.isNotEmpty()) return getString(R.string.audio_status_failure, failure)
 
         val at = AudioCollector.lastRecordedAt
-        if (at == 0L) return "録音中（まだ録れていません）"
+        if (at == 0L) return getString(R.string.audio_status_not_yet)
         val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(at))
-        return "録音中（最後に録れたのは $stamp）"
+        return getString(R.string.audio_status_last, stamp)
     }
 
     /**
@@ -673,33 +735,36 @@ class MainActivity : AppCompatActivity() {
      */
     private fun photoStatus(): String {
         if (!AutologService.isCameraForegroundActive()) {
-            return "休止（アプリを開くと戻ります）"
+            return getString(R.string.status_paused)
         }
         if (CameraCapture.isCapturing) {
-            return "撮影中（${clock(CameraCapture.capturingSince)} から）"
+            return getString(R.string.photo_status_capturing, clock(CameraCapture.capturingSince))
         }
         if (!config.captureUnlockPhoto) {
             // ロック解除時の撮影はオフで、外部からの撮影のためにカメラを掴んでいる。
-            return "待機中（外部からの撮影操作を受け付けます）"
+            return getString(R.string.photo_status_standby)
         }
         val failure = CameraCapture.lastFailure
-        if (failure.isNotEmpty()) return "待機中（直近の失敗: $failure）"
+        if (failure.isNotEmpty()) return getString(R.string.photo_status_failure, failure)
 
         val at = CameraCapture.lastCapturedAt
-        if (at == 0L) return "待機中（まだ撮れていません）"
+        if (at == 0L) return getString(R.string.photo_status_not_yet)
         val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(at))
-        return "待機中（最後に撮れたのは $stamp）"
+        return getString(R.string.photo_status_last, stamp)
     }
 
     /** 手動録音の状況。録っていなくて失敗も無ければ出さない。 */
     private fun manualRecordingStatus(): String? {
-        if (ManualRecording.isActive) return "録音中（${clock(ManualRecording.startedAt)} から）"
+        if (ManualRecording.isActive) {
+            return getString(R.string.manual_status_recording, clock(ManualRecording.startedAt))
+        }
         val failure = ManualRecording.lastFailure
-        if (failure.isNotEmpty()) return "直近の失敗: $failure"
+        if (failure.isNotEmpty()) return getString(R.string.manual_status_failure, failure)
         return null
     }
 
-    private fun mark(granted: Boolean) = if (granted) "許可" else "未許可"
+    private fun mark(granted: Boolean): String =
+        getString(if (granted) R.string.status_granted else R.string.status_not_granted)
 
     private fun startSettings(action: String) {
         try {

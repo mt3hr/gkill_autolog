@@ -5,7 +5,7 @@
 //   - 画面が setup apply へ渡すキーを、setup apply がすべて読むこと（綴りを違えると黙って無視される）
 //   - [Code] に処理（DB・HTTP・schtasks・ファイルの直接操作）が無いこと（処理は Go の setup / autostart に置く約束）
 //   - パスワードをコマンドラインに載せないこと
-//   - 日本語と英語の文言がそろっていること（欠けると Inno は黙って英語の既定で出す）
+//   - 7言語（gkill と同じ）の文言がそろっていること（欠けると Inno は黙って英語の既定で出す）と、画面の言語を setup apply へ渡すこと
 //   - build_windows_installer.mjs の同梱するファイルの選び方と ISCC の探し方
 //
 //   npm run test_tools
@@ -101,19 +101,27 @@ describe("autolog.iss", () => {
     assert.match(SETUP_GO, /os\.Remove\(inputPath\)/);
   });
 
-  test("日本語と英語に、同じ文言がそろっている", () => {
+  test("gkill と同じ7言語に、同じ文言がそろっている", () => {
+    const LANGS = ["en", "ja", "zh", "ko", "es", "fr", "de"];
     const languages = [...ISS.matchAll(/^Name: "(\w+)"; MessagesFile: "([^"]+)"/gm)].map((m) => m[1]);
-    assert.deepEqual(languages, ["ja", "en"]);
+    // 先頭は英語（LanguageDetectionMethod=uilanguage で7言語のどれにも当たらないときに選ばれる）
+    assert.deepEqual(languages, LANGS);
+    assert.match(ISS, /^LanguageDetectionMethod=uilanguage$/m);
 
-    const messages = [...ISS.matchAll(/^(ja|en)\.(\w+)=(.*)$/gm)].map((m) => ({ lang: m[1], key: m[2], text: m[3].trim() }));
+    const messages = [...ISS.matchAll(/^(en|ja|zh|ko|es|fr|de)\.(\w+)=(.*)$/gm)].map((m) => ({ lang: m[1], key: m[2], text: m[3].trim() }));
     const keysOf = (lang) => messages.filter((m) => m.lang === lang).map((m) => m.key).sort();
     assert.ok(keysOf("ja").length > 0);
-    assert.deepEqual(keysOf("en"), keysOf("ja"));
+    for (const lang of LANGS) assert.deepEqual(keysOf(lang), keysOf("ja"), lang);
     for (const m of messages) assert.notEqual(m.text, "", `${m.lang}.${m.key} が空`);
-    // 差し込み（%1 %2）の数は言語ごとに同じ
+    // 差し込み（%1 %2）と改行（%n）の数は言語ごとに同じ
     for (const key of keysOf("ja")) {
-      const placeholders = (lang) => (messages.find((m) => m.lang === lang && m.key === key).text.match(/%\d/g) ?? []).sort().join();
-      assert.equal(placeholders("en"), placeholders("ja"), key);
+      const text = (lang) => messages.find((m) => m.lang === lang && m.key === key).text;
+      const placeholders = (lang) => (text(lang).match(/%\d/g) ?? []).sort().join();
+      const breaks = (lang) => (text(lang).match(/%n/g) ?? []).length;
+      for (const lang of LANGS) {
+        assert.equal(placeholders(lang), placeholders("ja"), `${lang}.${key}`);
+        assert.equal(breaks(lang), breaks("ja"), `${lang}.${key} の %n`);
+      }
     }
     // [Code] と [Run] が引く文言は定義済み
     const defined = new Set(keysOf("ja"));
@@ -121,6 +129,11 @@ describe("autolog.iss", () => {
       const key = m[1] ?? m[2];
       assert.ok(defined.has(key), `${key} が [CustomMessages] に無い`);
     }
+  });
+
+  test("画面の言語を setup apply へ渡す（config.env に言語が無いときだけ書くのは setup apply の役目）", () => {
+    assert.match(codeSection(), /AddLine\('language', ActiveLanguage\)/);
+    assert.match(SETUP_GO, /in\["language"\]/);
   });
 
   test("BOM 付きの UTF-8 で保存されている（BOM が無いと ISCC が ANSI と読み、日本語の文言が化ける）", () => {

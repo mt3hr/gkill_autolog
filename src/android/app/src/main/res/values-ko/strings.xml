@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 한국어。キーの説明は values/strings.xml（既定 = 英語）にある。キーを足したら7ファイルに同時に足すこと。 -->
+<resources>
+    <string name="service_channel_name">조작 로그 수집</string>
+    <string name="service_notification_title">조작 로그 수집 중</string>
+    <string name="service_notification_text">gkill에 넣을 기록을 수집하고 있습니다</string>
+
+    <string name="notification_listener_label">gkill autolog 알림 수집</string>
+    <string name="accessibility_label">gkill autolog 전면 앱 파악</string>
+    <string name="accessibility_description">어떤 앱이 전면에 나왔는지만 확인합니다. 화면 내용은 읽지 않습니다.</string>
+
+    <string name="label_device">기기 이름(config.env에 AUTOLOG_DEVICE가 있으면 그 값이 우선)</string>
+
+    <string name="heading_collect_types">기록할 항목</string>
+    <string name="note_session_always">기기 사용(잠금 해제·화면 꺼짐)은 항상 기록합니다. 가져오기에서 사용 구간을 구성하는 기반이기 때문입니다.</string>
+    <string name="label_collect_app_usage">앱 사용 기록</string>
+    <string name="label_app_usage_interval">읽기 간격(초, 5–3600. 간격을 늘려도 누락되지 않습니다)</string>
+    <string name="label_collect_notification">알림 기록</string>
+    <string name="label_collect_media_play">동영상·음악 재생 기록</string>
+    <string name="label_media_play_interval">확인 간격(초, 5–3600. 길수록 재생 시간이 대략적으로 기록됩니다)</string>
+    <string name="label_collect_wifi">Wi-Fi 연결 기록</string>
+    <string name="label_collect_bluetooth">블루투스 연결 기록</string>
+    <string name="label_collect_power">충전 기록</string>
+    <string name="label_read_chrome_history">root로 Chrome 방문 기록 읽기</string>
+    <string name="label_chrome_history_interval">읽기 간격(초, 5–3600. su를 사용하는 무거운 처리입니다)</string>
+    <string name="note_event_no_interval">알림·Wi-Fi·블루투스·충전·기기 사용에는 간격이 없습니다. 상태가 바뀔 때 Android가 보내는 이벤트를 받습니다.</string>
+    <string name="label_export_interval">내보내기 간격(분, 1–1440. 내보내지 못한 분량은 다음에 다시 시도합니다)</string>
+    <string name="label_capture_screenshots">주기적으로 스크린샷 찍기(root)</string>
+    <string name="label_screenshot_interval">촬영 간격(분, 1–1440. 60이면 매시 정각)</string>
+    <string name="label_capture_on_unlock">촬영을 놓치면 다음에 화면을 켤 때 촬영(시각은 실제로 촬영한 시각)</string>
+    <string name="label_record_location">위치 정보 기록(GPX)</string>
+    <string name="label_location_interval">기록 간격(초, 10–3600. 짧을수록 배터리를 많이 사용)</string>
+    <string name="label_location_accuracy">허용 오차(m, 5–1000. 이보다 부정확한 측위는 기록하지 않음)</string>
+    <string name="label_high_accuracy_mode">고정밀 모드(자주 측위해 정확도가 높은 지점을 고름. 배터리를 많이 사용)</string>
+
+    <string name="label_record_audio">주기적으로 녹음</string>
+    <string name="label_audio_interval">녹음 간격(분, 1–1440. 60이면 매시 정각, 30이면 매시 정각과 30분)</string>
+    <string name="label_audio_duration">1회 길이(분, 1–60. 녹음 간격보다 짧아집니다)</string>
+    <string name="label_record_audio_while_screen_off">화면이 꺼져 있거나 잠겨 있을 때도 녹음</string>
+    <string name="note_audio_after_reboot">기기를 다시 시작하면 앱을 한 번 열 때까지 음성만 기록되지 않습니다. 마이크를 사용하는 상주 서비스는 앱이 앞에 있을 때만 시작할 수 있기 때문입니다(다른 기록은 자동으로 재개됩니다).</string>
+    <string name="label_accept_external_recording_control">외부 앱(Tasker 등)의 녹음 조작 허용</string>
+    <string name="note_external_recording_control">Tasker에서 브로드캐스트(RecordingReceiver)로 녹음을 시작·중지·전환할 수 있습니다. 기기를 다시 시작한 후에는 앱을 한 번 열 때까지 받지 않습니다.</string>
+
+    <string name="label_capture_unlock_photo">잠금을 해제할 때마다 사진 찍기(후면·전면)</string>
+    <string name="label_unlock_photo_rear">후면 카메라로 촬영</string>
+    <string name="label_unlock_photo_front">전면 카메라로 촬영</string>
+    <string name="label_unlock_photo_rear_size">후면 화질(이 기기에서 찍을 수 있는 크기)</string>
+    <string name="label_unlock_photo_front_size">전면 화질(이 기기에서 찍을 수 있는 크기)</string>
+    <string name="label_unlock_photo_min_interval">최소 간격(분, 0–1440. 0이면 잠금 해제 때마다 촬영)</string>
+    <string name="photo_size_unavailable">이 카메라는 사용할 수 없습니다</string>
+    <string name="photo_size_label">%1$dx%2$d(%3$.1f MP)</string>
+    <string name="note_photo_after_reboot">기기를 다시 시작하면 앱을 한 번 열 때까지 사진만 찍히지 않습니다. 카메라를 사용하는 상주 서비스는 앱이 앞에 있을 때만 시작할 수 있기 때문입니다(다른 기록은 자동으로 재개됩니다).</string>
+    <string name="label_accept_external_photo_control">외부 앱(Tasker 등)의 촬영 조작 허용</string>
+    <string name="note_external_photo_control">Tasker에서 브로드캐스트(PhotoReceiver)로 촬영할 수 있습니다. 기기를 다시 시작한 후에는 앱을 한 번 열 때까지 받지 않습니다.</string>
+
+    <string name="photo_taking">사진을 찍습니다</string>
+    <string name="photo_busy">이전 촬영이 아직 끝나지 않았습니다</string>
+    <string name="photo_no_target">촬영할 카메라가 선택되지 않았습니다</string>
+    <string name="photo_refused_external">외부 앱의 촬영 조작은 설정에서 허용하지 않았습니다</string>
+    <string name="photo_no_permission">카메라 권한이 없어 촬영할 수 없습니다</string>
+    <string name="photo_no_camera">카메라를 사용할 수 없는 상태입니다. gkill autolog를 한 번 열어 주세요</string>
+    <string name="photo_no_device">기기 이름이 정해지지 않아 촬영할 수 없습니다. 앱 설정에서 기기 이름을 입력해 주세요</string>
+    <string name="photo_no_storage">공유 저장소에 쓸 수 없어 촬영할 수 없습니다. 모든 파일 액세스를 허용해 주세요</string>
+
+    <string name="photo_facing_rear">후면</string>
+    <string name="photo_facing_front">전면</string>
+    <string name="photo_fail_crashed">촬영 도중 오류가 발생했습니다: %1$s</string>
+    <string name="photo_fail_no_manager">카메라 서비스를 사용할 수 없습니다</string>
+    <string name="photo_fail_no_dir">저장 위치를 준비하지 못했습니다: %1$s</string>
+    <string name="photo_fail_not_found">카메라를 찾을 수 없습니다</string>
+    <string name="photo_fail_sizes_unknown">촬영 가능한 크기를 확인하지 못했습니다</string>
+    <string name="photo_fail_no_size">촬영 가능한 크기가 없습니다</string>
+    <string name="photo_fail_capture">촬영 자체가 실패했습니다(이유 %1$d)</string>
+    <string name="photo_fail_timeout">사진이 제한 시간 안에 도착하지 않았습니다</string>
+    <string name="photo_fail_disconnected">카메라 연결이 끊겼습니다(다른 앱이 사용 중)</string>
+    <string name="photo_fail_open_error">카메라를 열지 못했습니다(코드 %1$d)</string>
+    <string name="photo_fail_open_timeout">카메라가 제한 시간 안에 열리지 않았습니다</string>
+    <string name="photo_fail_open">카메라를 열지 못했습니다</string>
+    <string name="photo_fail_session_timeout">촬영 준비가 제한 시간 안에 끝나지 않았습니다</string>
+    <string name="photo_fail_session">촬영 준비에 실패했습니다</string>
+    <string name="photo_fail_rename">사진 이름을 바꾸지 못했습니다: %1$s</string>
+    <string name="photo_fail_save">사진을 저장 위치로 옮기지 못했습니다: %1$s</string>
+
+    <string name="action_record_start">녹음 시작</string>
+    <string name="action_record_stop">녹음 중지(%1$s부터 녹음 중)</string>
+    <string name="record_need_microphone">마이크를 허용한 후 다시 눌러 주세요</string>
+    <string name="record_need_collection">수집이 멈춰 있습니다. ‘수집 시작’을 누른 후 녹음해 주세요</string>
+    <string name="recording_started">녹음을 시작했습니다</string>
+    <string name="recording_stopped">녹음을 중지했습니다</string>
+    <string name="recording_already">이미 녹음 중입니다</string>
+    <string name="recording_not_active">녹음하고 있지 않습니다</string>
+    <string name="recording_refused_external">외부 앱의 녹음 조작은 설정에서 허용하지 않았습니다</string>
+    <string name="recording_no_permission">마이크 권한이 없어 녹음할 수 없습니다</string>
+    <string name="recording_no_microphone">마이크를 사용할 수 없는 상태입니다. gkill autolog를 한 번 열어 주세요</string>
+    <string name="recording_no_device">기기 이름이 정해지지 않아 녹음할 수 없습니다. 앱 설정에서 기기 이름을 입력해 주세요</string>
+    <string name="recording_failed">녹음하지 못했습니다: %1$s</string>
+    <string name="recording_abandoned_microphone">마이크를 사용할 수 없게 되어 녹음을 중지했습니다</string>
+    <string name="recording_abandoned_service">수집이 멈춰 녹음을 중지했습니다</string>
+    <string name="recording_channel_name">수동 녹음</string>
+    <string name="recording_notification_title">녹음 중</string>
+    <plurals name="recording_notification_text">
+        <item quantity="other">%1$s부터 녹음 중(%2$d분마다 나누어 저장)</item>
+    </plurals>
+    <string name="action_stop_recording">녹음 중지</string>
+    <string name="recording_fail_busy">다른 녹음이 진행 중이라 시작하지 못했습니다</string>
+    <string name="recording_fail_not_saved">녹음한 음성을 확정하지 못했습니다</string>
+    <string name="audio_fail_no_device">기기 이름이 정해지지 않았습니다. 앱 설정에서 기기 이름을 입력해 주세요</string>
+    <string name="audio_fail_error">녹음 중 오류가 발생했습니다(%1$d, %2$d)</string>
+    <string name="audio_fail_start">녹음을 시작하지 못했습니다: %1$s</string>
+    <string name="audio_fail_storage">공유 저장소에 쓸 수 없습니다. 모든 파일 액세스 권한이 필요합니다</string>
+    <string name="audio_fail_rename">녹음 파일의 이름을 바꾸지 못했습니다: %1$s</string>
+    <string name="audio_fail_publish">녹음 파일을 저장 위치로 옮기지 못했습니다: %1$s</string>
+
+    <string name="unknown_action">알 수 없는 조작: %1$s</string>
+
+    <string name="action_save">저장</string>
+    <string name="action_start">수집 시작</string>
+    <string name="action_stop">수집 중지</string>
+    <string name="action_export_now">지금 내보내기</string>
+    <string name="exporting">내보내는 중…</string>
+    <plurals name="export_done">
+        <item quantity="other">%1$d건을 내보냈습니다</item>
+    </plurals>
+    <string name="export_nothing">내보낼 항목이 없습니다</string>
+    <string name="export_failed">내보내지 못했습니다. 모든 파일 액세스 권한을 확인해 주세요</string>
+    <plurals name="export_result_done">
+        <item quantity="other">%1$d건을 내보냈습니다</item>
+    </plurals>
+    <string name="export_result_failed">내보내지 못했습니다</string>
+
+    <string name="permission_storage">모든 파일 액세스 허용(내보내기에 필요)</string>
+    <string name="permission_usage">사용 정보 접근 허용</string>
+    <string name="permission_notification">알림 접근 허용</string>
+    <string name="permission_accessibility">접근성 허용</string>
+    <string name="permission_location">위치·블루투스·알림 허용(SSID와 기기 이름에 필요)</string>
+    <string name="permission_background_location">위치를 ‘항상 허용’으로 설정(GPX에 필요)</string>
+    <string name="permission_microphone">마이크 허용(녹음에 필요)</string>
+    <string name="permission_camera">카메라 허용(잠금 해제 시 촬영에 필요)</string>
+    <string name="permission_battery">배터리 최적화 대상에서 제외</string>
+
+    <string name="storage_permission_not_needed">이 Android 버전에서는 모든 파일 액세스 권한이 필요 없습니다</string>
+    <string name="background_location_not_needed">이 Android 버전에서는 ‘항상 허용’ 설정이 필요 없습니다</string>
+    <string name="background_location_hint">‘권한’ → ‘위치’ → ‘항상 허용’을 선택해 주세요</string>
+    <string name="error_open_settings">설정 화면을 열지 못했습니다</string>
+
+    <string name="status_unavailable">상태를 가져오지 못했습니다: %1$s</string>
+    <string name="status_label_pending">내보내지 않은 이벤트</string>
+    <string name="status_value_pending">%1$d건</string>
+    <string name="status_label_gps_points">기록한 위치</string>
+    <string name="status_value_gps_points">%1$d개 지점</string>
+    <string name="status_label_storage">모든 파일 액세스</string>
+    <string name="status_label_usage">사용 정보 접근</string>
+    <string name="status_label_notification">알림 접근</string>
+    <string name="status_label_location">위치</string>
+    <string name="status_label_background_location">위치(항상 허용)</string>
+    <string name="status_label_microphone">마이크</string>
+    <string name="status_label_camera">카메라</string>
+    <string name="status_label_battery">배터리 최적화 제외</string>
+    <string name="status_granted">허용</string>
+    <string name="status_not_granted">허용 안 됨</string>
+    <string name="status_label_collect_types">기록할 항목</string>
+    <string name="status_label_audio">음성</string>
+    <string name="status_label_photo">사진</string>
+    <string name="status_label_manual_recording">수동 녹음</string>
+    <string name="status_label_export_dir">내보내기 위치</string>
+    <string name="status_label_audio_dir">음성</string>
+    <string name="status_label_photo_rear_dir">사진(후면)</string>
+    <string name="status_label_photo_front_dir">사진(전면)</string>
+    <string name="status_import_by_termux">가져오기는 Termux의 autolog가 합니다</string>
+    <string name="status_crash_log">비정상 종료 기록이 있습니다: %1$s</string>
+    <string name="status_paused">일시 중지(앱을 열면 재개됩니다)</string>
+    <string name="audio_status_standby">대기 중(외부 앱의 녹음 조작을 받습니다)</string>
+    <string name="audio_status_failure">녹음 중(최근 실패: %1$s)</string>
+    <string name="audio_status_not_yet">녹음 중(아직 녹음되지 않음)</string>
+    <string name="audio_status_last">녹음 중(마지막 녹음 %1$s)</string>
+    <string name="photo_status_capturing">촬영 중(%1$s부터)</string>
+    <string name="photo_status_standby">대기 중(외부 앱의 촬영 조작을 받습니다)</string>
+    <string name="photo_status_failure">대기 중(최근 실패: %1$s)</string>
+    <string name="photo_status_not_yet">대기 중(아직 촬영되지 않음)</string>
+    <string name="photo_status_last">대기 중(마지막 촬영 %1$s)</string>
+    <string name="manual_status_recording">녹음 중(%1$s부터)</string>
+    <string name="manual_status_failure">최근 실패: %1$s</string>
+
+    <string name="type_app_usage">앱 사용</string>
+    <string name="type_notification">알림</string>
+    <string name="type_media_play">재생</string>
+    <string name="type_chrome_history">Chrome 방문 기록</string>
+    <string name="type_wifi">Wi-Fi</string>
+    <string name="type_bluetooth">블루투스</string>
+    <string name="type_power">충전</string>
+    <string name="type_screenshot">스크린샷</string>
+    <string name="type_location">위치</string>
+    <string name="type_audio">음성</string>
+    <string name="type_unlock_photo">잠금 해제 사진</string>
+    <string name="type_session_only">기기 사용만</string>
+    <string name="collect_types_separator">", "</string>
+</resources>

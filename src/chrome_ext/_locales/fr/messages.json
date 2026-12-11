@@ -1,0 +1,84 @@
+{
+  "extName": {
+    "message": "gkill autolog"
+  },
+  "extDescription": {
+    "message": "Envoie à gkill_autolog les pages consultées ainsi que les vidéos et la musique lues."
+  },
+  "htmlLang": {
+    "message": "fr"
+  },
+  "optionsTitle": {
+    "message": "Paramètres de gkill autolog"
+  },
+  "optionsEndpointLabel": {
+    "message": "Destination"
+  },
+  "optionsEndpointHint": {
+    "message": "Adresse sur laquelle $COMMAND$ écoute. La valeur par défaut convient.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      }
+    }
+  },
+  "optionsTokenLabel": {
+    "message": "Jeton partagé"
+  },
+  "optionsTokenPlaceholder": {
+    "message": "Jeton généré par autolog collect"
+  },
+  "optionsTokenHint": {
+    "message": "Au premier lancement, $COMMAND$ crée $PATH$. Collez ici le contenu de ce fichier.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      },
+      "path": {
+        "content": "$2",
+        "example": "%LOCALAPPDATA%\\gkill_autolog\\ingest_token.txt"
+      }
+    }
+  },
+  "optionsInstalledHint": {
+    "message": "Si vous avez utilisé le programme d'installation, la destination et le jeton sont lus automatiquement depuis $FILE$ dans le dossier de l'extension : inutile de les coller.",
+    "placeholders": {
+      "file": {
+        "content": "$1",
+        "example": "installed_settings.json"
+      }
+    }
+  },
+  "optionsSave": {
+    "message": "Enregistrer"
+  },
+  "optionsReloadInstalled": {
+    "message": "Recharger les paramètres du programme d'installation"
+  },
+  "optionsManualHint": {
+    "message": "Les paramètres modifiés à la main sont conservés jusqu'à ce que le programme d'installation les réécrive (par exemple en changeant le port de réception). Le bouton « Recharger les paramètres du programme d'installation » remplace les paramètres modifiés à la main par ceux du programme d'installation."
+  },
+  "optionsQueue": {
+    "message": "Événements non envoyés : $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "statusTokenRequired": {
+    "message": "Saisissez le jeton partagé."
+  },
+  "statusSaved": {
+    "message": "Enregistré."
+  },
+  "statusInstalledMissing": {
+    "message": "Les paramètres du programme d'installation sont introuvables ou illisibles."
+  },
+  "statusInstalledReloaded": {
+    "message": "Paramètres du programme d'installation rechargés."
+  }
+}

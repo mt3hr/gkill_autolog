@@ -1,0 +1,84 @@
+{
+  "extName": {
+    "message": "gkill autolog"
+  },
+  "extDescription": {
+    "message": "Sendet besuchte Seiten sowie abgespielte Videos und Musik an gkill_autolog."
+  },
+  "htmlLang": {
+    "message": "de"
+  },
+  "optionsTitle": {
+    "message": "gkill autolog – Einstellungen"
+  },
+  "optionsEndpointLabel": {
+    "message": "Ziel"
+  },
+  "optionsEndpointHint": {
+    "message": "Die Adresse, auf der $COMMAND$ lauscht. Die Voreinstellung passt in der Regel.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      }
+    }
+  },
+  "optionsTokenLabel": {
+    "message": "Gemeinsames Token"
+  },
+  "optionsTokenPlaceholder": {
+    "message": "Von autolog collect erzeugtes Token"
+  },
+  "optionsTokenHint": {
+    "message": "Beim ersten Start erzeugt $COMMAND$ die Datei $PATH$. Fügen Sie deren Inhalt hier ein.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      },
+      "path": {
+        "content": "$2",
+        "example": "%LOCALAPPDATA%\\gkill_autolog\\ingest_token.txt"
+      }
+    }
+  },
+  "optionsInstalledHint": {
+    "message": "Wenn Sie mit dem Installationsprogramm installiert haben, werden Ziel und Token automatisch aus $FILE$ im Erweiterungsordner gelesen; Sie müssen nichts einfügen.",
+    "placeholders": {
+      "file": {
+        "content": "$1",
+        "example": "installed_settings.json"
+      }
+    }
+  },
+  "optionsSave": {
+    "message": "Speichern"
+  },
+  "optionsReloadInstalled": {
+    "message": "Einstellungen des Installationsprogramms neu laden"
+  },
+  "optionsManualHint": {
+    "message": "Von Hand geänderte Einstellungen bleiben erhalten, bis das Installationsprogramm sie neu schreibt (z. B. wenn sich der Empfangsport ändert). „Einstellungen des Installationsprogramms neu laden“ ersetzt die von Hand geänderten Einstellungen durch die des Installationsprogramms."
+  },
+  "optionsQueue": {
+    "message": "Nicht gesendete Ereignisse: $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "statusTokenRequired": {
+    "message": "Bitte geben Sie das gemeinsame Token ein."
+  },
+  "statusSaved": {
+    "message": "Gespeichert."
+  },
+  "statusInstalledMissing": {
+    "message": "Die Einstellungen des Installationsprogramms wurden nicht gefunden oder konnten nicht gelesen werden."
+  },
+  "statusInstalledReloaded": {
+    "message": "Einstellungen des Installationsprogramms neu geladen."
+  }
+}

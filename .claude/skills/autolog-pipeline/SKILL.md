@@ -1,6 +1,6 @@
 ---
 name: autolog-pipeline
-description: "生ログ→提案→台帳の中核（rawlog / normalize / ledger / inbox / cmd_import.go）の不変条件。低水位マーク CursorBackfill、AdvanceCursorChecked の検査→マーク削除→前進を1トランザクションで行うこと、MaxRowID を Range の前に取ること、makeID に端末名を混ぜる決定的ID、冪等性の二段構え（決定的id＋台帳のイベント包含）、接続区間はカーソルを引き戻さない持ち越し、受け付けなかった行のある JSONL は消さないこと、要件で決まっている閾値とマージ窓を扱う。src/autolog/internal/rawlog/・internal/normalize/・internal/ledger/・internal/inbox/・cmd/autolog/cmd_import.go を編集するとき必読。「取り込んだはずのイベントが二度と入らない」「同じ区間が別idで二重に出る」の調査でも必読。"
+description: "生ログ→提案→台帳の中核（rawlog / normalize / ledger / inbox / cmd_import.go）の不変条件。低水位マーク CursorBackfill、AdvanceCursorChecked の検査→マーク削除→前進を1トランザクションで行うこと、MaxRowID を Range の前に取ること、makeID に端末名を混ぜる決定的ID、冪等性の二段構え（決定的id＋台帳のイベント包含）、接続区間はカーソルを引き戻さない持ち越し、受け付けなかった行のある JSONL は消さないこと、記録の値（既定のタイトル・通知の見出し）は取り込む時点の言語で書き ID・重複排除キー・台帳のキーには訳を混ぜないこと、要件で決まっている閾値とマージ窓を扱う。src/autolog/internal/rawlog/・internal/normalize/・internal/ledger/・internal/inbox/・cmd/autolog/cmd_import.go を編集するとき必読。「取り込んだはずのイベントが二度と入らない」「同じ区間が別idで二重に出る」の調査でも必読。"
 ---
 
 # 生ログ・整理・台帳の不変条件
@@ -78,6 +78,29 @@ description: "生ログ→提案→台帳の中核（rawlog / normalize / ledger
 
 > 同じ内容の再通知を1件にまとめる判定は、取り込み1回のなかだけで完結しない。
 > **取り込みを何分おきに走らせても結果が変わらないよう**、直近の記録時刻をここへ残す。
+
+`ContentHash` は記録する本文（言語で見出しが変わる）からではなく、`notificationDedupeText`（見出しを
+`dedupeLabels` の日本語に固定した形）から取る。言語を切り替えた直後の再通知を別物と数えないためで、
+固定の見出しは言語対応の前に保存したハッシュと同じ値になるよう、当時の日本語のままにしてある。
+**`dedupeLabels` を訳のカタログへ寄せたり書き換えたりしない**（保存済みのハッシュと食い違い、同じ通知が二重に入る）。
+
+## 記録の値は取り込む時点の言語で書く。キーには訳を混ぜない
+
+`normalize.Options.Language`（`cmd_import.go` が `cfg.RecordLanguage()` を渡す。`AUTOLOG_LANGUAGE`、無ければ OS の言語）で、
+gkill へ書く人が読む値を決める: 端末の利用の既定のタイトル（`RECORD_USAGE_TITLE`。`AUTOLOG_USAGE_TITLE` を書いていれば
+そちら）・充電のタイトル（`RECORD_CHARGE_TITLE`）・通知の Kmemo の見出し（`RECORD_NOTIFICATION_APP` / `_TITLE` / `_BODY`）。
+訳は `internal/i18n/locales/*.json`（gkill と同じ7言語・同じ形）で、`i18n.CheckCatalog` がキーの集合と差し込みの一致を見る。
+
+- **`makeID`・`event_id`・台帳の `(kind, source, device, event_id)`・`NotificationSeen.ContentHash` に訳した文字列を入れない。**
+  入れると言語を変えた後の取り込みが別の記録として二重に入る。`internal/normalize/i18n_test.go` が
+  7言語で ID・元イベント・ハッシュが同じことを固めている
+- 書いた記録は書き直さない。新しい言語になるのは言語を変えた後に書く記録だけで、カーソルを戻して取り込み直しても、
+  書き込み済みの提案は台帳が送信を省くので前の言語のまま残る（台帳を消して送り直せば、同じ ID のまま新しい言語の版で上書きされる）
+- 持ち越した充電の区間（`OpenStateInterval.Title`）は前回の言語のタイトルを持っているので、戻すときに今の言語へ付け直す。
+  区間の照合に使う `Key` は言語によらない `chargeKey`
+- タグ名（`autolog_*`）・Wi-Fi / Bluetooth のタイトル（`Wi-Fi <SSID>` 等）・`data_type` は訳さない
+- 言語の既定を OS の言語にするので、日本語の文言を見るテストは `TestMain` で `i18n.SetOSLanguageForTesting("ja")` を呼ぶ
+  （CI の Linux は英語になる）
 
 ## 冪等性は「決定的 id」と「台帳」の二段構え
 

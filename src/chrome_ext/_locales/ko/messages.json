@@ -1,0 +1,84 @@
+{
+  "extName": {
+    "message": "gkill autolog"
+  },
+  "extDescription": {
+    "message": "열어 본 페이지와 동영상·음악 재생 기록을 gkill_autolog로 보냅니다."
+  },
+  "htmlLang": {
+    "message": "ko"
+  },
+  "optionsTitle": {
+    "message": "gkill autolog 설정"
+  },
+  "optionsEndpointLabel": {
+    "message": "전송 대상"
+  },
+  "optionsEndpointHint": {
+    "message": "$COMMAND$이(가) 대기하는 주소입니다. 기본값 그대로 두면 됩니다.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      }
+    }
+  },
+  "optionsTokenLabel": {
+    "message": "공유 토큰"
+  },
+  "optionsTokenPlaceholder": {
+    "message": "autolog collect가 생성한 토큰"
+  },
+  "optionsTokenHint": {
+    "message": "$COMMAND$을(를) 처음 실행하면 $PATH$이(가) 생성됩니다. 그 파일의 내용을 붙여 넣으세요.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      },
+      "path": {
+        "content": "$2",
+        "example": "%LOCALAPPDATA%\\gkill_autolog\\ingest_token.txt"
+      }
+    }
+  },
+  "optionsInstalledHint": {
+    "message": "설치 프로그램으로 설치한 경우 확장 프로그램 폴더의 $FILE$에서 전송 대상과 토큰을 자동으로 읽으므로 붙여 넣지 않아도 됩니다.",
+    "placeholders": {
+      "file": {
+        "content": "$1",
+        "example": "installed_settings.json"
+      }
+    }
+  },
+  "optionsSave": {
+    "message": "저장"
+  },
+  "optionsReloadInstalled": {
+    "message": "설치 프로그램 설정 다시 읽기"
+  },
+  "optionsManualHint": {
+    "message": "직접 수정한 설정은 설치 프로그램이 설정을 다시 쓸 때(수신 포트를 바꾸는 경우 등)까지 유지됩니다. \"설치 프로그램 설정 다시 읽기\"를 누르면 직접 수정한 설정이 설치 프로그램의 설정으로 바뀝니다."
+  },
+  "optionsQueue": {
+    "message": "보내지 않은 이벤트: $COUNT$건",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "statusTokenRequired": {
+    "message": "공유 토큰을 입력하세요"
+  },
+  "statusSaved": {
+    "message": "저장했습니다"
+  },
+  "statusInstalledMissing": {
+    "message": "설치 프로그램 설정을 찾을 수 없거나 읽을 수 없습니다"
+  },
+  "statusInstalledReloaded": {
+    "message": "설치 프로그램 설정을 다시 읽었습니다"
+  }
+}

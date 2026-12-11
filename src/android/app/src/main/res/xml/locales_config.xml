@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 13 以降の「アプリの言語」（設定 → システム → 言語 → アプリの言語）に出す言語。
+  res/values-xx と同じ7つにそろえる。en は修飾子なしの values/（既定）が受け持つ。
+
+  中国語は簡体字だけ（values-zh）。Android 7 以降のリソース解決は文字体系を見るので、
+  修飾子なしの zh は簡体字（Hans）として扱われ、繁体字（zh-TW・zh-HK）の端末には使われず英語に落ちる。
+  ここでも zh-Hans と書いて、選べるのが簡体字だと分かるようにする。
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="ja" />
+    <locale android:name="zh-Hans" />
+    <locale android:name="ko" />
+    <locale android:name="es" />
+    <locale android:name="fr" />
+    <locale android:name="de" />
+</locale-config>

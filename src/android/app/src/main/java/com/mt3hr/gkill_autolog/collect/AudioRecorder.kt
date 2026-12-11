@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
+import com.mt3hr.gkill_autolog.R
 import com.mt3hr.gkill_autolog.SharedStorage
 import java.io.File
 import java.text.SimpleDateFormat
@@ -72,6 +73,8 @@ object AudioRecorder {
 
     /** 1回の録音。録音スレッドだけが触る。 */
     private class Session(
+        /** 失敗の理由を利用者の言語で組み立てるのに使う（アプリの Context）。 */
+        val context: Context,
         val kind: Kind,
         val device: String,
         val startedAt: Long,
@@ -179,7 +182,7 @@ object AudioRecorder {
 
         if (device.isBlank()) {
             // ファイル名が <端末名>_<時刻>.m4a なので、端末名が無いと後で判別できない。
-            fail(kind, startedAt, onFinished, "端末名が決まっていない。アプリの設定で端末名を入れること")
+            fail(kind, startedAt, onFinished, context.getString(R.string.audio_fail_no_device))
             return
         }
 
@@ -203,7 +206,7 @@ object AudioRecorder {
         } else {
             MediaRecorder()
         }
-        val session = Session(kind, device, startedAt, working, onFinished)
+        val session = Session(context, kind, device, startedAt, working, onFinished)
 
         try {
             target.setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -221,7 +224,7 @@ object AudioRecorder {
             }
             target.setOnErrorListener { _, what, extra ->
                 // 録れた分は当てにならないので出さない。
-                abort(session, "録音中にエラーが起きた ($what, $extra)")
+                abort(session, context.getString(R.string.audio_fail_error, what, extra))
             }
             target.setOutputFile(working.absolutePath)
             target.prepare()
@@ -231,7 +234,10 @@ object AudioRecorder {
             // 記録は残さない。定期録音は次の区切りでやり直す。
             runCatching { target.release() }
             working.delete()
-            fail(kind, startedAt, onFinished, "録音を始められなかった: ${e.message}")
+            fail(
+                kind, startedAt, onFinished,
+                context.getString(R.string.audio_fail_start, e.message.toString()),
+            )
             return
         }
 
@@ -332,7 +338,7 @@ object AudioRecorder {
         val working = session.working
         try {
             if (!SharedStorage.prepare(SharedStorage.audioDir)) {
-                return "共有ストレージへ書けない。全ファイルアクセスの許可が要る"
+                return session.context.getString(R.string.audio_fail_storage)
             }
 
             val (destination, temporary) = destinationFor(session)
@@ -354,14 +360,14 @@ object AudioRecorder {
                 }
                 if (!temporary.renameTo(destination)) {
                     temporary.delete()
-                    return "録った音の名前を変えられなかった: ${temporary.name}"
+                    return session.context.getString(R.string.audio_fail_rename, temporary.name)
                 }
 
                 Log.i(TAG, "録音を保存した: ${destination.name} (${destination.length()} bytes)")
                 ""
             } catch (e: Exception) {
                 temporary.delete()
-                "録った音を置き場へ出せなかった: ${e.message}"
+                session.context.getString(R.string.audio_fail_publish, e.message.toString())
             }
         } finally {
             working.delete()

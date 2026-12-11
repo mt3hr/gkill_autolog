@@ -5,8 +5,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
+
+// chargeKey は充電の区間のキー。対象が1つしかないので固定。持ち越し（OpenStateInterval.Key）にも入るので変えない。
+const chargeKey = "charge"
 
 // stateChange は接続状態の変化1件。
 type stateChange struct {
@@ -41,6 +45,7 @@ type stateInterval struct {
 //
 // 返す2つ目の値は cutoff 時点でまだ閉じていない区間。呼び出し側が次回へ持ち越す。
 func connectionStates(device rawlog.Device, events []*rawlog.Event, opts Options, carried []rawlog.OpenStateInterval) ([]Proposal, []rawlog.OpenStateInterval, error) {
+	chargeTitle := i18n.T(opts.language(), "RECORD_CHARGE_TITLE")
 	groups := []struct {
 		eventType   rawlog.EventType
 		source      string
@@ -94,9 +99,10 @@ func connectionStates(device rawlog.Device, events []*rawlog.Event, opts Options
 					return stateChange{}, err
 				}
 				// 充電は対象が1つしかないのでキーは固定。
+				// キーは言語に依らない固定値のまま。タイトル（記録の値）だけを書く時点の言語にする。
 				return stateChange{
-					key:       "charge",
-					title:     "充電",
+					key:       chargeKey,
+					title:     chargeTitle,
 					connected: payload.Charging,
 					at:        e.StartTime,
 					eventID:   e.EventID,
@@ -164,6 +170,11 @@ func connectionStates(device rawlog.Device, events []*rawlog.Event, opts Options
 		}
 		if open.End != nil {
 			interval.end = *open.End
+		}
+		if open.Source == SourceCharge && open.Key == chargeKey {
+			// 持ち越した区間のタイトルは前回の取り込みの言語のまま保存されている。
+			// 書くのは今回なので、今の言語のタイトルにする（Wi-Fi・Bluetooth は SSID・機器名で訳さない）。
+			interval.title = chargeTitle
 		}
 		carriedBySource[open.Source][open.Key] = interval
 	}

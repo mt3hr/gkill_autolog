@@ -1,0 +1,84 @@
+{
+  "extName": {
+    "message": "gkill autolog"
+  },
+  "extDescription": {
+    "message": "Envía a gkill_autolog las páginas que visitas y los vídeos y la música que reproduces."
+  },
+  "htmlLang": {
+    "message": "es"
+  },
+  "optionsTitle": {
+    "message": "Configuración de gkill autolog"
+  },
+  "optionsEndpointLabel": {
+    "message": "Destino"
+  },
+  "optionsEndpointHint": {
+    "message": "Dirección en la que escucha $COMMAND$. Puedes dejar el valor predeterminado.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      }
+    }
+  },
+  "optionsTokenLabel": {
+    "message": "Token compartido"
+  },
+  "optionsTokenPlaceholder": {
+    "message": "Token generado por autolog collect"
+  },
+  "optionsTokenHint": {
+    "message": "La primera vez que se inicia $COMMAND$, crea $PATH$. Pega aquí el contenido de ese archivo.",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      },
+      "path": {
+        "content": "$2",
+        "example": "%LOCALAPPDATA%\\gkill_autolog\\ingest_token.txt"
+      }
+    }
+  },
+  "optionsInstalledHint": {
+    "message": "Si lo instalaste con el instalador, el destino y el token se leen automáticamente de $FILE$ en la carpeta de la extensión, así que no hace falta pegar nada.",
+    "placeholders": {
+      "file": {
+        "content": "$1",
+        "example": "installed_settings.json"
+      }
+    }
+  },
+  "optionsSave": {
+    "message": "Guardar"
+  },
+  "optionsReloadInstalled": {
+    "message": "Volver a cargar la configuración del instalador"
+  },
+  "optionsManualHint": {
+    "message": "La configuración que edites a mano se mantiene hasta que el instalador la reescriba (por ejemplo, al cambiar el puerto de recepción). Al pulsar «Volver a cargar la configuración del instalador», la configuración editada a mano se sustituye por la del instalador."
+  },
+  "optionsQueue": {
+    "message": "Eventos sin enviar: $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "statusTokenRequired": {
+    "message": "Introduce el token compartido."
+  },
+  "statusSaved": {
+    "message": "Guardado."
+  },
+  "statusInstalledMissing": {
+    "message": "No se encontró la configuración del instalador o no se pudo leer."
+  },
+  "statusInstalledReloaded": {
+    "message": "Se ha vuelto a cargar la configuración del instalador."
+  }
+}

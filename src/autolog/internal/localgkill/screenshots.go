@@ -3,12 +3,13 @@ package localgkill
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
 // screenshotSettle は書き終わったとみなすまでの時間。撮影は一時ファイルへ書いてから名前を変え、
@@ -26,7 +27,7 @@ func MoveScreenshots(srcDir string, dstDir string, now time.Time) (int, error) {
 		return 0, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("スクリーンショットの置き場を読めない %s: %w", srcDir, err)
+		return 0, i18n.Error("LOCAL_SCREENSHOT_SRC_READ_FAILED", "path", srcDir, "err", err)
 	}
 	moved := 0
 	var errs []error
@@ -62,7 +63,7 @@ func moveFile(src string, dst string, info os.FileInfo) error {
 		if existing.Size() == info.Size() {
 			return os.Remove(src)
 		}
-		return fmt.Errorf("運び先に同じ名前の別のファイルがある %s", dst)
+		return i18n.Error("LOCAL_SCREENSHOT_DST_CONFLICT", "path", dst)
 	}
 	if err := os.Rename(src, dst); err == nil {
 		return nil
@@ -104,10 +105,10 @@ func copyFile(src string, dst string) error {
 // 運んだものが無くても idf は呼ぶ（前回の登録が途中で止まっていたら、ここで済ませる）。
 func (s *Server) ImportScreenshots(ctx context.Context, srcDir string, dstDir string, now time.Time) (int, error) {
 	if dstDir == "" {
-		return 0, errors.New("gkill 側のスクリーンショットのフォルダが設定されていない")
+		return 0, i18n.Error("LOCAL_SCREENSHOT_DST_MISSING")
 	}
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
-		return 0, fmt.Errorf("gkill 側のスクリーンショットのフォルダを作れない %s: %w", dstDir, err)
+		return 0, i18n.Error("LOCAL_SCREENSHOT_DST_CREATE_FAILED", "path", dstDir, "err", err)
 	}
 	moved, moveErr := MoveScreenshots(srcDir, dstDir, now)
 	if err := s.IDF(ctx, dstDir); err != nil {

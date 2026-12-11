@@ -2,7 +2,6 @@ package setup
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +11,7 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/autostart"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/connect"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/localgkill"
 )
 
@@ -40,7 +40,7 @@ func NewSystem(opts Options) System {
 		},
 		DeleteTask: func(ctx context.Context, name string) error {
 			if out, err := autostart.ExecRunner(ctx, "schtasks", "/Delete", "/TN", name, "/F"); err != nil {
-				return errors.New("タスク " + name + " を消せない: " + strings.TrimSpace(string(out)))
+				return i18n.Error("SETUP_LEGACY_TASK_DELETE_FAILED", "task", name, "output", strings.TrimSpace(string(out)))
 			}
 			return nil
 		},

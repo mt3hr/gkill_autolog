@@ -3,11 +3,13 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
 // InitLocalTimezone は time.Local を端末のタイムゾーンに合わせる。
@@ -29,12 +31,13 @@ func InitLocalTimezone() error {
 		name = androidSystemTimezone()
 	}
 	if name == "" {
-		return fmt.Errorf("端末のタイムゾーンが分からない。TZ を設定してください")
+		// 設定を読む前なので、OS の言語で出す。
+		return i18n.Error("CONFIG_TIMEZONE_UNKNOWN")
 	}
 
 	location, err := time.LoadLocation(name)
 	if err != nil {
-		return fmt.Errorf("タイムゾーン %q を読めない: %w", name, err)
+		return i18n.Error("CONFIG_TIMEZONE_INVALID", "name", strconv.Quote(name), "err", err)
 	}
 
 	time.Local = location

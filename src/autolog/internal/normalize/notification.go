@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
@@ -109,14 +110,16 @@ func notifications(device rawlog.Device, events []*rawlog.Event, opts Options, c
 	}
 	notificationEvents := filterType(events, rawlog.EventNotification)
 
+	lang := opts.language()
 	for _, item := range groups {
-		content := notificationContent(item.payload)
+		content := notificationContent(lang, item.payload)
 		if content == "" {
 			continue
 		}
 
 		startTime := notificationEvents[item.firstAt].StartTime
-		hash := contentHash(content)
+		// 重複判定のキーは言語に依らない形から作る（記録の本文は言語で変わるので使わない）。
+		hash := contentHash(notificationDedupeText(item.payload))
 
 		if previous, ok := seen[hash]; ok {
 			if startTime.Sub(previous) <= NotificationDedupeWindow {
@@ -162,19 +165,46 @@ func contentHash(content string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// notificationContent は Kmemo の本文を組み立てる。
+// notificationLabels は通知の本文の見出し（アプリ・タイトル・本文）。
+type notificationLabels struct {
+	app, title, body string
+}
+
+// dedupeLabels は重複判定のキー（notificationDedupeText）に使う見出し。
+//
+// 言語に依らない固定の値で、多言語化する前の本文（日本語の見出し）と同じにしてある。
+// 重複判定の記録（rawlog.NotificationSeen の ContentHash）は取り込みをまたいで残るので、
+// 言語を変えても・更新しても、前回までに記録した内容の判定がそのまま続く。
+// 訳の文言（locales の RECORD_NOTIFICATION_*）と結び付けないこと。訳を直すとキーが変わってしまう。
+var dedupeLabels = notificationLabels{app: "アプリ：", title: "タイトル：", body: "本文："}
+
+// notificationContent は Kmemo の本文を lang で組み立てる。
 //
 // タイトルだけの場合はタイトルのみ、本文だけの場合は本文のみを載せる（要件 §13）。
-func notificationContent(payload rawlog.NotificationPayload) string {
+// 本文は記録の値なので書く時点の言語の見出しにする。
+func notificationContent(lang string, payload rawlog.NotificationPayload) string {
+	return notificationText(payload, notificationLabels{
+		app:   i18n.T(lang, "RECORD_NOTIFICATION_APP"),
+		title: i18n.T(lang, "RECORD_NOTIFICATION_TITLE"),
+		body:  i18n.T(lang, "RECORD_NOTIFICATION_BODY"),
+	})
+}
+
+// notificationDedupeText は同じ内容の再通知をまとめるときのキーの元。言語に依らない（dedupeLabels）。
+func notificationDedupeText(payload rawlog.NotificationPayload) string {
+	return notificationText(payload, dedupeLabels)
+}
+
+func notificationText(payload rawlog.NotificationPayload, labels notificationLabels) string {
 	var lines []string
 	if label := strings.TrimSpace(payload.AppLabel); label != "" {
-		lines = append(lines, "アプリ："+label)
+		lines = append(lines, labels.app+label)
 	}
 	if title := strings.TrimSpace(payload.Title); title != "" {
-		lines = append(lines, "タイトル："+title)
+		lines = append(lines, labels.title+title)
 	}
 	if body := strings.TrimSpace(payload.Body); body != "" {
-		lines = append(lines, "本文："+body)
+		lines = append(lines, labels.body+body)
 	}
 	if len(lines) <= 1 {
 		// アプリ名しか無いものは記録しない。

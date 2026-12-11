@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/shot"
 	"github.com/spf13/cobra"
 )
@@ -35,16 +36,16 @@ func newScreenshotCmd() *cobra.Command {
 
 			result, err := shot.Capture(cfg, capturedAt)
 			if errors.Is(err, shot.ErrLocked) {
-				fmt.Fprintln(cmd.OutOrStdout(), "画面がロックされているため撮影しなかった")
+				fmt.Fprintln(cmd.OutOrStdout(), i18n.M("SCREENSHOT_LOCKED"))
 				return nil
 			}
 			if err != nil {
 				return err
 			}
 
-			fmt.Fprintf(cmd.OutOrStdout(), "保存した: %s (%dx%d, %.1f MiB, mtime=%s)\n",
-				result.Path, result.Width, result.Height,
-				float64(result.Bytes)/(1<<20), result.CapturedAt.Format(time.RFC3339))
+			fmt.Fprintln(cmd.OutOrStdout(), i18n.M("SCREENSHOT_SAVED",
+				"path", result.Path, "width", result.Width, "height", result.Height,
+				"mib", fmt.Sprintf("%.1f", float64(result.Bytes)/(1<<20)), "mtime", result.CapturedAt.Format(time.RFC3339)))
 			return nil
 		},
 	}

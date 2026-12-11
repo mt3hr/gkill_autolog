@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Español。キーの説明は values/strings.xml（既定 = 英語）にある。キーを足したら7ファイルに同時に足すこと。
+     アポストロフィは \' と書く（そのままだと aapt2 がビルドを止める）。 -->
+<resources>
+    <string name="service_channel_name">Recopilación del registro de actividad</string>
+    <string name="service_notification_title">Recopilando el registro de actividad</string>
+    <string name="service_notification_text">Registrando datos para importarlos a gkill</string>
+
+    <string name="notification_listener_label">gkill autolog: acceso a notificaciones</string>
+    <string name="accessibility_label">gkill autolog: detección de la app en primer plano</string>
+    <string name="accessibility_description">Solo detecta qué app pasa a primer plano. Nunca lee el contenido de la pantalla.</string>
+
+    <string name="label_device">Nombre del dispositivo (si config.env define AUTOLOG_DEVICE, ese tiene prioridad)</string>
+
+    <string name="heading_collect_types">Qué registrar</string>
+    <string name="note_session_always">El uso del dispositivo (desbloqueo, pantalla apagada) se registra siempre. La importación construye a partir de él las sesiones de uso.</string>
+    <string name="label_collect_app_usage">Registrar el uso de apps</string>
+    <string name="label_app_usage_interval">Intervalo de lectura (segundos, 5–3600; aunque sea largo, no se pierde nada)</string>
+    <string name="label_collect_notification">Registrar las notificaciones</string>
+    <string name="label_collect_media_play">Registrar la reproducción de vídeo y música</string>
+    <string name="label_media_play_interval">Intervalo de comprobación (segundos, 5–3600; cuanto más largo, menos preciso el tiempo de reproducción)</string>
+    <string name="label_collect_wifi">Registrar las conexiones Wi-Fi</string>
+    <string name="label_collect_bluetooth">Registrar las conexiones Bluetooth</string>
+    <string name="label_collect_power">Registrar la carga</string>
+    <string name="label_read_chrome_history">Leer el historial de Chrome con root</string>
+    <string name="label_chrome_history_interval">Intervalo de lectura (segundos, 5–3600; usa su y es un proceso pesado)</string>
+    <string name="note_event_no_interval">Las notificaciones, el Wi-Fi, el Bluetooth, la carga y el uso del dispositivo no tienen intervalo: se reciben de Android cuando cambia el estado.</string>
+    <string name="label_export_interval">Intervalo de exportación (minutos, 1–1440; lo que no se pueda exportar se reintenta la próxima vez)</string>
+    <string name="label_capture_screenshots">Hacer capturas de pantalla periódicamente (root)</string>
+    <string name="label_screenshot_interval">Intervalo de captura (minutos, 1–1440; 60 significa cada hora en punto)</string>
+    <string name="label_capture_on_unlock">Si se pierde una captura, hacerla la próxima vez que se encienda la pantalla (con la hora real de la captura)</string>
+    <string name="label_record_location">Registrar la ubicación (GPX)</string>
+    <string name="label_location_interval">Intervalo de registro (segundos, 10–3600; cuanto más corto, más batería consume)</string>
+    <string name="label_location_accuracy">Margen de error (m, 5–1000; no se registran las posiciones menos precisas)</string>
+    <string name="label_high_accuracy_mode">Modo de alta precisión (localiza con frecuencia y elige los puntos más precisos; consume más batería)</string>
+
+    <string name="label_record_audio">Grabar audio periódicamente</string>
+    <string name="label_audio_interval">Intervalo de grabación (minutos, 1–1440; 60 significa cada hora en punto, 30 a en punto y a y media)</string>
+    <string name="label_audio_duration">Duración de cada grabación (minutos, 1–60; siempre menor que el intervalo)</string>
+    <string name="label_record_audio_while_screen_off">Grabar también con la pantalla apagada o bloqueada</string>
+    <string name="note_audio_after_reboot">Tras reiniciar el dispositivo, el audio no se graba hasta que abras la app una vez. Un servicio en segundo plano que usa el micrófono solo puede iniciarse mientras la app está en primer plano (los demás registros se reanudan solos).</string>
+    <string name="label_accept_external_recording_control">Aceptar el control de la grabación desde otras apps (Tasker, etc.)</string>
+    <string name="note_external_recording_control">Desde Tasker puedes iniciar, detener y alternar la grabación con una difusión (RecordingReceiver). Tras reiniciar el dispositivo, no se acepta hasta que abras la app una vez.</string>
+
+    <string name="label_capture_unlock_photo">Hacer una foto en cada desbloqueo (cámara trasera y frontal)</string>
+    <string name="label_unlock_photo_rear">Usar la cámara trasera</string>
+    <string name="label_unlock_photo_front">Usar la cámara frontal</string>
+    <string name="label_unlock_photo_rear_size">Tamaño de la foto trasera (tamaños disponibles en este dispositivo)</string>
+    <string name="label_unlock_photo_front_size">Tamaño de la foto frontal (tamaños disponibles en este dispositivo)</string>
+    <string name="label_unlock_photo_min_interval">Intervalo mínimo (minutos, 0–1440; con 0 se hace una foto en cada desbloqueo)</string>
+    <string name="photo_size_unavailable">Esta cámara no está disponible</string>
+    <string name="photo_size_label">%1$dx%2$d (%3$.1f MP)</string>
+    <string name="note_photo_after_reboot">Tras reiniciar el dispositivo, no se hacen fotos hasta que abras la app una vez. Un servicio en segundo plano que usa la cámara solo puede iniciarse mientras la app está en primer plano (los demás registros se reanudan solos).</string>
+    <string name="label_accept_external_photo_control">Aceptar solicitudes de foto desde otras apps (Tasker, etc.)</string>
+    <string name="note_external_photo_control">Desde Tasker puedes hacer fotos con una difusión (PhotoReceiver). Tras reiniciar el dispositivo, no se acepta hasta que abras la app una vez.</string>
+
+    <string name="photo_taking">Haciendo una foto</string>
+    <string name="photo_busy">La captura anterior aún no ha terminado</string>
+    <string name="photo_no_target">No hay ninguna cámara seleccionada</string>
+    <string name="photo_refused_external">Las solicitudes de foto desde otras apps están desactivadas en los ajustes</string>
+    <string name="photo_no_permission">No se puede hacer la foto sin el permiso de cámara</string>
+    <string name="photo_no_camera">La cámara no está disponible. Abre gkill autolog una vez</string>
+    <string name="photo_no_device">No se puede hacer la foto porque no hay nombre de dispositivo. Introdúcelo en los ajustes de la app</string>
+    <string name="photo_no_storage">No se puede hacer la foto porque no se puede escribir en el almacenamiento compartido. Permite el acceso a todos los archivos</string>
+
+    <string name="photo_facing_rear">Trasera</string>
+    <string name="photo_facing_front">Frontal</string>
+    <string name="photo_fail_crashed">La captura falló a medias: %1$s</string>
+    <string name="photo_fail_no_manager">No se puede acceder al servicio de cámara</string>
+    <string name="photo_fail_no_dir">No se pudo preparar la carpeta: %1$s</string>
+    <string name="photo_fail_not_found">No se encontró la cámara</string>
+    <string name="photo_fail_sizes_unknown">No se pudieron obtener los tamaños disponibles</string>
+    <string name="photo_fail_no_size">No hay ningún tamaño disponible</string>
+    <string name="photo_fail_capture">La captura en sí falló (motivo %1$d)</string>
+    <string name="photo_fail_timeout">La foto no llegó a tiempo</string>
+    <string name="photo_fail_disconnected">La cámara se desconectó (otra app la está usando)</string>
+    <string name="photo_fail_open_error">No se pudo abrir la cámara (código %1$d)</string>
+    <string name="photo_fail_open_timeout">La cámara no se abrió a tiempo</string>
+    <string name="photo_fail_open">No se pudo abrir la cámara</string>
+    <string name="photo_fail_session_timeout">La preparación de la captura no terminó a tiempo</string>
+    <string name="photo_fail_session">Falló la preparación de la captura</string>
+    <string name="photo_fail_rename">No se pudo cambiar el nombre de la foto: %1$s</string>
+    <string name="photo_fail_save">No se pudo mover la foto a su carpeta: %1$s</string>
+
+    <string name="action_record_start">Empezar a grabar</string>
+    <string name="action_record_stop">Detener la grabación (grabando desde las %1$s)</string>
+    <string name="record_need_microphone">Permite el micrófono y vuelve a pulsar</string>
+    <string name="record_need_collection">La recopilación está detenida. Pulsa «Iniciar recopilación» antes de grabar</string>
+    <string name="recording_started">Grabación iniciada</string>
+    <string name="recording_stopped">Grabación detenida</string>
+    <string name="recording_already">Ya se está grabando</string>
+    <string name="recording_not_active">No se está grabando</string>
+    <string name="recording_refused_external">El control de la grabación desde otras apps está desactivado en los ajustes</string>
+    <string name="recording_no_permission">No se puede grabar sin el permiso de micrófono</string>
+    <string name="recording_no_microphone">El micrófono no está disponible. Abre gkill autolog una vez</string>
+    <string name="recording_no_device">No se puede grabar porque no hay nombre de dispositivo. Introdúcelo en los ajustes de la app</string>
+    <string name="recording_failed">No se pudo grabar: %1$s</string>
+    <string name="recording_abandoned_microphone">La grabación se detuvo porque el micrófono dejó de estar disponible</string>
+    <string name="recording_abandoned_service">La grabación se detuvo porque se detuvo la recopilación</string>
+    <string name="recording_channel_name">Grabación manual</string>
+    <string name="recording_notification_title">Grabando</string>
+    <plurals name="recording_notification_text">
+        <item quantity="one">Grabando desde las %1$s (se guarda en partes de %2$d minuto)</item>
+        <item quantity="many">Grabando desde las %1$s (se guarda en partes de %2$d minutos)</item>
+        <item quantity="other">Grabando desde las %1$s (se guarda en partes de %2$d minutos)</item>
+    </plurals>
+    <string name="action_stop_recording">Detener la grabación</string>
+    <string name="recording_fail_busy">No se pudo empezar porque hay otra grabación en curso</string>
+    <string name="recording_fail_not_saved">No se pudo cerrar el audio grabado</string>
+    <string name="audio_fail_no_device">No hay nombre de dispositivo. Introdúcelo en los ajustes de la app</string>
+    <string name="audio_fail_error">Se produjo un error durante la grabación (%1$d, %2$d)</string>
+    <string name="audio_fail_start">No se pudo empezar a grabar: %1$s</string>
+    <string name="audio_fail_storage">No se puede escribir en el almacenamiento compartido. Hace falta el acceso a todos los archivos</string>
+    <string name="audio_fail_rename">No se pudo cambiar el nombre del audio grabado: %1$s</string>
+    <string name="audio_fail_publish">No se pudo mover el audio grabado a su carpeta: %1$s</string>
+
+    <string name="unknown_action">Acción desconocida: %1$s</string>
+
+    <string name="action_save">Guardar</string>
+    <string name="action_start">Iniciar recopilación</string>
+    <string name="action_stop">Detener recopilación</string>
+    <string name="action_export_now">Exportar ahora</string>
+    <string name="exporting">Exportando…</string>
+    <plurals name="export_done">
+        <item quantity="one">Se exportó %1$d evento</item>
+        <item quantity="many">Se exportaron %1$d eventos</item>
+        <item quantity="other">Se exportaron %1$d eventos</item>
+    </plurals>
+    <string name="export_nothing">No hay nada que exportar</string>
+    <string name="export_failed">No se pudo exportar. Comprueba el permiso de acceso a todos los archivos</string>
+    <plurals name="export_result_done">
+        <item quantity="one">Se exportó %1$d evento</item>
+        <item quantity="many">Se exportaron %1$d eventos</item>
+        <item quantity="other">Se exportaron %1$d eventos</item>
+    </plurals>
+    <string name="export_result_failed">No se pudo exportar</string>
+
+    <string name="permission_storage">Permitir el acceso a todos los archivos (necesario para exportar)</string>
+    <string name="permission_usage">Permitir el acceso a los datos de uso</string>
+    <string name="permission_notification">Permitir el acceso a las notificaciones</string>
+    <string name="permission_accessibility">Permitir la accesibilidad</string>
+    <string name="permission_location">Permitir ubicación, Bluetooth y notificaciones (necesario para el SSID y los nombres de dispositivos)</string>
+    <string name="permission_background_location">Poner la ubicación en «Permitir todo el tiempo» (necesario para GPX)</string>
+    <string name="permission_microphone">Permitir el micrófono (necesario para grabar)</string>
+    <string name="permission_camera">Permitir la cámara (necesario para las fotos al desbloquear)</string>
+    <string name="permission_battery">Excluir de la optimización de batería</string>
+
+    <string name="storage_permission_not_needed">En esta versión de Android no hace falta el acceso a todos los archivos</string>
+    <string name="background_location_not_needed">En esta versión de Android no hace falta «Permitir todo el tiempo»</string>
+    <string name="background_location_hint">Elige «Permisos» → «Ubicación» → «Permitir todo el tiempo»</string>
+    <string name="error_open_settings">No se pudo abrir la pantalla de ajustes</string>
+
+    <string name="status_unavailable">No se pudo obtener el estado: %1$s</string>
+    <string name="status_label_pending">Eventos sin exportar</string>
+    <string name="status_value_pending">%1$d</string>
+    <string name="status_label_gps_points">Puntos de ubicación</string>
+    <string name="status_value_gps_points">%1$d</string>
+    <string name="status_label_storage">Acceso a todos los archivos</string>
+    <string name="status_label_usage">Acceso a datos de uso</string>
+    <string name="status_label_notification">Acceso a notificaciones</string>
+    <string name="status_label_location">Ubicación</string>
+    <string name="status_label_background_location">Ubicación (siempre)</string>
+    <string name="status_label_microphone">Micrófono</string>
+    <string name="status_label_camera">Cámara</string>
+    <string name="status_label_battery">Sin optimización de batería</string>
+    <string name="status_granted">Permitido</string>
+    <string name="status_not_granted">No permitido</string>
+    <string name="status_label_collect_types">Se registra</string>
+    <string name="status_label_audio">Audio</string>
+    <string name="status_label_photo">Fotos</string>
+    <string name="status_label_manual_recording">Grabación manual</string>
+    <string name="status_label_export_dir">Carpeta de exportación</string>
+    <string name="status_label_audio_dir">Audio</string>
+    <string name="status_label_photo_rear_dir">Fotos (trasera)</string>
+    <string name="status_label_photo_front_dir">Fotos (frontal)</string>
+    <string name="status_import_by_termux">La importación la hace autolog en Termux</string>
+    <string name="status_crash_log">Hay un registro de cierre inesperado: %1$s</string>
+    <string name="status_paused">En pausa (se reanuda al abrir la app)</string>
+    <string name="audio_status_standby">En espera (acepta el control de la grabación desde otras apps)</string>
+    <string name="audio_status_failure">Grabando (último fallo: %1$s)</string>
+    <string name="audio_status_not_yet">Grabando (aún no se ha grabado nada)</string>
+    <string name="audio_status_last">Grabando (última grabación: %1$s)</string>
+    <string name="photo_status_capturing">Capturando (desde las %1$s)</string>
+    <string name="photo_status_standby">En espera (acepta solicitudes de foto desde otras apps)</string>
+    <string name="photo_status_failure">En espera (último fallo: %1$s)</string>
+    <string name="photo_status_not_yet">En espera (aún no se ha hecho ninguna foto)</string>
+    <string name="photo_status_last">En espera (última foto: %1$s)</string>
+    <string name="manual_status_recording">Grabando (desde las %1$s)</string>
+    <string name="manual_status_failure">Último fallo: %1$s</string>
+
+    <string name="type_app_usage">Uso de apps</string>
+    <string name="type_notification">Notificaciones</string>
+    <string name="type_media_play">Reproducción</string>
+    <string name="type_chrome_history">Historial de Chrome</string>
+    <string name="type_wifi">Wi-Fi</string>
+    <string name="type_bluetooth">Bluetooth</string>
+    <string name="type_power">Carga</string>
+    <string name="type_screenshot">Capturas de pantalla</string>
+    <string name="type_location">Ubicación</string>
+    <string name="type_audio">Audio</string>
+    <string name="type_unlock_photo">Fotos al desbloquear</string>
+    <string name="type_session_only">Solo el uso del dispositivo</string>
+    <string name="collect_types_separator">", "</string>
+</resources>

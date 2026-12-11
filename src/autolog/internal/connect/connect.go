@@ -7,10 +7,11 @@ package connect
 // 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域の不変条件の正本）
 
 import (
-	"fmt"
+	"strconv"
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/gkillclient"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
@@ -19,7 +20,7 @@ import (
 func ClientOptions(cfg *config.Config, device rawlog.Device) (gkillclient.Options, error) {
 	user := cfg.GkillUserFor(device)
 	if user == "" {
-		return gkillclient.Options{}, fmt.Errorf("端末 %q の書き込み先ユーザーが決まらない（%s を設定してください）", device, config.EnvGkillUser)
+		return gkillclient.Options{}, i18n.Error("CONNECT_USER_UNKNOWN", "device", strconv.Quote(string(device)), "key", config.EnvGkillUser)
 	}
 	opts := gkillclient.Options{
 		BaseURL:        cfg.GkillBaseURL,
@@ -27,6 +28,8 @@ func ClientOptions(cfg *config.Config, device rawlog.Device) (gkillclient.Option
 		PasswordSHA256: cfg.GkillPasswordFor(device),
 		Device:         device,
 		Insecure:       cfg.GkillInsecure,
+		// gkill が返す誤り（error_message）も設定の言語にする。記録の値には効かない。
+		Locale: cfg.RecordLanguage(),
 	}
 	return opts, nil
 }
@@ -39,7 +42,7 @@ func NewClient(cfg *config.Config, device rawlog.Device) (*gkillclient.Client, e
 	}
 	client, err := gkillclient.New(opts)
 	if err != nil {
-		return nil, fmt.Errorf("端末 %q 用の接続を作れない (gkill user %s): %w", device, opts.User, err)
+		return nil, i18n.Error("CONNECT_CLIENT_FAILED", "device", strconv.Quote(string(device)), "user", opts.User, "err", err)
 	}
 	return client, nil
 }

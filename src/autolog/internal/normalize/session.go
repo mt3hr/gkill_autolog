@@ -3,13 +3,17 @@ package normalize
 import (
 	"time"
 
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// DefaultUsageTitle は端末利用 TimeIs の既定のタイトル。
+// DefaultUsageTitle は端末利用 TimeIs の既定のタイトルを lang で返す（ja なら「端末利用」）。
 //
 // 端末ごとに変えたい場合は Options.UsageTitle（設定では AUTOLOG_USAGE_TITLE）で上書きする。
-const DefaultUsageTitle = "端末利用"
+// タイトルは記録の値なので書く時点の言語で決まり、ID（makeID）には混ぜない。
+func DefaultUsageTitle(lang string) string {
+	return i18n.T(lang, "RECORD_USAGE_TITLE")
+}
 
 // opensUsage は端末の利用を開始する側のイベントかを返す。
 //

@@ -1,0 +1,102 @@
+{
+  "extName": {
+    "message": "gkill autolog",
+    "description": "拡張の名前（製品名なので訳さない）"
+  },
+  "extDescription": {
+    "message": "閲覧したページと動画・音楽の再生を gkill_autolog へ送る。",
+    "description": "拡張の説明（chrome://extensions に出る）"
+  },
+  "htmlLang": {
+    "message": "ja",
+    "description": "設定画面の <html lang>。この messages.json の言語の BCP 47 タグ"
+  },
+  "optionsTitle": {
+    "message": "gkill autolog の設定",
+    "description": "設定画面のタイトルと見出し"
+  },
+  "optionsEndpointLabel": {
+    "message": "送信先",
+    "description": "送信先の欄の名前"
+  },
+  "optionsEndpointHint": {
+    "message": "$COMMAND$ が待ち受けているアドレス。既定のままでよい。",
+    "description": "送信先の欄の説明。$COMMAND$ はコマンド名（<code>）",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      }
+    }
+  },
+  "optionsTokenLabel": {
+    "message": "共有トークン",
+    "description": "共有トークンの欄の名前"
+  },
+  "optionsTokenPlaceholder": {
+    "message": "autolog collect が生成したトークン",
+    "description": "共有トークンの欄が空のときの薄い文字"
+  },
+  "optionsTokenHint": {
+    "message": "$COMMAND$ を初めて起動すると $PATH$ に生成される。その中身を貼り付ける。",
+    "description": "共有トークンの在りか。$COMMAND$ はコマンド名、$PATH$ はファイルのパス（どちらも <code>）",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      },
+      "path": {
+        "content": "$2",
+        "example": "%LOCALAPPDATA%\\gkill_autolog\\ingest_token.txt"
+      }
+    }
+  },
+  "optionsInstalledHint": {
+    "message": "インストーラーで入れた場合は、拡張のフォルダにある $FILE$ から送信先とトークンを自動で読むので、貼り付けは要らない。",
+    "description": "インストーラーで入れた場合の説明。$FILE$ はファイル名（<code>）",
+    "placeholders": {
+      "file": {
+        "content": "$1",
+        "example": "installed_settings.json"
+      }
+    }
+  },
+  "optionsSave": {
+    "message": "保存",
+    "description": "保存ボタン"
+  },
+  "optionsReloadInstalled": {
+    "message": "インストーラーの設定を読み直す",
+    "description": "インストーラーの設定を読み直すボタン"
+  },
+  "optionsManualHint": {
+    "message": "手で直した設定は、インストーラーが設定を書き換える（受け口のポートを変えるなど）まで保たれる。「読み直す」を押すと、手で直した設定をインストーラーの設定で置き換える。",
+    "description": "手で直した設定がいつまで保たれるかの説明。読み直すボタンに触れる"
+  },
+  "optionsQueue": {
+    "message": "未送信のイベント: $COUNT$ 件",
+    "description": "未送信のイベントの件数。$COUNT$ は件数（<span>）",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "statusTokenRequired": {
+    "message": "共有トークンを入力してください",
+    "description": "共有トークンが空のまま保存したとき"
+  },
+  "statusSaved": {
+    "message": "保存しました",
+    "description": "保存したとき"
+  },
+  "statusInstalledMissing": {
+    "message": "インストーラーの設定が見つからないか、読めませんでした",
+    "description": "インストーラーの設定が無い・読めないとき"
+  },
+  "statusInstalledReloaded": {
+    "message": "インストーラーの設定を読み直しました",
+    "description": "インストーラーの設定を読み直したとき"
+  }
+}

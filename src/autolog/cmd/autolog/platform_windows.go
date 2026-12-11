@@ -57,6 +57,4 @@ func openFolder(path string) error {
 
 func showMessage(title string, text string, isError bool) { winapi.MessageBox(title, text, isError) }
 
-func uiIsJapanese() bool { return winapi.UIIsJapanese() }
-
 func isWindows() bool { return true }

@@ -59,6 +59,7 @@ autolog/
 │   ├── proclock/         多重起動を防ぐ OS ファイルロック
 │   ├── setup/            インストーラーの処理の本体（調べる・設定を書く・つなぐ・タスクを整える）
 │   ├── autostart/        タスクスケジューラのタスク（Windows）
+│   ├── i18n/             7言語の訳（locales/）と言語の決め方（設定 → OS の言語 → 英語）
 │   ├── connect/          設定から gkill への接続を組み立てる（3つの入り方）
 │   ├── localgkill/       同じ PC の gkill を API と既存のサブコマンドで整える（端末別の利用者・Auto の rep・スクリーンショット）
 │   └── config/           設定とディレクトリの解決
@@ -147,10 +148,13 @@ chrome_ext/
 ├── shared.js             Service Worker と設定画面が共有する定数
 ├── options.html          送信先と共有トークンの設定画面
 ├── options.js
+├── i18n.js               画面の文言を chrome.i18n で埋める
+├── _locales/             7言語の文言（en が既定）
 ├── README.md             拡張の設計と落とし穴
 ├── background.test.mjs   Service Worker のテスト
 ├── content_media.test.mjs            計測のテスト
-└── content_media_insecure.test.mjs   保護されていないページでの計測のテスト
+├── content_media_insecure.test.mjs   保護されていないページでの計測のテスト
+└── i18n.test.mjs         7言語の文言のキーと差し込みの揃い
 ```
 
 テストは Node の標準ランナーで動かします (`npm run test_chrome_ext`)。

@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deutsch（Sie。gkill 本体の de と揃える）。キーの説明は values/strings.xml（既定 = 英語）にある。
+     キーを足したら7ファイルに同時に足すこと。 -->
+<resources>
+    <string name="service_channel_name">Erfassung des Aktivitätsprotokolls</string>
+    <string name="service_notification_title">Aktivitätsprotokoll wird erfasst</string>
+    <string name="service_notification_text">Daten für den Import in gkill werden aufgezeichnet</string>
+
+    <string name="notification_listener_label">gkill autolog – Zugriff auf Benachrichtigungen</string>
+    <string name="accessibility_label">gkill autolog – Erkennung der Vordergrund-App</string>
+    <string name="accessibility_description">Erkennt nur, welche App in den Vordergrund kommt. Bildschirminhalte werden nie gelesen.</string>
+
+    <string name="label_device">Gerätename (AUTOLOG_DEVICE in config.env hat Vorrang, falls gesetzt)</string>
+
+    <string name="heading_collect_types">Was aufgezeichnet wird</string>
+    <string name="note_session_always">Die Gerätenutzung (Entsperren, Bildschirm aus) wird immer aufgezeichnet. Der Import baut darauf die Nutzungssitzungen auf.</string>
+    <string name="label_collect_app_usage">App-Nutzung aufzeichnen</string>
+    <string name="label_app_usage_interval">Leseintervall (Sekunden, 5–3600; auch bei langen Intervallen geht nichts verloren)</string>
+    <string name="label_collect_notification">Benachrichtigungen aufzeichnen</string>
+    <string name="label_collect_media_play">Video- und Musikwiedergabe aufzeichnen</string>
+    <string name="label_media_play_interval">Prüfintervall (Sekunden, 5–3600; je länger, desto ungenauer die Wiedergabedauer)</string>
+    <string name="label_collect_wifi">WLAN-Verbindungen aufzeichnen</string>
+    <string name="label_collect_bluetooth">Bluetooth-Verbindungen aufzeichnen</string>
+    <string name="label_collect_power">Ladevorgänge aufzeichnen</string>
+    <string name="label_read_chrome_history">Chrome-Verlauf mit Root lesen</string>
+    <string name="label_chrome_history_interval">Leseintervall (Sekunden, 5–3600; nutzt su und ist aufwendig)</string>
+    <string name="note_event_no_interval">Benachrichtigungen, WLAN, Bluetooth, Laden und Gerätenutzung haben kein Intervall. Sie werden von Android empfangen, wenn sich der Zustand ändert.</string>
+    <string name="label_export_interval">Exportintervall (Minuten, 1–1440; nicht Exportiertes wird beim nächsten Mal erneut versucht)</string>
+    <string name="label_capture_screenshots">Regelmäßig Screenshots aufnehmen (Root)</string>
+    <string name="label_screenshot_interval">Aufnahmeintervall (Minuten, 1–1440; 60 = zu jeder vollen Stunde)</string>
+    <string name="label_capture_on_unlock">Verpasste Aufnahmen beim nächsten Einschalten des Bildschirms nachholen (mit der tatsächlichen Aufnahmezeit)</string>
+    <string name="label_record_location">Standort aufzeichnen (GPX)</string>
+    <string name="label_location_interval">Aufzeichnungsintervall (Sekunden, 10–3600; kürzer verbraucht mehr Akku)</string>
+    <string name="label_location_accuracy">Zulässige Ungenauigkeit (m, 5–1000; ungenauere Ortungen werden nicht aufgezeichnet)</string>
+    <string name="label_high_accuracy_mode">Hochgenauer Modus (ortet häufig und wählt die genauesten Punkte; verbraucht mehr Akku)</string>
+
+    <string name="label_record_audio">Regelmäßig Audio aufnehmen</string>
+    <string name="label_audio_interval">Aufnahmeintervall (Minuten, 1–1440; 60 = zu jeder vollen Stunde, 30 = zur vollen und zur halben Stunde)</string>
+    <string name="label_audio_duration">Länge jeder Aufnahme (Minuten, 1–60; immer kürzer als das Intervall)</string>
+    <string name="label_record_audio_while_screen_off">Auch bei ausgeschaltetem oder gesperrtem Bildschirm aufnehmen</string>
+    <string name="note_audio_after_reboot">Nach einem Neustart des Geräts wird nur Audio nicht aufgenommen, bis Sie die App einmal öffnen. Ein Hintergrunddienst, der das Mikrofon nutzt, kann nur starten, während die App im Vordergrund ist (alle anderen Aufzeichnungen laufen automatisch weiter).</string>
+    <string name="label_accept_external_recording_control">Aufnahmesteuerung durch andere Apps (z. B. Tasker) zulassen</string>
+    <string name="note_external_recording_control">Aus Tasker können Sie die Aufnahme per Broadcast (RecordingReceiver) starten, beenden und umschalten. Nach einem Neustart des Geräts wird nichts angenommen, bis Sie die App einmal öffnen.</string>
+
+    <string name="label_capture_unlock_photo">Bei jedem Entsperren ein Foto aufnehmen (Rück- und Frontkamera)</string>
+    <string name="label_unlock_photo_rear">Mit der Rückkamera aufnehmen</string>
+    <string name="label_unlock_photo_front">Mit der Frontkamera aufnehmen</string>
+    <string name="label_unlock_photo_rear_size">Bildgröße hinten (auf diesem Gerät verfügbare Größen)</string>
+    <string name="label_unlock_photo_front_size">Bildgröße vorne (auf diesem Gerät verfügbare Größen)</string>
+    <string name="label_unlock_photo_min_interval">Mindestabstand (Minuten, 0–1440; 0 = bei jedem Entsperren)</string>
+    <string name="photo_size_unavailable">Diese Kamera ist nicht verfügbar</string>
+    <string name="photo_size_label">%1$dx%2$d (%3$.1f MP)</string>
+    <string name="note_photo_after_reboot">Nach einem Neustart des Geräts werden nur Fotos nicht aufgenommen, bis Sie die App einmal öffnen. Ein Hintergrunddienst, der die Kamera nutzt, kann nur starten, während die App im Vordergrund ist (alle anderen Aufzeichnungen laufen automatisch weiter).</string>
+    <string name="label_accept_external_photo_control">Fotoanfragen anderer Apps (z. B. Tasker) zulassen</string>
+    <string name="note_external_photo_control">Aus Tasker können Sie per Broadcast (PhotoReceiver) Fotos aufnehmen. Nach einem Neustart des Geräts wird nichts angenommen, bis Sie die App einmal öffnen.</string>
+
+    <string name="photo_taking">Foto wird aufgenommen</string>
+    <string name="photo_busy">Die vorherige Aufnahme ist noch nicht abgeschlossen</string>
+    <string name="photo_no_target">Keine Kamera ausgewählt</string>
+    <string name="photo_refused_external">Fotoanfragen anderer Apps sind in den Einstellungen deaktiviert</string>
+    <string name="photo_no_permission">Ohne Kameraberechtigung kann kein Foto aufgenommen werden</string>
+    <string name="photo_no_camera">Die Kamera ist nicht verfügbar. Öffnen Sie gkill autolog einmal</string>
+    <string name="photo_no_device">Kein Foto möglich, da kein Gerätename festgelegt ist. Geben Sie in den App-Einstellungen einen Gerätenamen ein</string>
+    <string name="photo_no_storage">Kein Foto möglich, da nicht in den gemeinsamen Speicher geschrieben werden kann. Erlauben Sie den Zugriff auf alle Dateien</string>
+
+    <string name="photo_facing_rear">Hinten</string>
+    <string name="photo_facing_front">Vorne</string>
+    <string name="photo_fail_crashed">Die Aufnahme ist abgebrochen: %1$s</string>
+    <string name="photo_fail_no_manager">Kein Zugriff auf den Kameradienst</string>
+    <string name="photo_fail_no_dir">Ordner konnte nicht vorbereitet werden: %1$s</string>
+    <string name="photo_fail_not_found">Keine Kamera gefunden</string>
+    <string name="photo_fail_sizes_unknown">Die verfügbaren Bildgrößen konnten nicht ermittelt werden</string>
+    <string name="photo_fail_no_size">Keine Bildgröße verfügbar</string>
+    <string name="photo_fail_capture">Die Aufnahme selbst ist fehlgeschlagen (Grund %1$d)</string>
+    <string name="photo_fail_timeout">Das Foto kam nicht rechtzeitig an</string>
+    <string name="photo_fail_disconnected">Die Kamera wurde getrennt (eine andere App nutzt sie)</string>
+    <string name="photo_fail_open_error">Die Kamera konnte nicht geöffnet werden (Code %1$d)</string>
+    <string name="photo_fail_open_timeout">Die Kamera wurde nicht rechtzeitig geöffnet</string>
+    <string name="photo_fail_open">Die Kamera konnte nicht geöffnet werden</string>
+    <string name="photo_fail_session_timeout">Die Aufnahmevorbereitung wurde nicht rechtzeitig fertig</string>
+    <string name="photo_fail_session">Die Aufnahmevorbereitung ist fehlgeschlagen</string>
+    <string name="photo_fail_rename">Das Foto konnte nicht umbenannt werden: %1$s</string>
+    <string name="photo_fail_save">Das Foto konnte nicht in seinen Ordner verschoben werden: %1$s</string>
+
+    <string name="action_record_start">Aufnahme starten</string>
+    <string name="action_record_stop">Aufnahme beenden (läuft seit %1$s)</string>
+    <string name="record_need_microphone">Erlauben Sie das Mikrofon und tippen Sie erneut</string>
+    <string name="record_need_collection">Die Erfassung ist gestoppt. Tippen Sie vor der Aufnahme auf „Erfassung starten“</string>
+    <string name="recording_started">Aufnahme gestartet</string>
+    <string name="recording_stopped">Aufnahme beendet</string>
+    <string name="recording_already">Die Aufnahme läuft bereits</string>
+    <string name="recording_not_active">Es läuft keine Aufnahme</string>
+    <string name="recording_refused_external">Die Aufnahmesteuerung durch andere Apps ist in den Einstellungen deaktiviert</string>
+    <string name="recording_no_permission">Ohne Mikrofonberechtigung ist keine Aufnahme möglich</string>
+    <string name="recording_no_microphone">Das Mikrofon ist nicht verfügbar. Öffnen Sie gkill autolog einmal</string>
+    <string name="recording_no_device">Keine Aufnahme möglich, da kein Gerätename festgelegt ist. Geben Sie in den App-Einstellungen einen Gerätenamen ein</string>
+    <string name="recording_failed">Aufnahme fehlgeschlagen: %1$s</string>
+    <string name="recording_abandoned_microphone">Aufnahme beendet, da das Mikrofon nicht mehr verfügbar ist</string>
+    <string name="recording_abandoned_service">Aufnahme beendet, da die Erfassung gestoppt wurde</string>
+    <string name="recording_channel_name">Manuelle Aufnahme</string>
+    <string name="recording_notification_title">Aufnahme läuft</string>
+    <plurals name="recording_notification_text">
+        <item quantity="one">Aufnahme seit %1$s (wird in Abschnitten von %2$d Minute gespeichert)</item>
+        <item quantity="other">Aufnahme seit %1$s (wird in Abschnitten von %2$d Minuten gespeichert)</item>
+    </plurals>
+    <string name="action_stop_recording">Aufnahme beenden</string>
+    <string name="recording_fail_busy">Konnte nicht starten, da eine andere Aufnahme läuft</string>
+    <string name="recording_fail_not_saved">Die Aufnahme konnte nicht abgeschlossen werden</string>
+    <string name="audio_fail_no_device">Kein Gerätename festgelegt. Geben Sie in den App-Einstellungen einen Gerätenamen ein</string>
+    <string name="audio_fail_error">Fehler während der Aufnahme (%1$d, %2$d)</string>
+    <string name="audio_fail_start">Die Aufnahme konnte nicht gestartet werden: %1$s</string>
+    <string name="audio_fail_storage">Kein Schreibzugriff auf den gemeinsamen Speicher. Der Zugriff auf alle Dateien ist erforderlich</string>
+    <string name="audio_fail_rename">Die Aufnahme konnte nicht umbenannt werden: %1$s</string>
+    <string name="audio_fail_publish">Die Aufnahme konnte nicht in ihren Ordner verschoben werden: %1$s</string>
+
+    <string name="unknown_action">Unbekannte Aktion: %1$s</string>
+
+    <string name="action_save">Speichern</string>
+    <string name="action_start">Erfassung starten</string>
+    <string name="action_stop">Erfassung stoppen</string>
+    <string name="action_export_now">Jetzt exportieren</string>
+    <string name="exporting">Wird exportiert…</string>
+    <plurals name="export_done">
+        <item quantity="one">%1$d Ereignis exportiert</item>
+        <item quantity="other">%1$d Ereignisse exportiert</item>
+    </plurals>
+    <string name="export_nothing">Nichts zu exportieren</string>
+    <string name="export_failed">Export fehlgeschlagen. Prüfen Sie die Berechtigung für den Zugriff auf alle Dateien</string>
+    <plurals name="export_result_done">
+        <item quantity="one">%1$d Ereignis exportiert</item>
+        <item quantity="other">%1$d Ereignisse exportiert</item>
+    </plurals>
+    <string name="export_result_failed">Export fehlgeschlagen</string>
+
+    <string name="permission_storage">Zugriff auf alle Dateien erlauben (für den Export nötig)</string>
+    <string name="permission_usage">Zugriff auf Nutzungsdaten erlauben</string>
+    <string name="permission_notification">Zugriff auf Benachrichtigungen erlauben</string>
+    <string name="permission_accessibility">Bedienungshilfen erlauben</string>
+    <string name="permission_location">Standort, Bluetooth und Benachrichtigungen erlauben (für SSID und Gerätenamen nötig)</string>
+    <string name="permission_background_location">Standort auf „Immer zulassen“ stellen (für GPX nötig)</string>
+    <string name="permission_microphone">Mikrofon erlauben (für Aufnahmen nötig)</string>
+    <string name="permission_camera">Kamera erlauben (für Fotos beim Entsperren nötig)</string>
+    <string name="permission_battery">Von der Akkuoptimierung ausnehmen</string>
+
+    <string name="storage_permission_not_needed">Auf dieser Android-Version ist der Zugriff auf alle Dateien nicht nötig</string>
+    <string name="background_location_not_needed">Auf dieser Android-Version ist „Immer zulassen“ nicht nötig</string>
+    <string name="background_location_hint">Wählen Sie „Berechtigungen“ → „Standort“ → „Immer zulassen“</string>
+    <string name="error_open_settings">Die Einstellungen konnten nicht geöffnet werden</string>
+
+    <string name="status_unavailable">Der Status konnte nicht abgerufen werden: %1$s</string>
+    <string name="status_label_pending">Nicht exportierte Ereignisse</string>
+    <string name="status_value_pending">%1$d</string>
+    <string name="status_label_gps_points">Aufgezeichnete Standortpunkte</string>
+    <string name="status_value_gps_points">%1$d</string>
+    <string name="status_label_storage">Zugriff auf alle Dateien</string>
+    <string name="status_label_usage">Zugriff auf Nutzungsdaten</string>
+    <string name="status_label_notification">Benachrichtigungszugriff</string>
+    <string name="status_label_location">Standort</string>
+    <string name="status_label_background_location">Standort (immer)</string>
+    <string name="status_label_microphone">Mikrofon</string>
+    <string name="status_label_camera">Kamera</string>
+    <string name="status_label_battery">Ohne Akkuoptimierung</string>
+    <string name="status_granted">Erlaubt</string>
+    <string name="status_not_granted">Nicht erlaubt</string>
+    <string name="status_label_collect_types">Aufgezeichnet</string>
+    <string name="status_label_audio">Audio</string>
+    <string name="status_label_photo">Fotos</string>
+    <string name="status_label_manual_recording">Manuelle Aufnahme</string>
+    <string name="status_label_export_dir">Exportordner</string>
+    <string name="status_label_audio_dir">Audio</string>
+    <string name="status_label_photo_rear_dir">Fotos (hinten)</string>
+    <string name="status_label_photo_front_dir">Fotos (vorne)</string>
+    <string name="status_import_by_termux">Der Import erfolgt durch autolog in Termux</string>
+    <string name="status_crash_log">Ein Absturz wurde aufgezeichnet: %1$s</string>
+    <string name="status_paused">Pausiert (wird beim Öffnen der App fortgesetzt)</string>
+    <string name="audio_status_standby">Bereit (nimmt Aufnahmesteuerung anderer Apps an)</string>
+    <string name="audio_status_failure">Aufnahme aktiv (letzter Fehler: %1$s)</string>
+    <string name="audio_status_not_yet">Aufnahme aktiv (noch nichts aufgenommen)</string>
+    <string name="audio_status_last">Aufnahme aktiv (zuletzt aufgenommen: %1$s)</string>
+    <string name="photo_status_capturing">Aufnahme läuft (seit %1$s)</string>
+    <string name="photo_status_standby">Bereit (nimmt Fotoanfragen anderer Apps an)</string>
+    <string name="photo_status_failure">Bereit (letzter Fehler: %1$s)</string>
+    <string name="photo_status_not_yet">Bereit (noch kein Foto aufgenommen)</string>
+    <string name="photo_status_last">Bereit (letztes Foto: %1$s)</string>
+    <string name="manual_status_recording">Aufnahme läuft (seit %1$s)</string>
+    <string name="manual_status_failure">Letzter Fehler: %1$s</string>
+
+    <string name="type_app_usage">App-Nutzung</string>
+    <string name="type_notification">Benachrichtigungen</string>
+    <string name="type_media_play">Wiedergabe</string>
+    <string name="type_chrome_history">Chrome-Verlauf</string>
+    <string name="type_wifi">WLAN</string>
+    <string name="type_bluetooth">Bluetooth</string>
+    <string name="type_power">Laden</string>
+    <string name="type_screenshot">Screenshots</string>
+    <string name="type_location">Standort</string>
+    <string name="type_audio">Audio</string>
+    <string name="type_unlock_photo">Fotos beim Entsperren</string>
+    <string name="type_session_only">Nur Gerätenutzung</string>
+    <string name="collect_types_separator">", "</string>
+</resources>

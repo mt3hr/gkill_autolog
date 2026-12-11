@@ -1,13 +1,12 @@
 package main
 
 import (
-	"errors"
-	"fmt"
 	"os/user"
 	"path/filepath"
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/autostart"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/setup"
 	"github.com/spf13/cobra"
 )
@@ -29,7 +28,7 @@ func newSetupCmd() *cobra.Command {
 
 	newSystem := func(cmd *cobra.Command) (setup.System, string, error) {
 		if !isWindows() {
-			return setup.System{}, "", errors.New("setup は Windows だけ")
+			return setup.System{}, "", i18n.Error("SETUP_WINDOWS_ONLY")
 		}
 		home, err := config.ResolveHome()
 		if err != nil {
@@ -37,7 +36,7 @@ func newSetupCmd() *cobra.Command {
 		}
 		current, err := user.Current()
 		if err != nil {
-			return setup.System{}, "", fmt.Errorf("この Windows 利用者を調べられない: %w", err)
+			return setup.System{}, "", i18n.Error("CMD_CURRENT_USER_FAILED", "err", err)
 		}
 		exePath := exe
 		if exePath == "" {
@@ -76,7 +75,7 @@ func newSetupCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if input == "" {
-				return errors.New("--input を指定してください（パスワードをコマンドラインに載せないため、値はファイルで渡す）")
+				return i18n.Error("SETUP_INPUT_REQUIRED")
 			}
 			sys, home, err := newSystem(cmd)
 			if err != nil {

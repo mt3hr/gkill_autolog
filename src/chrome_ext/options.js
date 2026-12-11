@@ -1,4 +1,9 @@
+import { localizePage, t } from "./i18n.js";
 import { applyInstalledSettings, DEFAULT_ENDPOINT, KEY_QUEUE, KEY_SETTINGS } from "./shared.js";
+
+// 文言を先に埋める。子要素（件数の <span> など）は使い回されるので、
+// この後の getElementById の参照はそのまま生きる。
+localizePage();
 
 const endpointInput = document.getElementById("endpoint");
 const tokenInput = document.getElementById("token");
@@ -18,14 +23,14 @@ document.getElementById("save").addEventListener("click", async () => {
   const token = tokenInput.value.trim();
 
   if (!token) {
-    statusLabel.textContent = "共有トークンを入力してください";
+    statusLabel.textContent = t("statusTokenRequired");
     return;
   }
 
   // {endpoint, token} だけを書く。写し終えたインストーラーの revision は別のキーにあるので
   // ここでは消えず、インストーラーが revision を上げるまで手の設定が保たれる。
   await chrome.storage.local.set({ [KEY_SETTINGS]: { endpoint, token } });
-  showStatus("保存しました");
+  showStatus(t("statusSaved"));
 });
 
 // インストーラーが書いた installed_settings.json を、写し終えた revision に関係なく写す。
@@ -33,11 +38,11 @@ document.getElementById("save").addEventListener("click", async () => {
 document.getElementById("reload-installed").addEventListener("click", async () => {
   const result = await applyInstalledSettings({ force: true });
   if (result !== "applied") {
-    showStatus("インストーラーの設定が見つからないか、読めませんでした");
+    showStatus(t("statusInstalledMissing"));
     return;
   }
   await load();
-  showStatus("インストーラーの設定を読み直しました");
+  showStatus(t("statusInstalledReloaded"));
 });
 
 function showStatus(text) {

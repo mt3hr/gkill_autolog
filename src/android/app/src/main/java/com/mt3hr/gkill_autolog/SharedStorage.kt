@@ -95,7 +95,7 @@ object SharedStorage {
         if (!file.canRead()) return emptyMap()
         return runCatching {
             file.readLines().mapNotNull { raw ->
-                val line = raw.removePrefix("﻿").trim()
+                val line = raw.removePrefix("\uFEFF").trim()
                 if (line.isEmpty() || line.startsWith("#")) return@mapNotNull null
                 val index = line.indexOf('=')
                 if (index <= 0) return@mapNotNull null

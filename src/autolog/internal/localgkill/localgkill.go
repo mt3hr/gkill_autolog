@@ -14,12 +14,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
 // callTimeout は gkill_server の1回の呼び出しの上限。
@@ -45,7 +46,7 @@ func New(path string, home string) *Server {
 // Call は gkill_server のサブコマンドを呼び、標準出力を返す。
 func (s *Server) Call(ctx context.Context, subcommand string, args ...string) ([]byte, error) {
 	if s.Path == "" {
-		return nil, errors.New("同じ PC の gkill_server の場所（GKILL_LOCAL_SERVER）が設定されていない")
+		return nil, i18n.Error("LOCAL_SERVER_PATH_MISSING")
 	}
 	full := append([]string{subcommand}, args...)
 	if s.Home != "" {
@@ -59,7 +60,7 @@ func (s *Server) Call(ctx context.Context, subcommand string, args ...string) ([
 	}
 	out, err := run(ctx, s.Path, full)
 	if err != nil {
-		return out, fmt.Errorf("gkill_server %s が失敗した: %w", subcommand, err)
+		return out, i18n.Error("LOCAL_SERVER_CALL_FAILED", "subcommand", subcommand, "err", err)
 	}
 	return out, nil
 }
@@ -76,7 +77,7 @@ func (s *Server) ResetPassword(ctx context.Context, user string) (string, error)
 	}
 	token, err := ParseResetToken(out, user)
 	if err != nil {
-		return "", fmt.Errorf("gkill_server reset_password の出力を読めない: %w", err)
+		return "", i18n.Error("LOCAL_RESET_OUTPUT_UNREADABLE", "err", err)
 	}
 	return token, nil
 }
@@ -96,7 +97,7 @@ func ParseResetToken(out []byte, user string) (string, error) {
 			return query.Get("reset_token"), nil
 		}
 	}
-	return "", fmt.Errorf("利用者 %s のトークンが無い", user)
+	return "", i18n.Error("LOCAL_RESET_TOKEN_MISSING", "user", user)
 }
 
 // IDF はフォルダ dir のファイルを gkill に登録する（gkill_server idf）。

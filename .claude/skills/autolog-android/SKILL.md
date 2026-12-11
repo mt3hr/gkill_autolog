@@ -1,6 +1,6 @@
 ---
 name: autolog-android
-description: "Android 収集アプリ（src/android/）と Android 上で動く Go の約束。書き出しファイル名の衝突で rename が黙って上書きすること、GpsPointStore の onUpgrade でテーブルを作り直さないこと、記録種別の既定値を false にしないことと「端末の利用」に切り替えを置かないこと、再生の区間を一時停止でまたがせないこと、マイク種別の前景サービスは失敗を飲み込んで残りで入り直すこと、ioExecutor が単一スレッドであること、MediaRecorder は使うスレッドの上で生成すること、定期録音と手動録音のマイクは AudioRecorder ただ1つが持つこと、撮影のカメラは CameraCapture ただ1つが持ちプレビュー用の出力を混ぜないこと、カメラのコールバックを撮影スレッドへ配らないこと、背景で届く録音の命令（RecordingReceiver）からマイクを宣言し直さないことと外部からの録音操作を既定オフにすること、収集中に届いた素の開始で collector_start を重ねないこと、共有ストレージに SQLite を置かないこと、Go の time.Local が UTC 固定であることを扱う。src/android/・src/autolog/internal/config/timezone_android.go を編集するとき必読。「更新後に何も記録しなくなった」「当日の GPX が短くなる」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
+description: "Android 収集アプリ（src/android/）と Android 上で動く Go の約束。書き出しファイル名の衝突で rename が黙って上書きすること、GpsPointStore の onUpgrade でテーブルを作り直さないこと、記録種別の既定値を false にしないことと「端末の利用」に切り替えを置かないこと、再生の区間を一時停止でまたがせないこと、マイク種別の前景サービスは失敗を飲み込んで残りで入り直すこと、ioExecutor が単一スレッドであること、MediaRecorder は使うスレッドの上で生成すること、定期録音と手動録音のマイクは AudioRecorder ただ1つが持つこと、撮影のカメラは CameraCapture ただ1つが持ちプレビュー用の出力を混ぜないこと、カメラのコールバックを撮影スレッドへ配らないこと、背景で届く録音の命令（RecordingReceiver）からマイクを宣言し直さないことと外部からの録音操作を既定オフにすること、収集中に届いた素の開始で collector_start を重ねないこと、共有ストレージに SQLite を置かないこと、Go の time.Local が UTC 固定であること、画面の文言は7言語の strings.xml（既定は英語）に置き生ログ・ファイル名・インテントなどの値は訳さないことを扱う。src/android/・src/autolog/internal/config/timezone_android.go を編集するとき必読。「更新後に何も記録しなくなった」「当日の GPX が短くなる」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
 ---
 
 # Android 収集アプリの不変条件
@@ -209,6 +209,28 @@ TimeIs の長さになる。** MediaSession は一時停止しても数時間セ
 >
 > `time.LoadLocation` 自体は Android でも動く（tzdata を読める）ので、
 > どのタイムゾーンかを自分で決めて `time.Local` に入れてやればよい。
+
+## 画面の文言は7言語の strings.xml。値は訳さない
+
+`res/values/strings.xml`（**既定 = 英語**）と `values-{ja,zh,ko,es,fr,de}/strings.xml` が正本（gkill 本体と同じ7言語）。
+端末の言語がこの7つのどれでもなければ英語に落ちる。Kotlin に利用者へ見せる文言を直書きしない
+（トースト・通知・状況表示・失敗の理由・`am broadcast` の結果データも含む）。
+
+- **キーを足したら7ファイル同時に足す。** Android はキーが欠けても例外を出さず既定（英語）へ黙って落ちる。
+  見張りは lint の `MissingTranslation`（`gradlew :app:lintDebug`。JVM テストは無い）
+- **訳さないもの**: 生ログのイベント種別・JSON のキー・書き出すファイル名・インテントのアクション・
+  通知チャンネル ID・SharedPreferences のキー・`Log` の文言（logcat は日本語のまま）・`crash.log` の見出し。
+  取り込み側（Go）や外部のスクリプトが読む値で、言語で変わると黙って壊れる
+- **ExportReceiver の結果データの文言は端末の言語で変わる。** 呼び出し側が見てよいのは結果コード
+  （件数。失敗は -1）だけで、文言を解析しない
+- 中国語は `values-zh` の簡体字だけ。Android 7 以降は文字体系で照合するので、繁体字の端末（zh-TW・zh-HK）は英語になる
+- 数を含む文は `plurals`（ja・zh・ko は `other` だけ、es・fr は `many` も要る）。仏語などのアポストロフィは `\'`
+  と書く（そのままだと aapt2 がビルドを止める）。前後の空白を残したい値は `"…"` で囲む
+- 状況表示（`MainActivity.buildStatusText`）は項目名と値を別のキーにし、桁揃えは `alignedRows` が
+  表示幅（全角は2桁）から計算する。空白を文言に埋め込むと他の言語で崩れる
+- Android 13 以降のアプリ別の言語は `res/xml/locales_config.xml` と manifest の `android:localeConfig`。
+  `build.gradle.kts` の `localeFilters` と同じ7言語にそろえる（依存ライブラリの他の言語を落とすため）。
+  アプリ内に言語の切り替えは無いので AppCompat の `autoStoreLocales` は使わない
 
 ## 関連スキル
 

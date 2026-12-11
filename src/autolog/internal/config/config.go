@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
@@ -100,6 +101,13 @@ const (
 
 	// EnvImportTime は定期の取り込みの時刻（HH:MM）。タスクを登録するときに使う。
 	EnvImportTime = "AUTOLOG_IMPORT_TIME"
+
+	// EnvLanguage は表示と記録の言語（ja / en / zh / ko / es / fr / de）。
+	// 書いていない・対応外の値なら OS の言語に合わせ、OS の言語が7言語のどれでもなければ英語にする。
+	// トレイ・status・import の要約・誤りの文言と、gkill へ書く記録の値（既定のタイトル・通知の見出し）に効く。
+	// 記録は書く時点の言語で書き、書いた後の記録は書き換えない。
+	// インストーラーは選ばれた言語を、このキーが無いときだけ書く（setup apply --language）。
+	EnvLanguage = "AUTOLOG_LANGUAGE"
 )
 
 // AuthMode は gkill への入り方。
@@ -207,6 +215,10 @@ type Config struct {
 	// ImportTime は定期の取り込みの時刻（HH:MM）。空ならタスクの既定。
 	ImportTime string
 
+	// Language は設定に書かれた言語（i18n.NormalizeLanguage 済み）。空なら OS の言語に合わせる。
+	// 使う言語は RecordLanguage で決める。
+	Language string
+
 	// Linux は Linux の収集手段に関する設定。他の OS では使わない。
 	Linux LinuxConfig
 }
@@ -248,8 +260,8 @@ func resolveAuthMode(explicit string, autoUserPrefix string, autoPassword string
 		}
 		return AuthPassword, nil
 	default:
-		return "", fmt.Errorf("%s の値 %q を読めない。%s か %s を書いてください",
-			EnvGkillAuth, explicit, AuthPassword, AuthAutoUsers)
+		return "", i18n.Error("CONFIG_AUTH_INVALID", "key", EnvGkillAuth, "value", strconv.Quote(explicit),
+			"password", AuthPassword, "auto_users", AuthAutoUsers)
 	}
 }
 
@@ -312,12 +324,21 @@ func Load() (*Config, error) {
 	}
 
 	// 環境変数を優先し、無い項目だけをファイルで埋める。
-	return build(home, sharedDir, func(key string) string {
+	lookup := func(key string) string {
 		if v := os.Getenv(key); v != "" {
 			return v
 		}
 		return fileSettings[key]
-	})
+	}
+	// 利用者に見える文言の言語を、設定の誤りを出す前に決める（誤りもその言語で出す）。
+	i18n.SetLanguage(lookup(EnvLanguage))
+	return build(home, sharedDir, lookup)
+}
+
+// RecordLanguage は gkill へ書く記録の値と、利用者に見える文言に使う言語を返す。
+// 設定の言語、無ければ OS の言語（OS の言語が7言語のどれでもなければ英語）。
+func (c *Config) RecordLanguage() string {
+	return i18n.Resolve(c.Language)
 }
 
 // FromSettings は設定ファイルの中身だけから設定を組み立てる（環境変数は見ない）。
@@ -343,8 +364,7 @@ func build(home string, sharedDir string, lookup func(key string) string) (*Conf
 	if device == "" {
 		// 決め打ちの名前で続行しない。端末名は Kyou の create_device や
 		// ファイル名に刻まれ、間違ったまま集めた分は後から直せない。
-		return nil, fmt.Errorf("%s が設定されておらず、ホスト名からも端末名を決められない。%s を設定してください",
-			EnvDevice, EnvDevice)
+		return nil, i18n.Error("CONFIG_DEVICE_UNKNOWN", "key", EnvDevice)
 	}
 	if err := rawlog.ValidateDeviceName(device); err != nil {
 		return nil, fmt.Errorf("%s: %w", EnvDevice, err)
@@ -392,6 +412,7 @@ func build(home string, sharedDir string, lookup func(key string) string) (*Conf
 		GkillLocalHome:          lookup(EnvGkillLocalHome),
 		GkillLocalScreenshotDir: lookup(EnvGkillLocalScreenshotDir),
 		ImportTime:              lookup(EnvImportTime),
+		Language:                i18n.NormalizeLanguage(lookup(EnvLanguage)),
 		Collect: CollectTargets{
 			SkipApp:        isOff(lookup(EnvCollectApp)),
 			SkipWifi:       isOff(lookup(EnvCollectWifi)),
@@ -433,7 +454,7 @@ func loadConfigFile(path string) (map[string]string, error) {
 		return map[string]string{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("設定ファイルを読めない %s: %w", path, err)
+		return nil, i18n.Error("CONFIG_FILE_READ_FAILED", "path", path, "err", err)
 	}
 
 	settings := map[string]string{}
@@ -482,7 +503,7 @@ func resolveAllowedDevices(raw string, localDevice rawlog.Device) ([]rawlog.Devi
 		devices = append(devices, localDevice)
 	}
 	if len(devices) == 0 {
-		return nil, fmt.Errorf("%s に有効な端末名がない", EnvAllowedDevices)
+		return nil, i18n.Error("CONFIG_ALLOWED_DEVICES_EMPTY", "key", EnvAllowedDevices)
 	}
 	return devices, nil
 }
@@ -551,7 +572,7 @@ func resolveHome() (string, error) {
 	}
 	userHome, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("%s を解決できない: %w", EnvHome, err)
+		return "", i18n.Error("CONFIG_HOME_UNRESOLVED", "key", EnvHome, "err", err)
 	}
 	return filepath.Join(userHome, ".gkill_autolog"), nil
 }
@@ -607,7 +628,7 @@ func (c *Config) ScreenshotFileName(t time.Time, ext string) string {
 func (c *Config) EnsureDirs() error {
 	for _, dir := range []string{c.Home, c.LogDir(), c.WorkDir()} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return fmt.Errorf("ディレクトリを作れない %s: %w", dir, err)
+			return i18n.Error("CONFIG_MKDIR_FAILED", "path", dir, "err", err)
 		}
 	}
 	return nil
@@ -633,21 +654,21 @@ func (c *Config) resolvePersistedToken(fileName string) (string, error) {
 			return token, nil
 		}
 	case !errors.Is(err, fs.ErrNotExist):
-		return "", fmt.Errorf("トークンファイルを読めない %s: %w", path, err)
+		return "", i18n.Error("CONFIG_TOKEN_READ_FAILED", "path", path, "err", err)
 	}
 
 	var buf [32]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		return "", fmt.Errorf("トークンを生成できない: %w", err)
+		return "", i18n.Error("CONFIG_TOKEN_GENERATE_FAILED", "err", err)
 	}
 	token := hex.EncodeToString(buf[:])
 
 	if err := os.MkdirAll(c.Home, 0o755); err != nil {
-		return "", fmt.Errorf("ディレクトリを作れない %s: %w", c.Home, err)
+		return "", i18n.Error("CONFIG_MKDIR_FAILED", "path", c.Home, "err", err)
 	}
 	// 共有トークンなので所有者だけが読めるようにする。
 	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
-		return "", fmt.Errorf("トークンファイルを書けない %s: %w", path, err)
+		return "", i18n.Error("CONFIG_TOKEN_WRITE_FAILED", "path", path, "err", err)
 	}
 	return token, nil
 }

@@ -25,6 +25,7 @@ import android.util.Size
 import android.view.Display
 import android.view.Surface
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import com.mt3hr.gkill_autolog.AutologService
 import com.mt3hr.gkill_autolog.Config
@@ -65,13 +66,17 @@ import kotlin.math.abs
  */
 object CameraCapture {
 
-    /** どちらのカメラか。置き場が分かれる。 */
-    enum class Facing(val label: String) {
+    /**
+     * どちらのカメラか。置き場が分かれる。
+     *
+     * [labelRes] は利用者に見せる名前（失敗の理由の頭に付ける）。ログには [name] を使う。
+     */
+    enum class Facing(@param:StringRes val labelRes: Int) {
         /** 背面。置き場は [SharedStorage.tpulRearDir]。 */
-        REAR("背面"),
+        REAR(R.string.photo_facing_rear),
 
         /** 前面。置き場は [SharedStorage.tpulFrontDir]。 */
-        FRONT("前面"),
+        FRONT(R.string.photo_facing_front),
     }
 
     /** 誰が撮らせたか。外部からの操作だけは設定で断れるようにしてある。 */
@@ -178,7 +183,7 @@ object CameraCapture {
                 captureAll(app, device, targets, requestedAt)
             } catch (e: Exception) {
                 // 撮影スレッドで投げると、そのスレッドごと終わって以後どの撮影も始まらない。
-                fail("撮影の途中で落ちた: ${e.message}")
+                fail(app.getString(R.string.photo_fail_crashed, e.message.toString()))
             } finally {
                 capturing.set(false)
             }
@@ -206,7 +211,7 @@ object CameraCapture {
         map.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
             .sortedByDescending { it.width.toLong() * it.height }
     }.getOrElse {
-        Log.w(TAG, "${facing.label}カメラの撮れる大きさを調べられなかった", it)
+        Log.w(TAG, "${facing.name} カメラの撮れる大きさを調べられなかった", it)
         emptyList()
     }
 
@@ -280,7 +285,11 @@ object CameraCapture {
         val failures = mutableListOf<String>()
         for (facing in targets) {
             val failure = captureOne(app, device, facing)
-            if (failure.isEmpty()) saved++ else failures.add("${facing.label}: $failure")
+            if (failure.isEmpty()) {
+                saved++
+            } else {
+                failures.add("${app.getString(facing.labelRes)}: $failure")
+            }
         }
 
         if (saved > 0) {
@@ -298,23 +307,25 @@ object CameraCapture {
     @SuppressLint("MissingPermission")
     private fun captureOne(app: Context, device: String, facing: Facing): String {
         val manager = app.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-            ?: return "カメラを扱えない"
+            ?: return app.getString(R.string.photo_fail_no_manager)
         val dir = dirFor(facing)
-        if (!SharedStorage.prepare(dir)) return "置き場を用意できない: $dir"
+        if (!SharedStorage.prepare(dir)) return app.getString(R.string.photo_fail_no_dir, dir.toString())
 
         var camera: CameraDevice? = null
         var session: CameraCaptureSession? = null
         var photoReader: ImageReader? = null
         var settleReader: ImageReader? = null
         try {
-            val cameraId = cameraIdFor(manager, facing) ?: return "カメラが見つからない"
+            val cameraId = cameraIdFor(manager, facing)
+                ?: return app.getString(R.string.photo_fail_not_found)
             val characteristics = manager.getCameraCharacteristics(cameraId)
             val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                ?: return "撮れる大きさを調べられない"
+                ?: return app.getString(R.string.photo_fail_sizes_unknown)
             val available = map.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
-            val size = chooseSize(app, facing, available) ?: return "撮れる大きさが無い"
+            val size = chooseSize(app, facing, available)
+                ?: return app.getString(R.string.photo_fail_no_size)
 
-            camera = openCamera(manager, cameraId)
+            camera = openCamera(app, manager, cameraId)
 
             // 届いた写真（ByteArray）と、撮影そのものの失敗（文字列）の
             // どちらか先に来たほうを受ける。失敗を受けられないと、
@@ -343,7 +354,7 @@ object CameraCapture {
                 reader.acquireLatestImage()?.close()
             }, callbackHandler())
 
-            session = createSession(camera, listOf(photoReader.surface, settleReader.surface))
+            session = createSession(app, camera, listOf(photoReader.surface, settleReader.surface))
             settleExposure(camera, session, settleReader.surface, characteristics)
 
             // 撮影時刻は要求を出した時点。IDF がこれを記録時刻にする。
@@ -356,15 +367,15 @@ object CameraCapture {
                         request: CaptureRequest,
                         failure: CaptureFailure,
                     ) {
-                        outcomes.offer("撮影そのものが失敗した（理由 ${failure.reason}）")
+                        outcomes.offer(app.getString(R.string.photo_fail_capture, failure.reason))
                     }
                 },
                 callbackHandler(),
             )
 
             return when (val outcome = outcomes.poll(IMAGE_WAIT_MS, TimeUnit.MILLISECONDS)) {
-                null -> "写真が時間内に届かなかった"
-                is ByteArray -> save(outcome, dir, device, capturedAt)
+                null -> app.getString(R.string.photo_fail_timeout)
+                is ByteArray -> save(app, outcome, dir, device, capturedAt)
                 else -> outcome.toString()
             }
         } catch (e: Exception) {
@@ -394,7 +405,7 @@ object CameraCapture {
         if (saved != null) {
             // 端末の一覧から消えた（別の端末の設定が持ち込まれた、など）。
             // 撮るのをやめるのではなく、近いものへ落として続ける。
-            Log.w(TAG, "${facing.label}: 選ばれた大きさ $saved は使えないので $chosen にする")
+            Log.w(TAG, "${facing.name}: 選ばれた大きさ $saved は使えないので $chosen にする")
         }
         return chosen
     }
@@ -415,7 +426,7 @@ object CameraCapture {
     }
 
     @SuppressLint("MissingPermission")
-    private fun openCamera(manager: CameraManager, cameraId: String): CameraDevice {
+    private fun openCamera(app: Context, manager: CameraManager, cameraId: String): CameraDevice {
         val opened = CountDownLatch(1)
         val holder = AtomicReference<CameraDevice?>(null)
         val error = AtomicReference("")
@@ -429,26 +440,28 @@ object CameraCapture {
 
                 override fun onDisconnected(camera: CameraDevice) {
                     camera.close()
-                    error.set("カメラが切断された（他のアプリが使っている）")
+                    error.set(app.getString(R.string.photo_fail_disconnected))
                     opened.countDown()
                 }
 
                 override fun onError(camera: CameraDevice, errorCode: Int) {
                     camera.close()
-                    error.set("カメラを開けなかった（コード $errorCode）")
+                    error.set(app.getString(R.string.photo_fail_open_error, errorCode))
                     opened.countDown()
                 }
             },
             callbackHandler(),
         )
         if (!opened.await(OPEN_WAIT_MS, TimeUnit.MILLISECONDS)) {
-            throw PhotoError("カメラが時間内に開かなかった")
+            throw PhotoError(app.getString(R.string.photo_fail_open_timeout))
         }
-        return holder.get() ?: throw PhotoError(error.get().ifEmpty { "カメラを開けなかった" })
+        return holder.get()
+            ?: throw PhotoError(error.get().ifEmpty { app.getString(R.string.photo_fail_open) })
     }
 
     @Suppress("DEPRECATION")
     private fun createSession(
+        app: Context,
         camera: CameraDevice,
         surfaces: List<Surface>,
     ): CameraCaptureSession {
@@ -471,9 +484,9 @@ object CameraCapture {
             callbackHandler(),
         )
         if (!configured.await(SESSION_WAIT_MS, TimeUnit.MILLISECONDS)) {
-            throw PhotoError("撮影の準備が時間内に終わらなかった")
+            throw PhotoError(app.getString(R.string.photo_fail_session_timeout))
         }
-        return holder.get() ?: throw PhotoError("撮影の準備に失敗した")
+        return holder.get() ?: throw PhotoError(app.getString(R.string.photo_fail_session))
     }
 
     /**
@@ -595,7 +608,13 @@ object CameraCapture {
      * 書きかけを同期スクリプトに拾われないよう、一時名で書いてから rename する。
      * mtime は rename より先に合わせる（IDF が mtime を記録時刻にする）。
      */
-    private fun save(bytes: ByteArray, dir: File, device: String, capturedAt: Long): String {
+    private fun save(
+        app: Context,
+        bytes: ByteArray,
+        dir: File,
+        device: String,
+        capturedAt: Long,
+    ): String {
         val (destination, temporary) = destinationFor(dir, device, capturedAt)
         return try {
             temporary.outputStream().use { out ->
@@ -607,13 +626,13 @@ object CameraCapture {
             }
             if (!temporary.renameTo(destination)) {
                 temporary.delete()
-                return "撮った写真の名前を変えられなかった: ${temporary.name}"
+                return app.getString(R.string.photo_fail_rename, temporary.name)
             }
             Log.i(TAG, "写真を保存した: ${destination.name} (${destination.length()} bytes)")
             ""
         } catch (e: Exception) {
             temporary.delete()
-            "撮った写真を置き場へ出せなかった: ${e.message}"
+            app.getString(R.string.photo_fail_save, e.message.toString())
         }
     }
 

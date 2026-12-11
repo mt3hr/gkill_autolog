@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/connect"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/gkillclient"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/inbox"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/ledger"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/localgkill"
@@ -48,7 +50,7 @@ func newImportCmd() *cobra.Command {
 		// (午前4時のタスクと手動実行・同期スクリプトの重なりが現実に起きる)
 		lock, err := proclock.Acquire(filepath.Join(cfg.Home, "import.lock"))
 		if errors.Is(err, proclock.ErrBusy) {
-			return fmt.Errorf("別の取り込みが実行中のため中止した: %w", err)
+			return i18n.Error("IMPORT_BUSY", "err", err)
 		}
 		if err != nil {
 			return err
@@ -84,8 +86,8 @@ func newImportCmd() *cobra.Command {
 			return err
 		}
 		if inboxStats.Files > 0 {
-			fmt.Fprintf(out, "Android の受け口: %d ファイル / %d 件読み込み / %d 件追加 / %d 件除外\n",
-				inboxStats.Files, inboxStats.Read, inboxStats.Inserted, inboxStats.Skipped)
+			fmt.Fprintln(out, i18n.M("IMPORT_INBOX_SUMMARY",
+				"files", inboxStats.Files, "read", inboxStats.Read, "inserted", inboxStats.Inserted, "skipped", inboxStats.Skipped))
 		}
 
 		cutoff, err := resolveImportCutoff(cutoffFlag, untilNow)
@@ -110,11 +112,11 @@ func newImportCmd() *cobra.Command {
 			hasProcessed = false
 		}
 		if cutoffNotAhead(cutoff, from, processed, hasProcessed) {
-			fmt.Fprintf(out, "上限 %s が処理済みの位置に届いていないため、何もしない\n", rawlog.FormatTime(cutoff))
+			fmt.Fprintln(out, i18n.M("IMPORT_CUTOFF_NOT_AHEAD", "cutoff", rawlog.FormatTime(cutoff)))
 			return nil
 		}
 		if !backfillMark.IsZero() && backfillMark.Equal(from) {
-			fmt.Fprintf(out, "遅れて届いた生ログがあるため %s まで遡って読み直す\n", rawlog.FormatTime(from))
+			fmt.Fprintln(out, i18n.M("IMPORT_BACKFILL", "from", rawlog.FormatTime(from)))
 		}
 
 		// 読む範囲をここで確定した印。Range の後に収集プロセスが挿入した
@@ -159,16 +161,18 @@ func newImportCmd() *cobra.Command {
 			OpenStates:           openStates,
 			NotificationSeen:     notificationSeen,
 			UsageTitle:           cfg.UsageTitle,
+			// 記録の値（既定のタイトル・通知の見出し）は取り込む時点の言語で書く。ID には混ぜない。
+			Language: cfg.RecordLanguage(),
 		})
 		if err != nil {
 			return err
 		}
 
-		fmt.Fprintf(out, "対象期間: %s 〜 %s\n", rawlog.FormatTime(from), rawlog.FormatTime(cutoff))
-		fmt.Fprintf(out, "生ログ:   %d 件\n", len(events))
-		fmt.Fprintf(out, "提案:     %d 件\n", len(result.Proposals))
-		fmt.Fprintf(out, "  URL の除外パターン:  %d 個 (%s)\n", denyList.Len(), denyPath)
-		fmt.Fprintf(out, "  通知の除外パターン:  %d 個 (%s)\n", notificationDenyList.Len(), notificationDenyPath)
+		fmt.Fprintln(out, i18n.M("IMPORT_RANGE", "from", rawlog.FormatTime(from), "to", rawlog.FormatTime(cutoff)))
+		fmt.Fprintln(out, i18n.M("IMPORT_EVENTS", "count", len(events)))
+		fmt.Fprintln(out, i18n.M("IMPORT_PROPOSALS", "count", len(result.Proposals)))
+		fmt.Fprintln(out, i18n.M("IMPORT_URL_DENYLIST", "count", denyList.Len(), "path", denyPath))
+		fmt.Fprintln(out, i18n.M("IMPORT_NOTIFICATION_DENYLIST", "count", notificationDenyList.Len(), "path", notificationDenyPath))
 		fmt.Fprintln(out)
 
 		// 中身を確かめたいときのために、提案をそのまま書き出せるようにしておく。
@@ -177,7 +181,7 @@ func newImportCmd() *cobra.Command {
 			if err := writeJSONL(path, result.Proposals); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "提案を書き出した: %s\n\n", path)
+			fmt.Fprintf(out, "%s\n\n", i18n.M("IMPORT_PROPOSALS_DUMPED", "path", path))
 		}
 
 		ledgerDB, err := ledger.Open(cfg.LedgerDBPath())
@@ -200,16 +204,16 @@ func newImportCmd() *cobra.Command {
 			return err
 		}
 
-		fmt.Fprintf(out, "  書き込み:   %d 件\n", stats.Written)
-		fmt.Fprintf(out, "  台帳で除外: %d 件\n", stats.Skipped)
+		fmt.Fprintln(out, i18n.M("IMPORT_WRITTEN", "count", stats.Written))
+		fmt.Fprintln(out, i18n.M("IMPORT_SKIPPED", "count", stats.Skipped))
 		if stats.Overlapped > 0 {
-			fmt.Fprintf(out, "  重なりで除外: %d 件 (遅着イベントが確定済み区間を延ばした分)\n", stats.Overlapped)
+			fmt.Fprintln(out, i18n.M("IMPORT_OVERLAPPED", "count", stats.Overlapped))
 		}
-		fmt.Fprintf(out, "  失敗:       %d 件\n", stats.Failed)
-		fmt.Fprintf(out, "付与したタグ: %d 件\n", stats.TagsAdded)
+		fmt.Fprintln(out, i18n.M("IMPORT_FAILED", "count", stats.Failed))
+		fmt.Fprintln(out, i18n.M("IMPORT_TAGS_ADDED", "count", stats.TagsAdded))
 
 		if dryRun {
-			fmt.Fprintln(out, "\n(dry-run のため実際には書き込んでいない。カーソルも進めない)")
+			fmt.Fprintln(out, "\n"+i18n.M("IMPORT_DRY_RUN"))
 			return nil
 		}
 
@@ -235,7 +239,7 @@ func newImportCmd() *cobra.Command {
 		}
 
 		if cursor.IsZero() {
-			fmt.Fprintln(out, "\nカーソルは更新しない")
+			fmt.Fprintln(out, "\n"+i18n.M("IMPORT_CURSOR_UNCHANGED"))
 			return nil
 		}
 		// カーソルの前進と合わせて、Range の後に挿入された遅着イベントの
@@ -245,7 +249,7 @@ func newImportCmd() *cobra.Command {
 		if err := store.AdvanceCursorChecked(ctx, rawlog.CursorNormalize, cursor, rangedRowID, backfillMark); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "\nカーソルを %s まで進めた\n", rawlog.FormatTime(cursor))
+		fmt.Fprintln(out, "\n"+i18n.M("IMPORT_CURSOR_ADVANCED", "cursor", rawlog.FormatTime(cursor)))
 		return nil
 	}
 
@@ -301,7 +305,7 @@ func newClientResolver(ctx context.Context, cfg *config.Config, logger *slog.Log
 
 		user := cfg.GkillUserFor(device)
 		if user == "" {
-			err := fmt.Errorf("端末 %q の書き込み先ユーザーが決まらない", device)
+			err := i18n.Error("IMPORT_USER_UNKNOWN", "device", strconv.Quote(string(device)))
 			entries[device] = entry{err: err}
 			return nil, err
 		}
@@ -313,7 +317,7 @@ func newClientResolver(ctx context.Context, cfg *config.Config, logger *slog.Log
 		}
 
 		if err := client.Login(ctx); err != nil {
-			err = fmt.Errorf("端末 %q の書き込み先 (gkill user %s) へログインできない: %w", device, user, err)
+			err = i18n.Error("IMPORT_LOGIN_FAILED", "device", strconv.Quote(string(device)), "user", user, "err", err)
 			logger.Error("ログインできないため、この端末の分は書き込まない",
 				"device", device, "gkill_user", user, "error", err)
 			entries[device] = entry{err: err}
@@ -338,7 +342,7 @@ const untilNowCutoffLag = 2 * time.Minute
 func resolveImportCutoff(flag string, untilNow bool) (time.Time, error) {
 	if untilNow {
 		if flag != "" {
-			return time.Time{}, fmt.Errorf("--until-now と --cutoff は同時に指定できない")
+			return time.Time{}, i18n.Error("IMPORT_UNTIL_NOW_WITH_CUTOFF")
 		}
 		return time.Now().Add(-untilNowCutoffLag), nil
 	}
@@ -393,14 +397,14 @@ func importScreenshots(cmd *cobra.Command) error {
 	}
 	out := cmd.OutOrStdout()
 	if !cfg.ImportsScreenshotsLocally() {
-		fmt.Fprintln(out, "スクリーンショットは取り込まない（同じ PC の gkill の運び先が無いか、集めない設定）")
+		fmt.Fprintln(out, i18n.M("IMPORT_SCREENSHOTS_SKIPPED"))
 		return nil
 	}
 	server := localgkill.New(cfg.GkillLocalServer, cfg.GkillLocalHome)
 	moved, err := server.ImportScreenshots(cmd.Context(), cfg.ScreenshotDir, cfg.GkillLocalScreenshotDir, time.Now())
 	if err != nil {
-		return fmt.Errorf("スクリーンショットを取り込めない（運んだのは %d 枚）: %w", moved, err)
+		return i18n.Error("IMPORT_SCREENSHOTS_FAILED", "count", moved, "err", err)
 	}
-	fmt.Fprintf(out, "スクリーンショットを %d 枚取り込んだ\n", moved)
+	fmt.Fprintln(out, i18n.M("IMPORT_SCREENSHOTS_DONE", "count", moved))
 	return nil
 }

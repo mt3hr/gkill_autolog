@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
@@ -149,12 +150,24 @@ type Options struct {
 	// 端末ごとに呼び分けたい語（「Windows利用」など）は環境によって違うので、
 	// コードに埋め込まず設定で決める。
 	UsageTitle string
+	// Language は gkill へ書く記録の値（既定のタイトル・通知の本文の見出し）の言語。
+	// 空・対応外なら OS の言語（i18n.Resolve）。取り込みでは設定の AUTOLOG_LANGUAGE を渡す。
+	//
+	// 書く時点の言語で書く。書いた後の記録は書き換えない（台帳が持っている）。
+	// 言語は ID・重複判定のキーに混ぜない（makeID・通知の内容ハッシュ）。混ぜると、
+	// 言語を変えただけで同じ観測が別の Kyou として二重に書かれる。
+	Language string
+}
+
+// language は記録の値に使う言語を返す。
+func (o Options) language() string {
+	return i18n.Resolve(o.Language)
 }
 
 // usageTitle は端末利用 TimeIs のタイトルを返す。
 func (o Options) usageTitle() string {
 	if o.UsageTitle == "" {
-		return DefaultUsageTitle
+		return DefaultUsageTitle(o.language())
 	}
 	return o.UsageTitle
 }

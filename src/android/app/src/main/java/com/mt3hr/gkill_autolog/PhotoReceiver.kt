@@ -31,7 +31,9 @@ class PhotoReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val reply = when (intent.action) {
             ACTION_TAKE_PHOTO -> CameraCapture.capture(context, CameraCapture.Source.EXTERNAL)
-            else -> CameraCapture.Reply(false, "知らない操作: ${intent.action}")
+            else -> CameraCapture.Reply(
+                false, context.getString(R.string.unknown_action, intent.action.toString()),
+            )
         }
         Log.i(TAG, reply.message)
 

@@ -23,8 +23,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
@@ -75,7 +77,7 @@ func Ingest(ctx context.Context, store *rawlog.Store, opts Options, logger *slog
 		return stats, nil
 	}
 	if err != nil {
-		return stats, fmt.Errorf("受け口ディレクトリを読めない %s: %w", opts.Dir, err)
+		return stats, i18n.Error("INBOX_DIR_READ_FAILED", "path", opts.Dir, "err", err)
 	}
 
 	names := make([]string, 0, len(entries))
@@ -182,7 +184,7 @@ func validate(event *rawlog.Event, opts Options) error {
 		return err
 	}
 	if len(opts.AllowedDevices) > 0 && !slices.Contains(opts.AllowedDevices, event.Device) {
-		return fmt.Errorf("端末 %q は受け付けない", event.Device)
+		return i18n.Error("INBOX_DEVICE_NOT_ALLOWED", "device", strconv.Quote(string(event.Device)))
 	}
 	return nil
 }

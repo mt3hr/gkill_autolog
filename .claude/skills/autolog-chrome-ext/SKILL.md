@@ -1,6 +1,6 @@
 ---
 name: autolog-chrome-ext
-description: "Chrome 拡張（src/chrome_ext/、Manifest V3）と受け口（src/autolog/internal/ingest/）の約束。chrome.storage の get から set は原子的でないので Promise チェーンで直列化すること、ロックの中から withState を呼ぶとデッドロックするので入口だけでロックを取ること（例外は removeFromQueue）、イベントを積んでから区間を消す順序、4xx は件数を半分に絞って原因を追い込み1件まで絞れたら捨てて前進すること、再生の区間を一時停止でまたがせず広告では切らないこと、受け口は 127.0.0.1 のみに bind し Bearer トークンを要求し本文上限 8MB であること、インストーラーが拡張のフォルダに書く installed_settings.json を revision が新しいときだけ settings へ写し写し終えた revision を settings と別のキーに持つことを扱う。src/chrome_ext/background.js・content_media.js・shared.js・options.js・src/autolog/internal/ingest/server.go を編集するとき必読。「閲覧が送られてこない」「キューが減らない」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
+description: "Chrome 拡張（src/chrome_ext/、Manifest V3）と受け口（src/autolog/internal/ingest/）の約束。chrome.storage の get から set は原子的でないので Promise チェーンで直列化すること、ロックの中から withState を呼ぶとデッドロックするので入口だけでロックを取ること（例外は removeFromQueue）、イベントを積んでから区間を消す順序、4xx は件数を半分に絞って原因を追い込み1件まで絞れたら捨てて前進すること、再生の区間を一時停止でまたがせず広告では切らないこと、受け口は 127.0.0.1 のみに bind し Bearer トークンを要求し本文上限 8MB であること、インストーラーが拡張のフォルダに書く installed_settings.json を revision が新しいときだけ settings へ写し写し終えた revision を settings と別のキーに持つこと、画面の文言は chrome.i18n の 7 言語（_locales、既定 en）で出し受け口へ送る値は訳さないことを扱う。src/chrome_ext/background.js・content_media.js・shared.js・options.js・options.html・i18n.js・_locales/・src/autolog/internal/ingest/server.go を編集するとき必読。「閲覧が送られてこない」「キューが減らない」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
 ---
 
 # Chrome 拡張と受け口の不変条件
@@ -120,6 +120,21 @@ Windows のインストーラーは拡張のフォルダに `installed_settings.
 - 設定画面の「インストーラーの設定を読み直す」は revision に関係なく写す（`force`）
 - `installed_settings.json` はトークンを含むので追跡しない（`.gitignore`）。
   テストは `fetch` を URL で振り分け、拡張のオリジンへの取得と受け口への送信を別々に差し替える
+
+## 画面の文言は chrome.i18n の 7 言語。受け口へ送る値は訳さない
+
+`src/chrome_ext/i18n.js` と `_locales/<言語>/messages.json` が正本。言語は gkill と同じ ja / en / zh_CN / ko / es / fr / de、
+`manifest.json` の `"default_locale": "en"` で対応外の言語は英語になる。
+
+- **文言を足すときは 7 言語すべてに同じキーで足す。** `i18n.test.mjs` がキーの揃い・空でないこと・
+  `placeholders` の定義と文言中の `$NAME$` の一致を検査する。文言に生の `$` を書くと Chrome が `$1` などとして黙って消す
+- `options.html` には文言を書かず `data-i18n` / `data-i18n-placeholder` で指す。`data-i18n` の要素の子要素は
+  出現順に `$1`, `$2`, … として差し込まれ、**同じ要素が使い回される**（`queue-count` の `<span>` を
+  `getElementById` で取った参照が生きたまま残る）。訳文がプレースホルダを落とすと、その子要素は画面から消える
+- `localizePage()` は `options.js` の先頭で、要素を取る前に呼ぶ
+- **訳すのは画面に出る文言だけ。** `chrome.storage` のキー、受け口へ送る JSON のキーと値（`event_type`・`source`・`service`）は
+  Go 側が読むので訳さない。記録に入るタイトル・URL はページから取った値のまま送る（拡張が日本語の固定文言を記録へ流すことは無い）。
+  `console` のログは開発者向けで日本語のまま
 
 ## 関連スキル
 

@@ -19,10 +19,18 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
-// ErrBusy は別のプロセスがロックを保持していることを表す。
-var ErrBusy = errors.New("別のプロセスが実行中")
+// ErrBusy は別のプロセスがロックを保持していることを表す。errors.Is で見分ける。
+var ErrBusy error = busyError{}
+
+// busyError は ErrBusy の型。文言は利用者に見える言語で、表示するときに決める
+// （パッケージの初期化の時点では、まだ設定の言語を読んでいない）。
+type busyError struct{}
+
+func (busyError) Error() string { return i18n.M("PROCLOCK_BUSY") }
 
 // Handle は取得済みのロック。Release で手放す。
 type Handle struct {

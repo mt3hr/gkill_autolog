@@ -1,121 +1,241 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  画面に出す文言。既定（修飾子なし）は英語で、ja / zh / ko / es / fr / de を values-xx に置く
+  （gkill 本体と同じ7言語）。端末の言語がこの7つのどれでもなければ、ここ（英語）に落ちる。
+
+  キーを足したら7ファイルに同時に足すこと。Android はキーが欠けても例外を出さず
+  既定（英語）へ黙って落ちるので、画面に言語が混ざるまで気づけない（lint の MissingTranslation が拾う）。
+
+  訳してはいけないもの（ここには置かない）: 生ログのイベント種別・JSON のキー・書き出すファイル名・
+  インテントのアクション（Tasker 連携）・通知チャンネル ID・SharedPreferences のキー。
+  これらは取り込み側（Go）や外部のスクリプトが読む値で、言語で変わると黙って壊れる。
+-->
 <resources>
-    <string name="app_name">gkill autolog</string>
+    <string name="app_name" translatable="false">gkill autolog</string>
 
-    <string name="service_channel_name">操作ログの収集</string>
-    <string name="service_notification_title">操作ログを収集中</string>
-    <string name="service_notification_text">gkill へ入れるための記録を取っています</string>
+    <string name="service_channel_name">Activity log collection</string>
+    <string name="service_notification_title">Collecting activity logs</string>
+    <string name="service_notification_text">Recording data to import into gkill</string>
 
-    <string name="notification_listener_label">gkill autolog 通知の取得</string>
-    <string name="accessibility_label">gkill autolog 前面アプリの把握</string>
-    <string name="accessibility_description">どのアプリが前面になったかだけを見ます。画面の内容は読み取りません。</string>
+    <string name="notification_listener_label">gkill autolog notification access</string>
+    <string name="accessibility_label">gkill autolog foreground app tracking</string>
+    <string name="accessibility_description">Only detects which app came to the foreground. Screen content is never read.</string>
 
-    <string name="label_device">端末名（config.env に AUTOLOG_DEVICE があればそちらが優先）</string>
+    <string name="label_device">Device name (AUTOLOG_DEVICE in config.env takes precedence if set)</string>
 
-    <string name="heading_collect_types">記録する種類</string>
+    <string name="heading_collect_types">What to record</string>
     <!-- 端末の利用だけは切り替えを置かない。取り込み側が利用セッションの区間を
          組み立てる土台にしており、止めると他の区間も閉じられなくなるため。 -->
-    <string name="note_session_always">端末の利用（ロック解除・画面消灯）は常に記録します。取り込みで区間を組み立てる土台のためです。</string>
-    <string name="label_collect_app_usage">アプリ利用を記録する</string>
-    <string name="label_app_usage_interval">読み取る間隔（秒。5〜3600。空けても取りこぼしません）</string>
-    <string name="label_collect_notification">通知を記録する</string>
-    <string name="label_collect_media_play">動画・音楽の再生を記録する</string>
-    <string name="label_media_play_interval">見に行く間隔（秒。5〜3600。空けるほど再生時間が粗くなります）</string>
-    <string name="label_collect_wifi">Wi-Fi の接続を記録する</string>
-    <string name="label_collect_bluetooth">Bluetooth の接続を記録する</string>
-    <string name="label_collect_power">充電を記録する</string>
-    <string name="label_read_chrome_history">Chrome の履歴を root で読む</string>
-    <string name="label_chrome_history_interval">読む間隔（秒。5〜3600。su を使う重い処理です）</string>
+    <string name="note_session_always">Device use (unlock, screen off) is always recorded. Import builds usage sessions on top of it.</string>
+    <string name="label_collect_app_usage">Record app usage</string>
+    <string name="label_app_usage_interval">Read interval (seconds, 5–3600; longer intervals do not miss anything)</string>
+    <string name="label_collect_notification">Record notifications</string>
+    <string name="label_collect_media_play">Record video and music playback</string>
+    <string name="label_media_play_interval">Check interval (seconds, 5–3600; the longer it is, the coarser the playback time)</string>
+    <string name="label_collect_wifi">Record Wi-Fi connections</string>
+    <string name="label_collect_bluetooth">Record Bluetooth connections</string>
+    <string name="label_collect_power">Record charging</string>
+    <string name="label_read_chrome_history">Read Chrome history with root</string>
+    <string name="label_chrome_history_interval">Read interval (seconds, 5–3600; uses su and is heavy)</string>
     <!-- 通知・Wi-Fi・Bluetooth・充電・端末利用は、状態が変わったときに
          Android から届くものを受けるだけなので、間隔という考え方が無い。 -->
-    <string name="note_event_no_interval">通知・Wi-Fi・Bluetooth・充電・端末の利用には間隔がありません。状態が変わったときに Android から届くものを受けています。</string>
-    <string name="label_export_interval">書き出しの間隔（分。1〜1440。書き出せなかった分は次回やり直します）</string>
-    <string name="label_capture_screenshots">スクリーンショットを定期的に撮る（root）</string>
-    <string name="label_screenshot_interval">撮影間隔（分。1〜1440。60 なら毎時00分）</string>
-    <string name="label_capture_on_unlock">撮り逃したら次に画面を点けたときに撮る（時刻は実際に撮れた時刻）</string>
-    <string name="label_record_location">位置情報を記録する（GPX）</string>
-    <string name="label_location_interval">記録間隔（秒。10〜3600。短いほど電池を使う）</string>
-    <string name="label_location_accuracy">許容誤差（m。5〜1000。これより粗い測位は記録しない）</string>
-    <string name="label_high_accuracy_mode">高精度モード（こまめに測位して精度の良い点を選ぶ。電池を多く使う）</string>
+    <string name="note_event_no_interval">Notifications, Wi-Fi, Bluetooth, charging and device use have no interval. They are received from Android when the state changes.</string>
+    <string name="label_export_interval">Export interval (minutes, 1–1440; anything not exported is retried next time)</string>
+    <string name="label_capture_screenshots">Take screenshots periodically (root)</string>
+    <string name="label_screenshot_interval">Capture interval (minutes, 1–1440; 60 means every hour on the hour)</string>
+    <string name="label_capture_on_unlock">If a capture is missed, take it the next time the screen turns on (timestamped when actually taken)</string>
+    <string name="label_record_location">Record location (GPX)</string>
+    <string name="label_location_interval">Recording interval (seconds, 10–3600; shorter uses more battery)</string>
+    <string name="label_location_accuracy">Accuracy limit (m, 5–1000; less accurate fixes are not recorded)</string>
+    <string name="label_high_accuracy_mode">High accuracy mode (takes frequent fixes and keeps the most accurate points; uses more battery)</string>
 
-    <string name="label_record_audio">音声を定期的に録る</string>
-    <string name="label_audio_interval">録音間隔（分。1〜1440。60 なら毎時00分、30 なら毎時00分と30分）</string>
-    <string name="label_audio_duration">1回の長さ（分。1〜60。録音間隔より短くなります）</string>
-    <string name="label_record_audio_while_screen_off">画面が消えている間・ロック中も録る</string>
+    <string name="label_record_audio">Record audio periodically</string>
+    <string name="label_audio_interval">Recording interval (minutes, 1–1440; 60 means every hour at :00, 30 means at :00 and :30)</string>
+    <string name="label_audio_duration">Length of each recording (minutes, 1–60; kept shorter than the interval)</string>
+    <string name="label_record_audio_while_screen_off">Also record while the screen is off or locked</string>
     <!-- Android の制約。実装では埋められないので、設定画面にも書いておく。 -->
-    <string name="note_audio_after_reboot">端末を再起動すると、アプリを一度開くまで音声だけ記録されません。マイクを使う常駐は、アプリが前に出ている間しか始められないためです（ほかの記録は自動で戻ります）。</string>
-    <string name="label_accept_external_recording_control">外部アプリ（Tasker など）からの録音操作を受け付ける</string>
+    <string name="note_audio_after_reboot">After the device restarts, audio alone is not recorded until you open the app once. A background service that uses the microphone can only start while the app is in the foreground (everything else resumes automatically).</string>
+    <string name="label_accept_external_recording_control">Accept recording control from other apps (Tasker, etc.)</string>
     <!-- 誰でも叩ける受け口なので既定はオフ。再起動の制約は定期録音と同じ。 -->
-    <string name="note_external_recording_control">Tasker からはブロードキャスト（RecordingReceiver）で開始・停止・切り替えができます。端末を再起動したあとは、アプリを一度開くまで受け付けられません。</string>
+    <string name="note_external_recording_control">From Tasker you can start, stop and toggle recording with a broadcast (RecordingReceiver). After the device restarts, it is not accepted until you open the app once.</string>
 
-    <string name="label_capture_unlock_photo">ロック解除のたびに写真を撮る（背面・前面）</string>
-    <string name="label_unlock_photo_rear">背面カメラで撮る</string>
-    <string name="label_unlock_photo_front">前面カメラで撮る</string>
+    <string name="label_capture_unlock_photo">Take a photo every time the device is unlocked (rear and front)</string>
+    <string name="label_unlock_photo_rear">Use the rear camera</string>
+    <string name="label_unlock_photo_front">Use the front camera</string>
     <!-- とりえる大きさは端末ごとに、背面と前面でも違う。一覧はカメラへ問い合わせて作る。 -->
-    <string name="label_unlock_photo_rear_size">背面の画質（この端末で撮れる大きさ）</string>
-    <string name="label_unlock_photo_front_size">前面の画質（この端末で撮れる大きさ）</string>
-    <string name="label_unlock_photo_min_interval">最短間隔（分。0〜1440。0 なら毎回のロック解除で撮る）</string>
-    <string name="photo_size_unavailable">このカメラは使えません</string>
+    <string name="label_unlock_photo_rear_size">Rear image size (sizes this device can capture)</string>
+    <string name="label_unlock_photo_front_size">Front image size (sizes this device can capture)</string>
+    <string name="label_unlock_photo_min_interval">Minimum interval (minutes, 0–1440; 0 takes a photo on every unlock)</string>
+    <string name="photo_size_unavailable">This camera is not available</string>
+    <!-- 画質のプルダウンの1行。例: 1920x1280 (2.5 MP)。設定に保存する形（幅x高さ）とは別物。 -->
+    <string name="photo_size_label">%1$dx%2$d (%3$.1f MP)</string>
     <!-- Android の制約。マイクと同じなので、設定画面にも書いておく。 -->
-    <string name="note_photo_after_reboot">端末を再起動すると、アプリを一度開くまで写真だけ撮れません。カメラを使う常駐は、アプリが前に出ている間しか始められないためです（ほかの記録は自動で戻ります）。</string>
-    <string name="label_accept_external_photo_control">外部アプリ（Tasker など）からの撮影操作を受け付ける</string>
+    <string name="note_photo_after_reboot">After the device restarts, photos alone are not taken until you open the app once. A background service that uses the camera can only start while the app is in the foreground (everything else resumes automatically).</string>
+    <string name="label_accept_external_photo_control">Accept photo requests from other apps (Tasker, etc.)</string>
     <!-- 誰でも叩ける受け口なので既定はオフ。再起動の制約はロック解除時の撮影と同じ。 -->
-    <string name="note_external_photo_control">Tasker からはブロードキャスト（PhotoReceiver）で撮影できます。端末を再起動したあとは、アプリを一度開くまで受け付けられません。</string>
+    <string name="note_external_photo_control">From Tasker you can take photos with a broadcast (PhotoReceiver). After the device restarts, it is not accepted until you open the app once.</string>
 
     <!-- 撮影の結果。外部から操作したときだけトーストに出す。 -->
-    <string name="photo_taking">写真を撮ります</string>
-    <string name="photo_busy">前の撮影が終わっていません</string>
-    <string name="photo_no_target">撮るカメラが選ばれていません</string>
-    <string name="photo_refused_external">外部からの撮影操作は設定で受け付けていません</string>
-    <string name="photo_no_permission">カメラの許可がないため撮影できません</string>
-    <string name="photo_no_camera">カメラを使える状態ではありません。gkill autolog を一度開いてください</string>
-    <string name="photo_no_device">端末名が決まっていないため撮影できません。アプリの設定で端末名を入れてください</string>
-    <string name="photo_no_storage">共有ストレージへ書けないため撮影できません。全ファイルアクセスを許可してください</string>
+    <string name="photo_taking">Taking a photo</string>
+    <string name="photo_busy">The previous capture has not finished yet</string>
+    <string name="photo_no_target">No camera is selected</string>
+    <string name="photo_refused_external">Photo requests from other apps are turned off in settings</string>
+    <string name="photo_no_permission">Cannot take a photo without camera permission</string>
+    <string name="photo_no_camera">The camera is not available. Open gkill autolog once</string>
+    <string name="photo_no_device">Cannot take a photo because the device name is not set. Enter a device name in the app settings</string>
+    <string name="photo_no_storage">Cannot take a photo because shared storage is not writable. Allow all files access</string>
+
+    <!-- 撮れなかった理由。設定画面の状態表示（直近の失敗）に出す。
+         カメラの名前を前に付けて「背面: 理由」の形で並べる。 -->
+    <string name="photo_facing_rear">Rear</string>
+    <string name="photo_facing_front">Front</string>
+    <string name="photo_fail_crashed">Capture crashed: %1$s</string>
+    <string name="photo_fail_no_manager">Cannot access the camera service</string>
+    <string name="photo_fail_no_dir">Cannot prepare the folder: %1$s</string>
+    <string name="photo_fail_not_found">Camera not found</string>
+    <string name="photo_fail_sizes_unknown">Cannot determine the available image sizes</string>
+    <string name="photo_fail_no_size">No image size is available</string>
+    <string name="photo_fail_capture">The capture itself failed (reason %1$d)</string>
+    <string name="photo_fail_timeout">The photo did not arrive in time</string>
+    <string name="photo_fail_disconnected">The camera was disconnected (another app is using it)</string>
+    <string name="photo_fail_open_error">Could not open the camera (code %1$d)</string>
+    <string name="photo_fail_open_timeout">The camera did not open in time</string>
+    <string name="photo_fail_open">Could not open the camera</string>
+    <string name="photo_fail_session_timeout">Capture setup did not finish in time</string>
+    <string name="photo_fail_session">Capture setup failed</string>
+    <string name="photo_fail_rename">Could not rename the photo: %1$s</string>
+    <string name="photo_fail_save">Could not move the photo to its folder: %1$s</string>
 
     <!-- 手動録音。ボタンは画面の一番上にある。 -->
-    <string name="action_record_start">録音開始</string>
-    <string name="action_record_stop">録音停止（%1$s から録音中）</string>
-    <string name="record_need_microphone">マイクを許可してから、もう一度押してください</string>
-    <string name="record_need_collection">収集が止まっています。「収集を開始」を押してから録音してください</string>
-    <string name="recording_started">録音を開始しました</string>
-    <string name="recording_stopped">録音を停止しました</string>
-    <string name="recording_already">すでに録音中です</string>
-    <string name="recording_not_active">録音していません</string>
-    <string name="recording_refused_external">外部からの録音操作は設定で受け付けていません</string>
-    <string name="recording_no_permission">マイクの許可がないため録音できません</string>
-    <string name="recording_no_microphone">マイクを使える状態ではありません。gkill autolog を一度開いてください</string>
-    <string name="recording_no_device">端末名が決まっていないため録音できません。アプリの設定で端末名を入れてください</string>
-    <string name="recording_failed">録音できませんでした: %1$s</string>
-    <string name="recording_abandoned_microphone">マイクを使えなくなったため録音を止めました</string>
-    <string name="recording_abandoned_service">収集が止まったため録音を止めました</string>
-    <string name="recording_channel_name">手動録音</string>
-    <string name="recording_notification_title">録音中</string>
-    <string name="recording_notification_text">%1$s から録音しています（%2$d 分ごとに区切って保存）</string>
-    <string name="action_stop_recording">録音を停止</string>
+    <string name="action_record_start">Start recording</string>
+    <string name="action_record_stop">Stop recording (recording since %1$s)</string>
+    <string name="record_need_microphone">Allow the microphone, then tap again</string>
+    <string name="record_need_collection">Collection is stopped. Tap “Start collecting” before recording</string>
+    <string name="recording_started">Recording started</string>
+    <string name="recording_stopped">Recording stopped</string>
+    <string name="recording_already">Already recording</string>
+    <string name="recording_not_active">Not recording</string>
+    <string name="recording_refused_external">Recording control from other apps is turned off in settings</string>
+    <string name="recording_no_permission">Cannot record without microphone permission</string>
+    <string name="recording_no_microphone">The microphone is not available. Open gkill autolog once</string>
+    <string name="recording_no_device">Cannot record because the device name is not set. Enter a device name in the app settings</string>
+    <string name="recording_failed">Could not record: %1$s</string>
+    <string name="recording_abandoned_microphone">Recording stopped because the microphone became unavailable</string>
+    <string name="recording_abandoned_service">Recording stopped because collection stopped</string>
+    <string name="recording_channel_name">Manual recording</string>
+    <string name="recording_notification_title">Recording</string>
+    <!-- %1$s は録り始めた時刻（HH:mm）、%2$d は区切りの長さ（分）。複数形は %2$d で決める。 -->
+    <plurals name="recording_notification_text">
+        <item quantity="one">Recording since %1$s (saved in %2$d-minute parts)</item>
+        <item quantity="other">Recording since %1$s (saved in %2$d-minute parts)</item>
+    </plurals>
+    <string name="action_stop_recording">Stop recording</string>
+    <!-- 録音できなかった理由。トーストと設定画面の状態表示（直近の失敗）に出す。 -->
+    <string name="recording_fail_busy">Could not start because another recording is in progress</string>
+    <string name="recording_fail_not_saved">Could not finalize the recorded audio</string>
+    <string name="audio_fail_no_device">The device name is not set. Enter a device name in the app settings</string>
+    <string name="audio_fail_error">An error occurred while recording (%1$d, %2$d)</string>
+    <string name="audio_fail_start">Could not start recording: %1$s</string>
+    <string name="audio_fail_storage">Cannot write to shared storage. All files access is required</string>
+    <string name="audio_fail_rename">Could not rename the recorded audio: %1$s</string>
+    <string name="audio_fail_publish">Could not move the recorded audio to its folder: %1$s</string>
 
-    <string name="action_save">保存</string>
-    <string name="action_start">収集を開始</string>
-    <string name="action_stop">収集を停止</string>
-    <string name="action_export_now">今すぐ書き出し</string>
-    <string name="exporting">書き出し中…</string>
-    <string name="export_done">%1$d 件を書き出しました</string>
-    <string name="export_nothing">書き出すものがありません</string>
-    <string name="export_failed">書き出せませんでした。全ファイルアクセスの許可を確認してください</string>
+    <!-- Tasker からの受け口（RecordingReceiver・PhotoReceiver）が知らないアクションを受けたとき。
+         %1$s はアクション名そのもの（訳さない）。 -->
+    <string name="unknown_action">Unknown action: %1$s</string>
 
-    <string name="permission_storage">全ファイルアクセスを許可（書き出しに必要）</string>
-    <string name="permission_usage">使用状況へのアクセスを許可</string>
-    <string name="permission_notification">通知へのアクセスを許可</string>
-    <string name="permission_accessibility">ユーザー補助を許可</string>
+    <string name="action_save">Save</string>
+    <string name="action_start">Start collecting</string>
+    <string name="action_stop">Stop collecting</string>
+    <string name="action_export_now">Export now</string>
+    <string name="exporting">Exporting…</string>
+    <plurals name="export_done">
+        <item quantity="one">Exported %1$d event</item>
+        <item quantity="other">Exported %1$d events</item>
+    </plurals>
+    <string name="export_nothing">Nothing to export</string>
+    <string name="export_failed">Could not export. Check the all files access permission</string>
+    <!-- ExportReceiver が am broadcast の結果データに入れる文言。呼び出し側（Termux）が見るのは
+         結果コード（件数。失敗は -1）のほうで、この文言は人が読むためだけのもの。 -->
+    <plurals name="export_result_done">
+        <item quantity="one">Exported %1$d event</item>
+        <item quantity="other">Exported %1$d events</item>
+    </plurals>
+    <string name="export_result_failed">Could not export</string>
+
+    <string name="permission_storage">Allow all files access (needed for export)</string>
+    <string name="permission_usage">Allow usage access</string>
+    <string name="permission_notification">Allow notification access</string>
+    <string name="permission_accessibility">Allow accessibility</string>
     <!-- このボタンは位置情報・Bluetooth・通知の表示をまとめて要求する。
          ラベルも実際に出るダイアログと揃えておく。 -->
-    <string name="permission_location">位置情報・Bluetooth・通知を許可（SSID と機器名に必要）</string>
-    <string name="permission_background_location">位置情報を「常に許可」にする（GPX に必要）</string>
-    <string name="permission_microphone">マイクを許可（録音に必要）</string>
-    <string name="permission_camera">カメラを許可（ロック解除時の撮影に必要）</string>
-    <string name="permission_battery">バッテリー最適化の対象外にする</string>
+    <string name="permission_location">Allow location, Bluetooth and notifications (needed for SSID and device names)</string>
+    <string name="permission_background_location">Set location to “Allow all the time” (needed for GPX)</string>
+    <string name="permission_microphone">Allow microphone (needed for recording)</string>
+    <string name="permission_camera">Allow camera (needed for unlock photos)</string>
+    <string name="permission_battery">Exclude from battery optimization</string>
 
-    <string name="storage_permission_not_needed">この Android では全ファイルアクセスの許可は要りません</string>
-    <string name="background_location_not_needed">この Android では「常に許可」の設定は要りません</string>
-    <string name="background_location_hint">「権限」→「位置情報」→「常に許可」を選んでください</string>
-    <string name="error_open_settings">設定画面を開けませんでした</string>
+    <string name="storage_permission_not_needed">All files access is not needed on this Android version</string>
+    <string name="background_location_not_needed">“Allow all the time” is not needed on this Android version</string>
+    <string name="background_location_hint">Choose “Permissions” → “Location” → “Allow all the time”</string>
+    <string name="error_open_settings">Could not open the settings screen</string>
+
+    <!--
+      状況表示（設定画面の下にある等幅の欄）。
+      項目名（status_label_*）と値を分けて持ち、桁揃えは MainActivity が項目名の表示幅から計算する
+      （全角は2桁）。項目名には区切りのコロンを含めない（MainActivity が付ける）。
+    -->
+    <string name="status_unavailable">Could not get the status: %1$s</string>
+    <string name="status_label_pending">Events not yet exported</string>
+    <string name="status_value_pending">%1$d</string>
+    <string name="status_label_gps_points">Location points recorded</string>
+    <string name="status_value_gps_points">%1$d</string>
+    <string name="status_label_storage">All files access</string>
+    <string name="status_label_usage">Usage access</string>
+    <string name="status_label_notification">Notification access</string>
+    <string name="status_label_location">Location</string>
+    <string name="status_label_background_location">Location (all the time)</string>
+    <string name="status_label_microphone">Microphone</string>
+    <string name="status_label_camera">Camera</string>
+    <string name="status_label_battery">Battery optimization exempt</string>
+    <string name="status_granted">Allowed</string>
+    <string name="status_not_granted">Not allowed</string>
+    <string name="status_label_collect_types">Recording</string>
+    <string name="status_label_audio">Audio</string>
+    <string name="status_label_photo">Photos</string>
+    <string name="status_label_manual_recording">Manual recording</string>
+    <string name="status_label_export_dir">Export folder</string>
+    <string name="status_label_audio_dir">Audio</string>
+    <string name="status_label_photo_rear_dir">Photos (rear)</string>
+    <string name="status_label_photo_front_dir">Photos (front)</string>
+    <string name="status_import_by_termux">Import is done by autolog in Termux</string>
+    <string name="status_crash_log">A crash was recorded: %1$s</string>
+    <string name="status_paused">Paused (resumes when you open the app)</string>
+    <string name="audio_status_standby">Standing by (accepting recording control from other apps)</string>
+    <string name="audio_status_failure">Recording (last failure: %1$s)</string>
+    <string name="audio_status_not_yet">Recording (nothing recorded yet)</string>
+    <string name="audio_status_last">Recording (last recorded at %1$s)</string>
+    <string name="photo_status_capturing">Capturing (since %1$s)</string>
+    <string name="photo_status_standby">Standing by (accepting photo requests from other apps)</string>
+    <string name="photo_status_failure">Standing by (last failure: %1$s)</string>
+    <string name="photo_status_not_yet">Standing by (no photo taken yet)</string>
+    <string name="photo_status_last">Standing by (last photo at %1$s)</string>
+    <string name="manual_status_recording">Recording (since %1$s)</string>
+    <string name="manual_status_failure">Last failure: %1$s</string>
+
+    <!-- 状況表示の「記録する種類」に並べる短い名前。区切りは collect_types_separator。 -->
+    <string name="type_app_usage">App usage</string>
+    <string name="type_notification">Notifications</string>
+    <string name="type_media_play">Playback</string>
+    <string name="type_chrome_history">Chrome history</string>
+    <string name="type_wifi">Wi-Fi</string>
+    <string name="type_bluetooth">Bluetooth</string>
+    <string name="type_power">Charging</string>
+    <string name="type_screenshot">Screenshots</string>
+    <string name="type_location">Location</string>
+    <string name="type_audio">Audio</string>
+    <string name="type_unlock_photo">Unlock photos</string>
+    <string name="type_session_only">Device use only</string>
+    <!-- 前後の空白を残すために引用符で囲む。 -->
+    <string name="collect_types_separator">", "</string>
 </resources>

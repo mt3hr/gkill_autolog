@@ -27,6 +27,7 @@ import (
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/autostart"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/localgkill"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
@@ -357,11 +358,16 @@ func Apply(ctx context.Context, sys System, home string, inputPath string, w io.
 	if err != nil {
 		return err
 	}
+	// 画面に出す誤りと案内は、インストーラーの言語（language。[Languages] の名前がそのまま言語コード）で出す。
+	// 書く設定の言語は plan が決める（キーが無いときだけ書く）。
+	if lang := i18n.NormalizeLanguage(in["language"]); lang != "" {
+		i18n.SetLanguage(lang)
+	}
 	if err := os.Remove(inputPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("入力のファイルを消せない（パスワードを含みうるので手で消してください） %s: %w", inputPath, err)
+		return i18n.Error("SETUP_INPUT_REMOVE_FAILED", "path", inputPath, "err", err)
 	}
 	if _, ok := in["target"]; !ok {
-		return fmt.Errorf("入力のファイル %s に target が無い（空か、読めない形式）", inputPath)
+		return i18n.Error("SETUP_INPUT_NO_TARGET", "path", inputPath)
 	}
 
 	prefix := firstNonEmpty(in["task_prefix"], autostart.DefaultPrefix)
@@ -390,9 +396,9 @@ func Apply(ctx context.Context, sys System, home string, inputPath string, w io.
 	}
 	if in["skip_check"] != "true" && sys.CheckLogin != nil {
 		if err := sys.CheckLogin(ctx, cfg); err != nil {
-			return fmt.Errorf("gkill へ入れなかったため、設定を変えずに戻った: %w", err)
+			return i18n.Error("SETUP_LOGIN_CHECK_FAILED", "err", err)
 		}
-		fmt.Fprintln(w, "checked: gkill へ入れた")
+		fmt.Fprintln(w, "checked: "+i18n.M("SETUP_LOGIN_CHECKED"))
 	}
 
 	controller := sys.Controller(prefix)
@@ -403,7 +409,7 @@ func Apply(ctx context.Context, sys System, home string, inputPath string, w io.
 		// 手で登録した常駐も止める。2つの常駐が同じ raw.db を扱うと記録が壊れる。
 		sys.EndTask(ctx, legacyCollectTask)
 		if !waitFor(sys, func() bool { return sys.CollectRunning == nil || !sys.CollectRunning() }) {
-			return errors.New("手で登録した常駐（" + legacyCollectTask + "）が止まらない")
+			return i18n.Error("SETUP_LEGACY_COLLECT_NOT_STOPPED", "task", legacyCollectTask)
 		}
 	}
 
@@ -458,9 +464,18 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 	if device == "" {
 		device = strings.TrimSpace(in["device"])
 		if err := rawlog.ValidateDeviceName(rawlog.Device(device)); err != nil {
-			return nil, nil, fmt.Errorf("端末名: %w", err)
+			return nil, nil, i18n.Error("SETUP_DEVICE_INVALID", "err", err)
 		}
 		set[config.EnvDevice] = device
+	}
+
+	// 表示と記録の言語。インストーラーの言語を、config.env（と手で入れた環境の autolog.env）にキーが
+	// 無いときだけ書く。キーがあれば（空＝OS に合わせる、も含めて）利用者の選択なので、再インストール・
+	// 修復・設定の変更で上書きしない。
+	if lang := i18n.NormalizeLanguage(in["language"]); lang != "" {
+		if _, ok := existing[config.EnvLanguage]; !ok {
+			set[config.EnvLanguage] = lang
+		}
 	}
 
 	if value, ok := in["usage_title"]; ok {
@@ -473,20 +488,20 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 	}
 	if value := strings.TrimSpace(in["screenshot_interval"]); value != "" {
 		if config.ParseDuration(value, 0) <= 0 {
-			return nil, nil, fmt.Errorf("撮影の間隔 %q を読めない（1h・30m のように書く）", value)
+			return nil, nil, i18n.Error("SETUP_INTERVAL_INVALID", "value", strconv.Quote(value))
 		}
 		set[config.EnvScreenshotInterval] = value
 	}
 	if value := strings.TrimSpace(in["import_time"]); value != "" {
 		if _, err := time.Parse("15:04", value); err != nil {
-			return nil, nil, fmt.Errorf("取り込みの時刻 %q を読めない（HH:MM で書く）", value)
+			return nil, nil, i18n.Error("SETUP_IMPORT_TIME_INVALID", "value", strconv.Quote(value))
 		}
 		set[config.EnvImportTime] = value
 	}
 	if value := strings.TrimSpace(in["ingest_port"]); value != "" {
 		port, err := strconv.Atoi(value)
 		if err != nil || port < 1 || port > 65535 {
-			return nil, nil, fmt.Errorf("受け口のポート %q を読めない（1〜65535）", value)
+			return nil, nil, i18n.Error("SETUP_PORT_INVALID", "value", strconv.Quote(value))
 		}
 		// 受け口は 127.0.0.1 にだけ開く（autolog-chrome-ext）。
 		set[config.EnvIngestAddr] = "127.0.0.1:" + value
@@ -499,7 +514,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 
 	dest := in["dest"]
 	if dest != DestExistingUser && dest != DestAutoUsers {
-		return nil, nil, fmt.Errorf("取り込み先 dest %q を読めない（%s か %s）", dest, DestExistingUser, DestAutoUsers)
+		return nil, nil, i18n.Error("SETUP_DEST_INVALID", "value", strconv.Quote(dest), "existing_user", DestExistingUser, "auto_users", DestAutoUsers)
 	}
 
 	switch in["target"] {
@@ -511,7 +526,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 		local.Server = firstNonEmpty(in["gkill_server"], local.Server)
 		local.Home = firstNonEmpty(in["gkill_home"], local.Home)
 		if local.Server == "" || (!ok && in["gkill_server"] == "") {
-			return nil, nil, errors.New("同じ PC に gkill が見つからない。先に gkill を入れてください")
+			return nil, nil, i18n.Error("SETUP_NO_LOCAL_GKILL")
 		}
 		endpoint := localgkill.Endpoint{BaseURL: strings.TrimSpace(in["base_url"]), Insecure: isTrue(in["insecure"])}
 		if endpoint.BaseURL == "" {
@@ -549,7 +564,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 		if login.PasswordSHA256 == "" && !login.Reset {
 			// 前に整えていて、設定を変えるだけなら管理者は要らない（gkill には触らない）。
 			if !linkedBefore(existing) || existing[config.EnvGkillAuth] == string(config.AuthPassword) {
-				return nil, nil, errors.New("端末別の利用者を用意するには gkill の管理者のパスワードが要る（分からなければ「決め直す」を選ぶ）")
+				return nil, nil, i18n.Error("SETUP_ADMIN_PASSWORD_REQUIRED")
 			}
 			set[config.EnvGkillAuth] = string(config.AuthAutoUsers)
 			return set, remove, nil
@@ -563,17 +578,17 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 			ResetPassword: password == "",
 		})
 		if reset {
-			fmt.Fprintf(w, "gkill の管理者 %s のパスワードを決め直した（新しいパスワードは保存していない。gkill の管理の画面に入るときは gkill_server reset_password %s で決め直す）\n", login.User, login.User)
+			fmt.Fprintln(w, i18n.M("SETUP_ADMIN_PASSWORD_RESET", "user", login.User))
 		}
 		for _, note := range result.Notes {
 			fmt.Fprintln(w, "gkill: "+note)
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("同じ PC の gkill に端末別の利用者を用意できない: %w", err)
+			return nil, nil, i18n.Error("SETUP_LINK_FAILED", "err", err)
 		}
 		password = firstNonEmpty(result.PasswordSHA256, password)
 		if password == "" {
-			return nil, nil, errors.New("端末別の利用者のパスワードが決まらない")
+			return nil, nil, i18n.Error("SETUP_AUTO_PASSWORD_UNDECIDED")
 		}
 		set[config.EnvGkillAuth] = string(config.AuthAutoUsers)
 		set[config.EnvAutoUserPrefix] = result.UserPrefix
@@ -587,7 +602,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 	case TargetRemote:
 		baseURL := strings.TrimSpace(in["base_url"])
 		if baseURL == "" {
-			return nil, nil, errors.New("つなぐ gkill の URL が空")
+			return nil, nil, i18n.Error("SETUP_BASE_URL_EMPTY")
 		}
 		set[config.EnvGkillBaseURL] = baseURL
 		set[config.EnvGkillInsecure] = strconv.FormatBool(isTrue(in["insecure"]))
@@ -600,11 +615,11 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 		}
 		prefix := firstNonEmpty(strings.TrimSpace(in["auto_prefix"]), existing[config.EnvAutoUserPrefix])
 		if prefix == "" {
-			return nil, nil, errors.New("端末別の利用者の接頭辞が空")
+			return nil, nil, i18n.Error("SETUP_AUTO_PREFIX_EMPTY")
 		}
 		password := firstNonEmpty(hashPassword(in["auto_password"]), existing[config.EnvAutoPasswordSHA256])
 		if password == "" {
-			return nil, nil, errors.New("端末別の利用者の共通のパスワードが空")
+			return nil, nil, i18n.Error("SETUP_AUTO_PASSWORD_EMPTY")
 		}
 		set[config.EnvGkillAuth] = string(config.AuthAutoUsers)
 		set[config.EnvAutoUserPrefix] = prefix
@@ -612,7 +627,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 		return set, remove, nil
 
 	default:
-		return nil, nil, fmt.Errorf("つなぐ先 target %q を読めない（%s か %s）", in["target"], TargetSamePC, TargetRemote)
+		return nil, nil, i18n.Error("SETUP_TARGET_INVALID", "value", strconv.Quote(in["target"]), "same_pc", TargetSamePC, "remote", TargetRemote)
 	}
 }
 
@@ -621,14 +636,14 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 func planExistingUser(in map[string]string, existing map[string]string, set map[string]string, remove []string) (map[string]string, []string, error) {
 	user := strings.TrimSpace(in["user"])
 	if user == "" {
-		return nil, nil, errors.New("取り込み先の利用者 ID が空")
+		return nil, nil, i18n.Error("SETUP_USER_EMPTY")
 	}
 	password := hashPassword(in["password"])
 	if password == "" && existing[config.EnvGkillUser] == user {
 		password = existing[config.EnvGkillPasswordSHA256]
 	}
 	if password == "" {
-		return nil, nil, errors.New("取り込み先の利用者のパスワードが空（分からなければ gkill_server reset_password で決め直す）")
+		return nil, nil, i18n.Error("SETUP_PASSWORD_EMPTY")
 	}
 	set[config.EnvGkillAuth] = string(config.AuthPassword)
 	set[config.EnvGkillUser] = user
@@ -671,11 +686,11 @@ func writeInstalledSettings(cfg *config.Config, dir string, now time.Time) (stri
 		return "", err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("拡張のフォルダを作れない %s: %w", dir, err)
+		return "", i18n.Error("SETUP_EXT_DIR_CREATE_FAILED", "path", dir, "err", err)
 	}
 	path := filepath.Join(dir, InstalledSettingsFileName)
 	if err := os.WriteFile(path, append(body, '\n'), 0o600); err != nil {
-		return "", fmt.Errorf("拡張の設定を書けない %s: %w", path, err)
+		return "", i18n.Error("SETUP_EXT_SETTINGS_WRITE_FAILED", "path", path, "err", err)
 	}
 	return path, nil
 }

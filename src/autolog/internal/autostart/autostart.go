@@ -19,9 +19,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
 // DefaultPrefix はタスク名の既定の接頭辞。試験では別の接頭辞にして本番のタスクと衝突させない。
@@ -115,19 +118,19 @@ func (c *Controller) homeArgs() []string {
 func (c *Controller) create(ctx context.Context, name string, taskXML string) error {
 	file, err := os.CreateTemp(c.TempDir, "gkill_autolog_task_*.xml")
 	if err != nil {
-		return fmt.Errorf("タスクの XML を書けない: %w", err)
+		return i18n.Error("AUTOSTART_XML_WRITE_FAILED", "err", err)
 	}
 	xmlPath := file.Name()
 	defer func() { _ = os.Remove(xmlPath) }()
 	if _, err := file.Write(encodeUTF16LEWithBOM(taskXML)); err != nil {
 		_ = file.Close()
-		return fmt.Errorf("タスクの XML を書けない: %w", err)
+		return i18n.Error("AUTOSTART_XML_WRITE_FAILED", "err", err)
 	}
 	if err := file.Close(); err != nil {
-		return fmt.Errorf("タスクの XML を書けない: %w", err)
+		return i18n.Error("AUTOSTART_XML_WRITE_FAILED", "err", err)
 	}
 	if output, err := c.Run(ctx, "schtasks", "/Create", "/TN", name, "/XML", xmlPath, "/F"); err != nil {
-		return fmt.Errorf("タスク %s を登録できない: %w: %s", name, err, strings.TrimSpace(string(output)))
+		return i18n.Error("AUTOSTART_REGISTER_FAILED", "task", name, "err", err, "output", strings.TrimSpace(string(output)))
 	}
 	return nil
 }
@@ -151,7 +154,7 @@ func (c *Controller) Unregister(ctx context.Context, out io.Writer) error {
 			continue
 		}
 		if output, err := c.Run(ctx, "schtasks", "/Delete", "/TN", name, "/F"); err != nil {
-			errs = append(errs, fmt.Errorf("タスク %s を消せない: %w: %s", name, err, strings.TrimSpace(string(output))))
+			errs = append(errs, i18n.Error("AUTOSTART_DELETE_FAILED", "task", name, "err", err, "output", strings.TrimSpace(string(output))))
 			continue
 		}
 		fmt.Fprintf(out, "unregistered: %s\n", name)
@@ -162,11 +165,11 @@ func (c *Controller) Unregister(ctx context.Context, out io.Writer) error {
 // Start は常駐のタスクを今すぐ起動し、収集が始まる（collect.lock が掴まれる）まで待つ。
 func (c *Controller) Start(ctx context.Context, out io.Writer) error {
 	if output, err := c.Run(ctx, "schtasks", "/Run", "/TN", c.TrayTask()); err != nil {
-		return fmt.Errorf("タスク %s を起動できない: %w: %s", c.TrayTask(), err, strings.TrimSpace(string(output)))
+		return i18n.Error("AUTOSTART_RUN_FAILED", "task", c.TrayTask(), "err", err, "output", strings.TrimSpace(string(output)))
 	}
 	if c.CollectRunning != nil {
 		if !c.waitUntil(func() bool { return c.CollectRunning() }) {
-			return fmt.Errorf("タスク %s を起動したが、収集が始まらない（ログのフォルダを見てください）", c.TrayTask())
+			return i18n.Error("AUTOSTART_NOT_STARTED", "task", c.TrayTask())
 		}
 	}
 	fmt.Fprintf(out, "started: %s\n", c.TrayTask())
@@ -182,7 +185,7 @@ func (c *Controller) Stop(ctx context.Context, out io.Writer) error {
 	if c.RequestStop != nil {
 		requested, err := c.RequestStop()
 		if err != nil {
-			fmt.Fprintf(out, "warning: 止める依頼を出せない: %v\n", err)
+			fmt.Fprintf(out, "warning: %s\n", i18n.M("AUTOSTART_STOP_REQUEST_FAILED", "err", err))
 		}
 		if requested && c.CollectRunning != nil {
 			if c.waitUntil(func() bool { return !c.CollectRunning() }) {
@@ -190,7 +193,7 @@ func (c *Controller) Stop(ctx context.Context, out io.Writer) error {
 				c.endImport(ctx)
 				return nil
 			}
-			fmt.Fprintf(out, "warning: 止める依頼から %s 待っても止まらないため、強制終了する\n", c.stopTimeout())
+			fmt.Fprintf(out, "warning: %s\n", i18n.M("AUTOSTART_STOP_TIMEOUT", "timeout", c.stopTimeout()))
 		}
 	}
 	if c.TaskExists(ctx, c.TrayTask()) {
@@ -199,7 +202,7 @@ func (c *Controller) Stop(ctx context.Context, out io.Writer) error {
 	}
 	c.endImport(ctx)
 	if c.CollectRunning != nil && !c.waitUntil(func() bool { return !c.CollectRunning() }) {
-		return errors.New("収集が止まらない（タスク以外から起動した autolog collect / tray かもしれません）")
+		return i18n.Error("AUTOSTART_NOT_STOPPED")
 	}
 	fmt.Fprintf(out, "stopped: %s\n", c.TrayTask())
 	return nil
@@ -277,7 +280,8 @@ func buildTrayTaskXML(userID string, exePath string, homeArgs []string) (string,
 	}
 	args := append([]string{"tray", "--autostart"}, homeArgs...)
 	trigger := "<LogonTrigger><Enabled>true</Enabled><UserId>" + escapeXMLText(userID) + "</UserId></LogonTrigger>"
-	return buildTaskXML("gkill_autolog の収集をログオン時にタスクトレイで始める", userID, trigger, false, "PT0S", exePath, args), nil
+	// 説明はタスク スケジューラの画面に出るので、登録する時点の言語にする。
+	return buildTaskXML(i18n.M("AUTOSTART_TRAY_TASK_DESCRIPTION"), userID, trigger, false, "PT0S", exePath, args), nil
 }
 
 // buildImportTaskXML は毎日の取り込みのタスク。
@@ -289,21 +293,21 @@ func buildImportTaskXML(userID string, exePath string, args []string, importTime
 	}
 	clock, err := time.Parse("15:04", strings.TrimSpace(importTime))
 	if err != nil {
-		return "", fmt.Errorf("取り込みの時刻 %q を読めない（HH:MM で書く）: %w", importTime, err)
+		return "", i18n.Error("AUTOSTART_IMPORT_TIME_INVALID", "value", strconv.Quote(importTime), "err", err)
 	}
 	// 始まりの日付は繰り返しの起点でしかないので、切りのよい過去の日にする。
 	start := fmt.Sprintf("2026-01-01T%02d:%02d:00", clock.Hour(), clock.Minute())
 	trigger := "<CalendarTrigger><StartBoundary>" + start + "</StartBoundary><Enabled>true</Enabled>" +
 		"<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>"
-	return buildTaskXML("gkill_autolog の記録を毎日 gkill へ取り込む", userID, trigger, true, "PT2H", exePath, args), nil
+	return buildTaskXML(i18n.M("AUTOSTART_IMPORT_TASK_DESCRIPTION"), userID, trigger, true, "PT2H", exePath, args), nil
 }
 
 func checkTaskInputs(userID string, exePath string) error {
 	if userID == "" {
-		return errors.New("タスクを動かす Windows 利用者が分からない")
+		return i18n.Error("AUTOSTART_USER_UNKNOWN")
 	}
 	if exePath == "" {
-		return errors.New("タスクが起動する autologw.exe の場所が分からない")
+		return i18n.Error("AUTOSTART_EXE_UNKNOWN")
 	}
 	return nil
 }

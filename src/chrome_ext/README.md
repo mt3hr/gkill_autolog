@@ -154,6 +154,19 @@ Service Worker と設定画面の両方で使うので、片方だけ直すと
 Service Worker は `"type": "module"`、設定画面は
 `<script type="module">` で読み込むので、どちらからも import できる。
 
+### 画面の言語
+
+設定画面と拡張の名前・説明は `chrome.i18n` で 7 言語（ja / en / zh_CN / ko / es / fr / de。gkill と同じ）に出し分ける。
+文言の正本は `_locales/<言語>/messages.json`、ブラウザの言語が対応外なら英語（`manifest.json` の `"default_locale": "en"`）。
+
+- `options.html` の文言は書かず、`data-i18n="キー"`（中身）と `data-i18n-placeholder="キー"`（placeholder）で指す。
+  `i18n.js` の `localizePage` が読み込み時に埋める。要素の子要素（`<code>` や件数の `<span>`）は
+  出現順に `$1`, `$2`, … として文言へ差し込まれ、中身は訳されない（コマンド名・パス・ファイル名はそのまま）
+- 文言を足すときは 7 言語すべてに同じキーで足す。プレースホルダは `placeholders` に名前付きで定義し、
+  文言からは `$NAME$` で参照する（`i18n.test.mjs` がキーの揃い・空でないこと・定義と参照の一致を検査する）
+- **訳すのは画面に出る文言だけ。** storage のキー、受け口へ送る JSON のキーと値（`event_type`・`source`・`service` など）は訳さない。
+  記録に入るタイトル・URL はページから取った値をそのまま送る。`console` のログは開発者向けなので日本語のまま
+
 ## テスト
 
 ```
@@ -167,6 +180,7 @@ Node の標準テストランナーで `src/chrome_ext/*.test.mjs` を動かす�
 | `background.test.mjs` | Service Worker。キューの直列化、閲覧区間のライフサイクル (タブ切替・同一URLの再表示・タイトルの後着)、確定済み再生の墓標と差分化、`installed_settings.json` の取り込み (無い・古い・新しい・手で直した後・壊れた中身・読み直し) |
 | `content_media.test.mjs` | 計測。一時停止・シーク・広告・ループ/短尺/消音の除外、コンテンツ切替、途中報告 |
 | `content_media_insecure.test.mjs` | 保護されていないページでの取り扱い |
+| `i18n.test.mjs` | 多言語化。7 言語の `messages.json` のキーとプレースホルダの揃い、`manifest.json`・`options.html`・`options.js` が指すキーの実在、画面に日本語の直書きが無いこと、`i18n.js` の差し込み |
 
 chrome API は `chrome.storage` の非同期性だけを再現したスタブで、
 並行イベントでキューが消えないことなどを検証している。

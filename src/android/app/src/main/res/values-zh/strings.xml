@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 简体中文。キーの説明は values/strings.xml（既定 = 英語）にある。キーを足したら7ファイルに同時に足すこと。 -->
+<resources>
+    <string name="service_channel_name">操作日志收集</string>
+    <string name="service_notification_title">正在收集操作日志</string>
+    <string name="service_notification_text">正在记录要导入 gkill 的数据</string>
+
+    <string name="notification_listener_label">gkill autolog 通知获取</string>
+    <string name="accessibility_label">gkill autolog 前台应用识别</string>
+    <string name="accessibility_description">只查看哪个应用切换到了前台，不会读取屏幕内容。</string>
+
+    <string name="label_device">设备名称（如果 config.env 中设置了 AUTOLOG_DEVICE，则以其为准）</string>
+
+    <string name="heading_collect_types">记录的内容</string>
+    <string name="note_session_always">设备使用情况（解锁、熄屏）始终会被记录。导入时以此为基础构建使用时段。</string>
+    <string name="label_collect_app_usage">记录应用使用情况</string>
+    <string name="label_app_usage_interval">读取间隔（秒，5–3600。间隔再长也不会漏记）</string>
+    <string name="label_collect_notification">记录通知</string>
+    <string name="label_collect_media_play">记录视频和音乐播放</string>
+    <string name="label_media_play_interval">检查间隔（秒，5–3600。间隔越长，播放时长越粗略）</string>
+    <string name="label_collect_wifi">记录 Wi-Fi 连接</string>
+    <string name="label_collect_bluetooth">记录蓝牙连接</string>
+    <string name="label_collect_power">记录充电</string>
+    <string name="label_read_chrome_history">以 root 权限读取 Chrome 历史记录</string>
+    <string name="label_chrome_history_interval">读取间隔（秒，5–3600。会使用 su，开销较大）</string>
+    <string name="note_event_no_interval">通知、Wi-Fi、蓝牙、充电和设备使用没有间隔设置，而是在状态变化时接收 Android 发出的事件。</string>
+    <string name="label_export_interval">导出间隔（分钟，1–1440。未能导出的部分会在下次重试）</string>
+    <string name="label_capture_screenshots">定期截屏（root）</string>
+    <string name="label_screenshot_interval">截屏间隔（分钟，1–1440。60 表示每小时整点）</string>
+    <string name="label_capture_on_unlock">错过截屏时，在下次亮屏时补拍（时间为实际截屏的时间）</string>
+    <string name="label_record_location">记录位置信息（GPX）</string>
+    <string name="label_location_interval">记录间隔（秒，10–3600。越短越耗电）</string>
+    <string name="label_location_accuracy">允许误差（米，5–1000。不记录比这更粗略的定位）</string>
+    <string name="label_high_accuracy_mode">高精度模式（频繁定位并选取精度最高的点，耗电较多）</string>
+
+    <string name="label_record_audio">定期录音</string>
+    <string name="label_audio_interval">录音间隔（分钟，1–1440。60 表示每小时整点，30 表示每小时 00 分和 30 分）</string>
+    <string name="label_audio_duration">每次时长（分钟，1–60。会短于录音间隔）</string>
+    <string name="label_record_audio_while_screen_off">熄屏和锁屏期间也录音</string>
+    <string name="note_audio_after_reboot">设备重启后，在打开一次应用之前不会录音。使用麦克风的常驻服务只能在应用处于前台时启动（其他记录会自动恢复）。</string>
+    <string name="label_accept_external_recording_control">接受来自外部应用（Tasker 等）的录音操作</string>
+    <string name="note_external_recording_control">可以从 Tasker 通过广播（RecordingReceiver）开始、停止或切换录音。设备重启后，在打开一次应用之前不会接受。</string>
+
+    <string name="label_capture_unlock_photo">每次解锁时拍照（后置和前置）</string>
+    <string name="label_unlock_photo_rear">使用后置摄像头拍摄</string>
+    <string name="label_unlock_photo_front">使用前置摄像头拍摄</string>
+    <string name="label_unlock_photo_rear_size">后置画质（此设备可拍摄的尺寸）</string>
+    <string name="label_unlock_photo_front_size">前置画质（此设备可拍摄的尺寸）</string>
+    <string name="label_unlock_photo_min_interval">最短间隔（分钟，0–1440。0 表示每次解锁都拍）</string>
+    <string name="photo_size_unavailable">此摄像头不可用</string>
+    <string name="photo_size_label">%1$dx%2$d（%3$.1f MP）</string>
+    <string name="note_photo_after_reboot">设备重启后，在打开一次应用之前不会拍照。使用摄像头的常驻服务只能在应用处于前台时启动（其他记录会自动恢复）。</string>
+    <string name="label_accept_external_photo_control">接受来自外部应用（Tasker 等）的拍照操作</string>
+    <string name="note_external_photo_control">可以从 Tasker 通过广播（PhotoReceiver）拍照。设备重启后，在打开一次应用之前不会接受。</string>
+
+    <string name="photo_taking">正在拍照</string>
+    <string name="photo_busy">上一次拍摄尚未完成</string>
+    <string name="photo_no_target">未选择要使用的摄像头</string>
+    <string name="photo_refused_external">设置中未允许外部应用的拍照操作</string>
+    <string name="photo_no_permission">没有摄像头权限，无法拍照</string>
+    <string name="photo_no_camera">摄像头当前不可用。请打开一次 gkill autolog</string>
+    <string name="photo_no_device">尚未设置设备名称，无法拍照。请在应用设置中输入设备名称</string>
+    <string name="photo_no_storage">无法写入共享存储，无法拍照。请允许访问所有文件</string>
+
+    <string name="photo_facing_rear">后置</string>
+    <string name="photo_facing_front">前置</string>
+    <string name="photo_fail_crashed">拍摄过程中出错：%1$s</string>
+    <string name="photo_fail_no_manager">无法使用摄像头服务</string>
+    <string name="photo_fail_no_dir">无法准备存放位置：%1$s</string>
+    <string name="photo_fail_not_found">找不到摄像头</string>
+    <string name="photo_fail_sizes_unknown">无法获取可拍摄的尺寸</string>
+    <string name="photo_fail_no_size">没有可拍摄的尺寸</string>
+    <string name="photo_fail_capture">拍摄本身失败了（原因 %1$d）</string>
+    <string name="photo_fail_timeout">照片未在规定时间内送达</string>
+    <string name="photo_fail_disconnected">摄像头已断开（其他应用正在使用）</string>
+    <string name="photo_fail_open_error">无法打开摄像头（代码 %1$d）</string>
+    <string name="photo_fail_open_timeout">摄像头未在规定时间内打开</string>
+    <string name="photo_fail_open">无法打开摄像头</string>
+    <string name="photo_fail_session_timeout">拍摄准备未在规定时间内完成</string>
+    <string name="photo_fail_session">拍摄准备失败</string>
+    <string name="photo_fail_rename">无法重命名照片：%1$s</string>
+    <string name="photo_fail_save">无法将照片移到存放位置：%1$s</string>
+
+    <string name="action_record_start">开始录音</string>
+    <string name="action_record_stop">停止录音（自 %1$s 起录音中）</string>
+    <string name="record_need_microphone">请先允许使用麦克风，然后再按一次</string>
+    <string name="record_need_collection">收集已停止。请先按“开始收集”再录音</string>
+    <string name="recording_started">已开始录音</string>
+    <string name="recording_stopped">已停止录音</string>
+    <string name="recording_already">已在录音中</string>
+    <string name="recording_not_active">当前没有录音</string>
+    <string name="recording_refused_external">设置中未允许外部应用的录音操作</string>
+    <string name="recording_no_permission">没有麦克风权限，无法录音</string>
+    <string name="recording_no_microphone">麦克风当前不可用。请打开一次 gkill autolog</string>
+    <string name="recording_no_device">尚未设置设备名称，无法录音。请在应用设置中输入设备名称</string>
+    <string name="recording_failed">无法录音：%1$s</string>
+    <string name="recording_abandoned_microphone">麦克风已不可用，录音已停止</string>
+    <string name="recording_abandoned_service">收集已停止，录音也随之停止</string>
+    <string name="recording_channel_name">手动录音</string>
+    <string name="recording_notification_title">录音中</string>
+    <plurals name="recording_notification_text">
+        <item quantity="other">自 %1$s 起录音中（每 %2$d 分钟分段保存）</item>
+    </plurals>
+    <string name="action_stop_recording">停止录音</string>
+    <string name="recording_fail_busy">其他录音仍在进行，无法开始</string>
+    <string name="recording_fail_not_saved">无法保存录制的音频</string>
+    <string name="audio_fail_no_device">尚未设置设备名称。请在应用设置中输入设备名称</string>
+    <string name="audio_fail_error">录音时出错（%1$d, %2$d）</string>
+    <string name="audio_fail_start">无法开始录音：%1$s</string>
+    <string name="audio_fail_storage">无法写入共享存储。需要所有文件访问权限</string>
+    <string name="audio_fail_rename">无法重命名录音文件：%1$s</string>
+    <string name="audio_fail_publish">无法将录音文件移到存放位置：%1$s</string>
+
+    <string name="unknown_action">未知操作：%1$s</string>
+
+    <string name="action_save">保存</string>
+    <string name="action_start">开始收集</string>
+    <string name="action_stop">停止收集</string>
+    <string name="action_export_now">立即导出</string>
+    <string name="exporting">正在导出…</string>
+    <plurals name="export_done">
+        <item quantity="other">已导出 %1$d 条</item>
+    </plurals>
+    <string name="export_nothing">没有需要导出的内容</string>
+    <string name="export_failed">无法导出。请检查“所有文件访问权限”</string>
+    <plurals name="export_result_done">
+        <item quantity="other">已导出 %1$d 条</item>
+    </plurals>
+    <string name="export_result_failed">无法导出</string>
+
+    <string name="permission_storage">允许访问所有文件（导出所需）</string>
+    <string name="permission_usage">允许访问使用情况</string>
+    <string name="permission_notification">允许访问通知</string>
+    <string name="permission_accessibility">允许无障碍</string>
+    <string name="permission_location">允许位置信息、蓝牙和通知（获取 SSID 和设备名称所需）</string>
+    <string name="permission_background_location">将位置信息设为“始终允许”（GPX 所需）</string>
+    <string name="permission_microphone">允许使用麦克风（录音所需）</string>
+    <string name="permission_camera">允许使用摄像头（解锁拍照所需）</string>
+    <string name="permission_battery">不进行电池优化</string>
+
+    <string name="storage_permission_not_needed">此 Android 版本无需“所有文件访问权限”</string>
+    <string name="background_location_not_needed">此 Android 版本无需设置“始终允许”</string>
+    <string name="background_location_hint">请选择“权限”→“位置信息”→“始终允许”</string>
+    <string name="error_open_settings">无法打开设置界面</string>
+
+    <string name="status_unavailable">无法获取状态：%1$s</string>
+    <string name="status_label_pending">未导出的事件</string>
+    <string name="status_value_pending">%1$d 条</string>
+    <string name="status_label_gps_points">已记录的位置</string>
+    <string name="status_value_gps_points">%1$d 个点</string>
+    <string name="status_label_storage">所有文件访问</string>
+    <string name="status_label_usage">使用情况访问</string>
+    <string name="status_label_notification">通知访问</string>
+    <string name="status_label_location">位置信息</string>
+    <string name="status_label_background_location">位置信息(始终允许)</string>
+    <string name="status_label_microphone">麦克风</string>
+    <string name="status_label_camera">摄像头</string>
+    <string name="status_label_battery">不进行电池优化</string>
+    <string name="status_granted">已允许</string>
+    <string name="status_not_granted">未允许</string>
+    <string name="status_label_collect_types">记录的内容</string>
+    <string name="status_label_audio">音频</string>
+    <string name="status_label_photo">照片</string>
+    <string name="status_label_manual_recording">手动录音</string>
+    <string name="status_label_export_dir">导出位置</string>
+    <string name="status_label_audio_dir">音频</string>
+    <string name="status_label_photo_rear_dir">照片(后置)</string>
+    <string name="status_label_photo_front_dir">照片(前置)</string>
+    <string name="status_import_by_termux">导入由 Termux 中的 autolog 执行</string>
+    <string name="status_crash_log">有崩溃记录：%1$s</string>
+    <string name="status_paused">暂停（打开应用后恢复）</string>
+    <string name="audio_status_standby">待机中（接受外部的录音操作）</string>
+    <string name="audio_status_failure">录音中（最近一次失败：%1$s）</string>
+    <string name="audio_status_not_yet">录音中（尚未录到）</string>
+    <string name="audio_status_last">录音中（最后一次录音于 %1$s）</string>
+    <string name="photo_status_capturing">拍摄中（自 %1$s 起）</string>
+    <string name="photo_status_standby">待机中（接受外部的拍照操作）</string>
+    <string name="photo_status_failure">待机中（最近一次失败：%1$s）</string>
+    <string name="photo_status_not_yet">待机中（尚未拍到）</string>
+    <string name="photo_status_last">待机中（最后一次拍摄于 %1$s）</string>
+    <string name="manual_status_recording">录音中（自 %1$s 起）</string>
+    <string name="manual_status_failure">最近一次失败：%1$s</string>
+
+    <string name="type_app_usage">应用使用</string>
+    <string name="type_notification">通知</string>
+    <string name="type_media_play">播放</string>
+    <string name="type_chrome_history">Chrome 历史记录</string>
+    <string name="type_wifi">Wi-Fi</string>
+    <string name="type_bluetooth">蓝牙</string>
+    <string name="type_power">充电</string>
+    <string name="type_screenshot">截屏</string>
+    <string name="type_location">位置信息</string>
+    <string name="type_audio">音频</string>
+    <string name="type_unlock_photo">解锁照片</string>
+    <string name="type_session_only">仅设备使用</string>
+    <string name="collect_types_separator">、</string>
+</resources>

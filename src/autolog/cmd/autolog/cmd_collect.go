@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/collect"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/ingest"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/proclock"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
@@ -61,8 +61,13 @@ type collectParams struct {
 	tray func(cfg *config.Config, stop func(), logger *slog.Logger) *collect.TrayOptions
 }
 
-// errAlreadyCollecting は収集が既に常駐していることを表す。
-var errAlreadyCollecting = errors.New("収集が既に常駐している")
+// errAlreadyCollecting は収集が既に常駐していることを表す。errors.Is で見分ける。
+var errAlreadyCollecting error = alreadyCollectingError{}
+
+// alreadyCollectingError は errAlreadyCollecting の型。文言は表示するときの言語で決める。
+type alreadyCollectingError struct{}
+
+func (alreadyCollectingError) Error() string { return i18n.M("COLLECT_ALREADY_RUNNING") }
 
 // runCollect は常駐して収集する。止まるまで返らない。
 func runCollect(cmd *cobra.Command, params collectParams) error {
@@ -82,7 +87,7 @@ func runCollect(cmd *cobra.Command, params collectParams) error {
 	// 接続区間も観測の切れ目として閉じられてしまう。
 	lock, err := proclock.Acquire(filepath.Join(cfg.Home, "collect.lock"))
 	if errors.Is(err, proclock.ErrBusy) {
-		return fmt.Errorf("%w。2個目を動かすと稼働中の記録が壊れるため起動しない: %w", errAlreadyCollecting, err)
+		return i18n.Error("COLLECT_ALREADY_RUNNING_DETAIL", "running", errAlreadyCollecting, "err", err)
 	}
 	if err != nil {
 		return err

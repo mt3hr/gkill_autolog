@@ -20,8 +20,9 @@ func TestUsageSessionFromUnlockToLock(t *testing.T) {
 	if len(usage) != 1 {
 		t.Fatalf("件数 = %d, want 1 (%+v)", len(usage), usage)
 	}
-	if usage[0].Title != DefaultUsageTitle {
-		t.Errorf("タイトル = %q, want %q", usage[0].Title, DefaultUsageTitle)
+	// 言語を指定しないときは OS の言語（TestMain で ja に固定）。多言語化する前と同じ値であること。
+	if usage[0].Title != "端末利用" {
+		t.Errorf("タイトル = %q, want %q", usage[0].Title, "端末利用")
 	}
 	if usage[0].StartTime.Sub(base()) != 0 || usage[0].EndTime.Sub(base()) != 90*min {
 		t.Errorf("区間 = %v..%v", usage[0].StartTime.Sub(base()), usage[0].EndTime.Sub(base()))

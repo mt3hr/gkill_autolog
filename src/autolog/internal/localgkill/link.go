@@ -6,12 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
 // AutoRep は端末別の利用者が書く rep と、既定の利用者に見せるときの名前。
@@ -96,7 +98,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	var result LinkResult
 	device := strings.TrimSpace(req.Device)
 	if device == "" || !userIDPattern.MatchString(req.UserPrefix+device) {
-		return result, fmt.Errorf("端末名 %q は gkill の利用者 ID に使えない（英数字と _ . - の64文字まで）", device)
+		return result, i18n.Error("LOCAL_DEVICE_NOT_USER_ID", "device", strconv.Quote(device))
 	}
 
 	sc, err := api.ServerConfig(ctx)
@@ -109,15 +111,15 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	if result.MainUser == "" {
 		result.MainUser = DefaultMainUser(sc.Accounts, req.UserPrefix)
 		if result.MainUser == "" {
-			return result, errors.New("記録を見せる利用者を決められない（gkill の一般の利用者が1人ではない）。利用者 ID を指定してください")
+			return result, i18n.Error("LOCAL_MAIN_USER_AMBIGUOUS")
 		}
 	}
 	main := findAccount(sc.Accounts, result.MainUser)
 	switch {
 	case main == nil:
-		return result, fmt.Errorf("記録を見せる利用者 %s が gkill にいない", result.MainUser)
+		return result, i18n.Error("LOCAL_MAIN_USER_NOT_FOUND", "user", result.MainUser)
 	case main.IsAdmin || !main.IsEnable:
-		return result, fmt.Errorf("記録を見せる利用者 %s は管理者か、無効になっている", result.MainUser)
+		return result, i18n.Error("LOCAL_MAIN_USER_UNUSABLE", "user", result.MainUser)
 	}
 	result.UserPrefix = req.UserPrefix
 	if result.UserPrefix == "" {
@@ -125,28 +127,28 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	}
 	result.AutoUser = result.UserPrefix + device
 	if !userIDPattern.MatchString(result.AutoUser) || strings.Contains(result.AutoUser, "..") {
-		return result, fmt.Errorf("端末別の利用者 ID %q は gkill の利用者 ID にできない（英数字と _ . - の64文字まで）", result.AutoUser)
+		return result, i18n.Error("LOCAL_AUTO_USER_INVALID", "user", strconv.Quote(result.AutoUser))
 	}
 	if result.MainUser == result.AutoUser {
-		return result, fmt.Errorf("記録を見せる利用者 %s が端末別の利用者と同じ", result.MainUser)
+		return result, i18n.Error("LOCAL_MAIN_USER_IS_AUTO_USER", "user", result.MainUser)
 	}
 
 	// 1. 端末別の利用者
 	auto := findAccount(sc.Accounts, result.AutoUser)
 	if auto == nil {
 		if err := api.AddUser(ctx, result.AutoUser); err != nil {
-			return result, fmt.Errorf("端末別の利用者 %s を作れない: %w", result.AutoUser, err)
+			return result, i18n.Error("LOCAL_AUTO_USER_CREATE_FAILED", "user", result.AutoUser, "err", err)
 		}
 		result.Created = true
-		result.Notes = append(result.Notes, "端末別の利用者 "+result.AutoUser+" を作った")
+		result.Notes = append(result.Notes, i18n.M("LOCAL_NOTE_AUTO_USER_CREATED", "user", result.AutoUser))
 		if sc, err = api.ServerConfig(ctx); err != nil {
 			return result, err
 		}
 		if auto = findAccount(sc.Accounts, result.AutoUser); auto == nil {
-			return result, fmt.Errorf("作った利用者 %s が gkill の一覧に無い", result.AutoUser)
+			return result, i18n.Error("LOCAL_AUTO_USER_MISSING_AFTER_CREATE", "user", result.AutoUser)
 		}
 	} else if auto.IsAdmin || !auto.IsEnable {
-		return result, fmt.Errorf("端末別の利用者 %s は管理者か、無効になっている", result.AutoUser)
+		return result, i18n.Error("LOCAL_AUTO_USER_UNUSABLE", "user", result.AutoUser)
 	}
 
 	// 2. 書き込み先の付け替え
@@ -158,7 +160,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	result.Notes = append(result.Notes, notes...)
 	if len(leftovers) > 0 {
 		if err := api.UpdateUserReps(ctx, result.AutoUser, autoReps); err != nil {
-			return result, fmt.Errorf("端末別の利用者 %s の書き込み先を付け替えられない: %w", result.AutoUser, err)
+			return result, i18n.Error("LOCAL_AUTO_USER_REPS_FAILED", "user", result.AutoUser, "err", err)
 		}
 		removeLeftovers(leftovers, sc.Repositories)
 	}
@@ -171,7 +173,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 		}
 		if token == "" {
 			if token, err = api.ResetToken(ctx, result.AutoUser); err != nil {
-				return result, fmt.Errorf("端末別の利用者 %s のパスワードを決め直せない: %w", result.AutoUser, err)
+				return result, i18n.Error("LOCAL_AUTO_USER_RESET_FAILED", "user", result.AutoUser, "err", err)
 			}
 		}
 		newPassword := req.NewPassword
@@ -185,9 +187,9 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 		sum := sha256.Sum256([]byte(password))
 		result.PasswordSHA256 = hex.EncodeToString(sum[:])
 		if err := api.SetNewPassword(ctx, result.AutoUser, token, result.PasswordSHA256); err != nil {
-			return result, fmt.Errorf("端末別の利用者 %s のパスワードを決められない: %w", result.AutoUser, err)
+			return result, i18n.Error("LOCAL_AUTO_USER_PASSWORD_FAILED", "user", result.AutoUser, "err", err)
 		}
-		result.Notes = append(result.Notes, "端末別の利用者 "+result.AutoUser+" のパスワードを決めた（autolog だけが使う）")
+		result.Notes = append(result.Notes, i18n.M("LOCAL_NOTE_AUTO_USER_PASSWORD_SET", "user", result.AutoUser))
 	}
 
 	// 4. 既定の利用者に見せる
@@ -196,7 +198,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	}
 	result.ScreenshotDir = filepath.Join(filepath.Dir(targets[0].File), ScreenshotRepPrefix+"_"+device)
 	if err := os.MkdirAll(result.ScreenshotDir, 0o755); err != nil {
-		return result, fmt.Errorf("スクリーンショットのフォルダを作れない %s: %w", result.ScreenshotDir, err)
+		return result, i18n.Error("LOCAL_SCREENSHOT_DIR_CREATE_FAILED", "path", result.ScreenshotDir, "err", err)
 	}
 	newID := req.NewID
 	if newID == nil {
@@ -207,7 +209,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	for _, target := range append(targets, &Repository{Type: "directory", File: result.ScreenshotDir}) {
 		name := repName(target.File)
 		if covered := coveringRep(mainReps, target); covered != nil {
-			result.Notes = append(result.Notes, fmt.Sprintf("%s の rep %s は既にあるので足さない", result.MainUser, firstNonEmpty(covered.RepName, repName(covered.File))))
+			result.Notes = append(result.Notes, i18n.M("LOCAL_NOTE_REP_EXISTS", "user", result.MainUser, "rep", firstNonEmpty(covered.RepName, repName(covered.File))))
 			continue
 		}
 		mainReps = append(mainReps, &Repository{
@@ -224,11 +226,11 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 			IsEnable:                  true,
 		})
 		added = true
-		result.Notes = append(result.Notes, fmt.Sprintf("%s に読み取り専用の rep %s を足した", result.MainUser, name))
+		result.Notes = append(result.Notes, i18n.M("LOCAL_NOTE_REP_ADDED", "user", result.MainUser, "rep", name))
 	}
 	if added {
 		if err := api.UpdateUserReps(ctx, result.MainUser, mainReps); err != nil {
-			return result, fmt.Errorf("%s に rep を足せない: %w", result.MainUser, err)
+			return result, i18n.Error("LOCAL_REP_ADD_FAILED", "user", result.MainUser, "err", err)
 		}
 	}
 	return result, nil
@@ -248,7 +250,7 @@ func renameWriteReps(reps []*Repository, device string) (targets []*Repository, 
 			}
 		}
 		if write == nil {
-			notes = append(notes, fmt.Sprintf("%s の書き込み先が無いので、既定の利用者には見せない", auto.Type))
+			notes = append(notes, i18n.M("LOCAL_NOTE_NO_WRITE_REP", "type", auto.Type))
 			continue
 		}
 		base := filepath.Base(write.File)
@@ -264,7 +266,7 @@ func renameWriteReps(reps []*Repository, device string) (targets []*Repository, 
 			write.RepName = ""
 		default:
 			// 中身がある・手で整えた。付け替えると書いた記録が見えなくなるので触らない。
-			notes = append(notes, fmt.Sprintf("%s の書き込み先 %s は手で整えた形なので、既定の利用者には足さない", auto.Type, base))
+			notes = append(notes, i18n.M("LOCAL_NOTE_MANUAL_WRITE_REP", "type", auto.Type, "file", base))
 			continue
 		}
 		targets = append(targets, write)
@@ -376,7 +378,7 @@ func isEmptyOrMissing(path string) bool {
 func createEmpty(path string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
-		return fmt.Errorf("rep のファイルを作れない %s: %w", path, err)
+		return i18n.Error("LOCAL_REP_FILE_CREATE_FAILED", "path", path, "err", err)
 	}
 	return f.Close()
 }
@@ -398,7 +400,7 @@ func firstNonEmpty(values ...string) string {
 func randomPassword() (string, error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
-		return "", fmt.Errorf("パスワードを作れない: %w", err)
+		return "", i18n.Error("LOCAL_PASSWORD_GENERATE_FAILED", "err", err)
 	}
 	return hex.EncodeToString(buf), nil
 }
@@ -431,7 +433,7 @@ func LinkAsAdmin(ctx context.Context, server *Server, endpoint Endpoint, login A
 	if login.Reset {
 		token, err := server.ResetPassword(ctx, login.User)
 		if err != nil {
-			return result, false, fmt.Errorf("gkill の管理者 %s のパスワードを決め直せない: %w", login.User, err)
+			return result, false, i18n.Error("LOCAL_ADMIN_RESET_FAILED", "user", login.User, "err", err)
 		}
 		password, err := randomPassword()
 		if err != nil {
@@ -441,12 +443,12 @@ func LinkAsAdmin(ctx context.Context, server *Server, endpoint Endpoint, login A
 		passwordSHA256 = hex.EncodeToString(sum[:])
 		if err := SetNewPassword(ctx, endpoint, login.User, token, passwordSHA256); err != nil {
 			// ここで止まると管理者のパスワードが無効のまま残る。gkill の reset_password の案内で直せる。
-			return result, true, fmt.Errorf("gkill の管理者 %s のパスワードを決め直す途中で失敗した（gkill_server reset_password %s で決め直してください）: %w", login.User, login.User, err)
+			return result, true, i18n.Error("LOCAL_ADMIN_RESET_INCOMPLETE", "user", login.User, "err", err)
 		}
 		reset = true
 	}
 	if passwordSHA256 == "" {
-		return result, reset, fmt.Errorf("gkill の管理者 %s のパスワードが空", login.User)
+		return result, reset, i18n.Error("LOCAL_ADMIN_PASSWORD_EMPTY", "user", login.User)
 	}
 	admin, err := LoginAdmin(ctx, endpoint, login.User, passwordSHA256)
 	if err != nil {

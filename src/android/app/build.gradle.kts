@@ -39,6 +39,14 @@ android {
         versionName = (findProperty("versionName") as? String) ?: "1.0.0"
     }
 
+    androidResources {
+        // 文言は res/values（既定 = 英語）と values-{ja,zh,ko,es,fr,de} の7言語（gkill 本体と同じ）。
+        // 依存ライブラリ（appcompat・material）が持つ数十言語のリソースを落とし、
+        // アプリが対応していない言語の端末で部品の文言だけ別の言語になる混在を防ぐ。
+        // res/xml/locales_config.xml と同じ並びにしておくこと。
+        localeFilters += listOf("en", "ja", "zh", "ko", "es", "fr", "de")
+    }
+
     if (hasSigningConfig) {
         signingConfigs {
             create("release") {

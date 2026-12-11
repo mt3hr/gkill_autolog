@@ -32,7 +32,9 @@ class RecordingReceiver : BroadcastReceiver() {
             ACTION_START -> ManualRecording.start(context, ManualRecording.Source.EXTERNAL)
             ACTION_STOP -> ManualRecording.stop(context, ManualRecording.Source.EXTERNAL)
             ACTION_TOGGLE -> ManualRecording.toggle(context, ManualRecording.Source.EXTERNAL)
-            else -> ManualRecording.Reply(false, "知らない操作: ${intent.action}")
+            else -> ManualRecording.Reply(
+                false, context.getString(R.string.unknown_action, intent.action.toString()),
+            )
         }
         Log.i(TAG, reply.message)
 

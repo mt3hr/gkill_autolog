@@ -34,12 +34,16 @@ class ExportReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
 
         Thread {
+            // 呼び出し側が見るのは結果コード（件数。失敗は RESULT_FAILED）。
+            // 結果データの文言は人が読むためだけのもので、端末の言語で変わる（解析しないこと）。
             var code = RESULT_FAILED
-            var message = "書き出せなかった"
+            var message = appContext.getString(R.string.export_result_failed)
             try {
                 val exported = JsonlExporter(appContext).export()
                 code = exported
-                message = "$exported 件を書き出した"
+                message = appContext.resources.getQuantityString(
+                    R.plurals.export_result_done, exported, exported,
+                )
                 Log.i(TAG, message)
             } catch (e: Exception) {
                 // 全ファイルアクセスの許可が落ちているときにここへ来る。

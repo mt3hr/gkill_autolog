@@ -2,12 +2,13 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
 // ReadSettingsFile は KEY=VALUE の設定ファイル（config.env・手で入れた環境の autolog.env）を読む。
@@ -26,7 +27,7 @@ func ReadSettingsFile(path string) (map[string]string, error) {
 func UpdateSettingsFile(path string, set map[string]string, remove []string) error {
 	content, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("設定ファイルを読めない %s: %w", path, err)
+		return i18n.Error("CONFIG_FILE_READ_FAILED", "path", path, "err", err)
 	}
 	text := strings.TrimPrefix(string(content), "\ufeff")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -71,17 +72,17 @@ func UpdateSettingsFile(path string, set map[string]string, remove []string) err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("ディレクトリを作れない %s: %w", filepath.Dir(path), err)
+		return i18n.Error("CONFIG_MKDIR_FAILED", "path", filepath.Dir(path), "err", err)
 	}
 	tmp := path + ".tmp"
 	body := "\ufeff" + strings.Join(out, "\r\n") + "\r\n"
 	// パスワードの sha256 を含むので、所有者だけが読めるようにする。
 	if err := os.WriteFile(tmp, []byte(body), 0o600); err != nil {
-		return fmt.Errorf("設定ファイルを書けない %s: %w", tmp, err)
+		return i18n.Error("CONFIG_FILE_WRITE_FAILED", "path", tmp, "err", err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
-		return fmt.Errorf("設定ファイルを置き換えられない %s: %w", path, err)
+		return i18n.Error("CONFIG_FILE_REPLACE_FAILED", "path", path, "err", err)
 	}
 	return nil
 }

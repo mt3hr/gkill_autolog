@@ -182,10 +182,10 @@ object ManualRecording {
         }
 
         val reason = when {
-            result.busy -> "ほかの録音が続いていて始められなかった"
+            result.busy -> app.getString(R.string.recording_fail_busy)
             result.failure.isNotEmpty() -> result.failure
             // 区切りに達したのに確定できなかった。続けても同じことになる。
-            result.timeUp && !result.saved -> "録った音を確定できなかった"
+            result.timeUp && !result.saved -> app.getString(R.string.recording_fail_not_saved)
             else -> return
         }
         Log.w(TAG, reason)
@@ -261,7 +261,11 @@ object ManualRecording {
 
         val notification = Notification.Builder(app, CHANNEL_ID)
             .setContentTitle(app.getString(R.string.recording_notification_title))
-            .setContentText(app.getString(R.string.recording_notification_text, clock, CHUNK_MINUTES))
+            .setContentText(
+                app.resources.getQuantityString(
+                    R.plurals.recording_notification_text, CHUNK_MINUTES, clock, CHUNK_MINUTES,
+                )
+            )
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             // 経過時間を出す。
             .setWhen(since)

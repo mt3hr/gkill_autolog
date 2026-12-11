@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/user"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/autostart"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/proclock"
 	"github.com/spf13/cobra"
 )
@@ -77,7 +77,7 @@ func newAutostartCmd() *cobra.Command {
 
 func newAutostartController(cmd *cobra.Command, flags autostartFlags) (*autostart.Controller, error) {
 	if !isWindows() {
-		return nil, errors.New("autostart は Windows だけ")
+		return nil, i18n.Error("AUTOSTART_WINDOWS_ONLY")
 	}
 	home, err := config.ResolveHome()
 	if err != nil {
@@ -89,7 +89,7 @@ func newAutostartController(cmd *cobra.Command, flags autostartFlags) (*autostar
 	}
 	current, err := user.Current()
 	if err != nil {
-		return nil, fmt.Errorf("この Windows 利用者を調べられない: %w", err)
+		return nil, i18n.Error("CMD_CURRENT_USER_FAILED", "err", err)
 	}
 	// --home を明示したときだけタスクにも渡す（既定のホームならタスクの引数に書かない）。
 	taskHome := ""

@@ -1,0 +1,84 @@
+{
+  "extName": {
+    "message": "gkill autolog"
+  },
+  "extDescription": {
+    "message": "将浏览过的网页以及视频和音乐的播放记录发送到 gkill_autolog。"
+  },
+  "htmlLang": {
+    "message": "zh-CN"
+  },
+  "optionsTitle": {
+    "message": "gkill autolog 设置"
+  },
+  "optionsEndpointLabel": {
+    "message": "发送目标"
+  },
+  "optionsEndpointHint": {
+    "message": "$COMMAND$ 监听的地址。保持默认即可。",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      }
+    }
+  },
+  "optionsTokenLabel": {
+    "message": "共享令牌"
+  },
+  "optionsTokenPlaceholder": {
+    "message": "autolog collect 生成的令牌"
+  },
+  "optionsTokenHint": {
+    "message": "首次启动 $COMMAND$ 时，会生成 $PATH$。请将该文件的内容粘贴到这里。",
+    "placeholders": {
+      "command": {
+        "content": "$1",
+        "example": "autolog collect"
+      },
+      "path": {
+        "content": "$2",
+        "example": "%LOCALAPPDATA%\\gkill_autolog\\ingest_token.txt"
+      }
+    }
+  },
+  "optionsInstalledHint": {
+    "message": "如果是通过安装程序安装的，会自动从扩展程序文件夹中的 $FILE$ 读取发送目标和令牌，无需粘贴。",
+    "placeholders": {
+      "file": {
+        "content": "$1",
+        "example": "installed_settings.json"
+      }
+    }
+  },
+  "optionsSave": {
+    "message": "保存"
+  },
+  "optionsReloadInstalled": {
+    "message": "重新读取安装程序的设置"
+  },
+  "optionsManualHint": {
+    "message": "手动修改的设置会一直保留，直到安装程序改写设置（例如更改接收端口）。点击“重新读取安装程序的设置”会用安装程序的设置替换手动修改的设置。"
+  },
+  "optionsQueue": {
+    "message": "未发送的事件：$COUNT$ 个",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "statusTokenRequired": {
+    "message": "请输入共享令牌"
+  },
+  "statusSaved": {
+    "message": "已保存"
+  },
+  "statusInstalledMissing": {
+    "message": "找不到安装程序的设置，或无法读取"
+  },
+  "statusInstalledReloaded": {
+    "message": "已重新读取安装程序的设置"
+  }
+}

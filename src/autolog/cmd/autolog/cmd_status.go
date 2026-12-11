@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/config"
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 	"github.com/spf13/cobra"
 )
@@ -70,14 +71,14 @@ func newStatusCmd() *cobra.Command {
 				fmt.Fprintf(out, "  %-14s %6d\n", t, counts[t])
 				total += counts[t]
 			}
-			fmt.Fprintf(out, "  %-14s %6d\n", "(合計)", total)
+			fmt.Fprintf(out, "  %-14s %6d\n", i18n.M("STATUS_TOTAL"), total)
 
 			if dump {
 				events, err := store.Range(ctx, rawlog.RangeQuery{From: from})
 				if err != nil {
 					return err
 				}
-				fmt.Fprintln(out, "\n--- イベント ---")
+				fmt.Fprintln(out, "\n--- "+i18n.M("STATUS_EVENTS")+" ---")
 				for _, e := range events {
 					endTime := "-"
 					if e.EndTime != nil {
@@ -96,7 +97,7 @@ func newStatusCmd() *cobra.Command {
 			if ok {
 				fmt.Fprintf(out, "cursor(%s): %s\n", rawlog.CursorNormalize, rawlog.FormatTime(cursor))
 			} else {
-				fmt.Fprintf(out, "cursor(%s): (未設定)\n", rawlog.CursorNormalize)
+				fmt.Fprintf(out, "cursor(%s): %s\n", rawlog.CursorNormalize, i18n.M("STATUS_CURSOR_UNSET"))
 			}
 			return nil
 		},

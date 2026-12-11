@@ -11,13 +11,17 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
 // apiTimeout は1回の API の上限。add_user は利用者のファイルを作るので少し長めにする。
 const apiTimeout = 60 * time.Second
 
-// localeName は gkill のメッセージの言語。autolog の利用者に見える誤りは日本語にする。
-const localeName = "ja"
+// localeName は gkill のメッセージ（error_message）の言語。autolog の利用者に見える文言の言語にそろえる。
+func localeName() string {
+	return i18n.Language()
+}
 
 // Endpoint は gkill の待ち受け。
 type Endpoint struct {
@@ -102,7 +106,7 @@ func Probe(ctx context.Context, candidates []Endpoint) (Endpoint, error) {
 		}
 		errs = append(errs, fmt.Errorf("%s: HTTP %d", candidate.BaseURL, resp.StatusCode))
 	}
-	return Endpoint{}, fmt.Errorf("同じ PC の gkill が応答しない（gkill は起動していますか）: %w", errors.Join(errs...))
+	return Endpoint{}, i18n.Error("LOCAL_GKILL_NO_RESPONSE", "err", errors.Join(errs...))
 }
 
 // LoginAdmin は管理者 user として入る。passwordSHA256 はパスワードの sha256 の16進。
@@ -115,12 +119,12 @@ func LoginAdmin(ctx context.Context, endpoint Endpoint, user string, passwordSHA
 	if err := a.post(ctx, "/api/login", map[string]any{
 		"user_id":         user,
 		"password_sha256": passwordSHA256,
-		"locale_name":     localeName,
+		"locale_name":     localeName(),
 	}, &response); err != nil {
-		return nil, fmt.Errorf("gkill の管理者 %s として入れない: %w", user, err)
+		return nil, i18n.Error("LOCAL_ADMIN_LOGIN_FAILED", "user", user, "err", err)
 	}
 	if response.SessionID == "" {
-		return nil, fmt.Errorf("gkill の管理者 %s として入れない: セッション ID が返らなかった", user)
+		return nil, i18n.Error("LOCAL_ADMIN_LOGIN_NO_SESSION", "user", user)
 	}
 	a.sessionID = response.SessionID
 	return a, nil
@@ -139,7 +143,7 @@ func (a *Admin) ServerConfig(ctx context.Context) (*ServerConfig, error) {
 	}
 	if err := a.post(ctx, "/api/get_server_configs", map[string]any{
 		"session_id":  a.sessionID,
-		"locale_name": localeName,
+		"locale_name": localeName(),
 	}, &response); err != nil {
 		return nil, err
 	}
@@ -148,7 +152,7 @@ func (a *Admin) ServerConfig(ctx context.Context) (*ServerConfig, error) {
 			return sc, nil
 		}
 	}
-	return nil, errors.New("gkill の設定に、この PC のもの（enable_this_device）が無い")
+	return nil, i18n.Error("LOCAL_NO_THIS_DEVICE_CONFIG")
 }
 
 // AddUser は一般の利用者 user を作る。gkill が既定の rep とファイルも作る（do_initialize）。
@@ -158,7 +162,7 @@ func (a *Admin) AddUser(ctx context.Context, user string) error {
 		"session_id":    a.sessionID,
 		"account_info":  map[string]any{"user_id": user, "is_admin": false, "is_enable": true},
 		"do_initialize": true,
-		"locale_name":   localeName,
+		"locale_name":   localeName(),
 	}, nil)
 }
 
@@ -171,12 +175,12 @@ func (a *Admin) ResetToken(ctx context.Context, user string) (string, error) {
 	if err := a.post(ctx, "/api/reset_password", map[string]any{
 		"session_id":     a.sessionID,
 		"target_user_id": user,
-		"locale_name":    localeName,
+		"locale_name":    localeName(),
 	}, &response); err != nil {
 		return "", err
 	}
 	if response.Token == "" {
-		return "", fmt.Errorf("利用者 %s のトークンが返らなかった", user)
+		return "", i18n.Error("LOCAL_RESET_TOKEN_NOT_RETURNED", "user", user)
 	}
 	return response.Token, nil
 }
@@ -187,7 +191,7 @@ func (a *Admin) SetNewPassword(ctx context.Context, user string, token string, p
 		"user_id":             user,
 		"reset_token":         token,
 		"new_password_sha256": passwordSHA256,
-		"locale_name":         localeName,
+		"locale_name":         localeName(),
 	}, nil)
 }
 
@@ -198,7 +202,7 @@ func (a *Admin) UpdateUserReps(ctx context.Context, user string, reps []*Reposit
 		"session_id":     a.sessionID,
 		"target_user_id": user,
 		"updated_reps":   reps,
-		"locale_name":    localeName,
+		"locale_name":    localeName(),
 	}, nil)
 }
 
@@ -207,7 +211,7 @@ func (a *Admin) Logout(ctx context.Context) {
 	if a == nil || a.sessionID == "" {
 		return
 	}
-	_ = a.post(ctx, "/api/logout", map[string]any{"session_id": a.sessionID, "locale_name": localeName}, nil)
+	_ = a.post(ctx, "/api/logout", map[string]any{"session_id": a.sessionID, "locale_name": localeName()}, nil)
 	a.sessionID = ""
 }
 
@@ -240,12 +244,12 @@ func (a *Admin) post(ctx context.Context, path string, body any, response any) e
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return fmt.Errorf("%s: 応答を読めない: %w", path, err)
+		return i18n.Error("LOCAL_RESPONSE_READ_FAILED", "path", path, "err", err)
 	}
 	var errs gkillErrors
 	if len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, &errs); err != nil {
-			return fmt.Errorf("%s: 応答を読めない (HTTP %d): %w", path, resp.StatusCode, err)
+			return i18n.Error("LOCAL_RESPONSE_PARSE_FAILED", "path", path, "status", resp.StatusCode, "err", err)
 		}
 	}
 	if len(errs.Errors) > 0 {
@@ -260,7 +264,7 @@ func (a *Admin) post(ctx context.Context, path string, body any, response any) e
 	}
 	if response != nil {
 		if err := json.Unmarshal(raw, response); err != nil {
-			return fmt.Errorf("%s: 応答を読めない: %w", path, err)
+			return i18n.Error("LOCAL_RESPONSE_READ_FAILED", "path", path, "err", err)
 		}
 	}
 	return nil

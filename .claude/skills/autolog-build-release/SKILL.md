@@ -71,9 +71,16 @@ exe のアイコンは `cmd/autolog/assets/autolog.ico`（`src/tools/make_window
 
 - **`[Code]` に処理を足さない。** 呼ぶのは `autostart stop`・`setup detect`・`setup apply --input`・`autostart unregister` の4つだけ。
   `src/tools/__tests__/windows_installer.test.mjs` が、呼ぶサブコマンドの実在・画面が渡すキーを `setup apply` が読むこと・
-  `[Code]` に schtasks や DB が無いこと・パスワードをコマンドラインに載せないこと・日英の文言がそろうことを見張る
+  `[Code]` に schtasks や DB が無いこと・パスワードをコマンドラインに載せないこと・7言語の文言がそろうことを見張る
 - **画面の値はファイルで渡す**（`{tmp}` に書き、`setup apply` が読んだら消す）。コマンドラインはプロセスの一覧から見える
 - **`.iss` は BOM 付きの UTF-8。** BOM が無いと ISCC が ANSI と読んで日本語の文言が化ける
+- **言語は gkill のインストーラーと同じ7言語**（`[Languages]` は en・ja・zh・ko・es・fr・de の順。先頭が英語なのは
+  `LanguageDetectionMethod=uilanguage` で当たらなかったときに選ばれるため）。中国語（簡体）は Inno Setup に同梱が無いので
+  `src/installer/windows/languages/ChineseSimplified.isl`（gkill と同じ非公式訳。取得元はファイルの先頭）を使う。
+  `[CustomMessages]` は7言語で同じキー・同じ `%1` `%2` `%n` にする。文言を足すときは7言語とも足す
+- **画面の言語は入力のファイルの `language`（`ActiveLanguage`）で `setup apply` へ渡す。** `setup apply` は誤りをその言語で返し、
+  `config.env` に `AUTOLOG_LANGUAGE` が**無いときだけ**書く（空の値も利用者の選択として残す。入れ直し・修復で戻さない）。
+  テストは `internal/setup/language_test.go`。`/INPUTFILE=` の無人の試験では渡したファイルのまま（`language` を足さない）
 - **試すときは隠し引数で本番と分ける**（`/AUTOLOGHOME=`・`/TASKPREFIX=`・`/INPUTFILE=`。使い方は `.iss` の先頭）。
   アンインストーラーには入れたときの引数が渡らないので、記録の置き場とタスク名の接頭辞は HKCU のレジストリに残して使う。
   Git Bash から `/VERYSILENT` などを渡すとパスに書き換えられるので、PowerShell から起動する
