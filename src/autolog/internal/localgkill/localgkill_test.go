@@ -465,6 +465,129 @@ func TestLinkDefaultsPrefixFromMainUser(t *testing.T) {
 	}
 }
 
+// gkillHomeAutoUser は、gkill の書き方（「$GKILL_HOME/datas/<利用者>/<ファイル>」）の書き込み先を持つ端末別の利用者を用意する。
+// contents は種別ごとのファイルの中身（nil は空のファイル、キーが無い種別はファイルを作らない）。
+// makeDir が false ならフォルダも作らない。gkill のホームとして使う一時フォルダを返す。
+func gkillHomeAutoUser(t *testing.T, api *fakeAPI, contents map[string][]byte, makeDir bool) string {
+	t.Helper()
+	home := t.TempDir()
+	user := "testuser_auto_Laptop"
+	api.sc.Accounts = append(api.sc.Accounts, &Account{UserID: user, IsEnable: true})
+	dir := filepath.Join(home, "datas", user)
+	if makeDir {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, auto := range AutoReps {
+		if content, ok := contents[auto.Type]; ok {
+			if err := os.WriteFile(filepath.Join(dir, auto.GkillFile), content, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		api.sc.Repositories = append(api.sc.Repositories, &Repository{
+			ID: "id-" + auto.Type, UserID: user, Device: "TestServer", Type: auto.Type,
+			File: "$GKILL_HOME/datas/" + user + "/" + auto.GkillFile, UseToWrite: true, IsEnable: true,
+		})
+	}
+	return home
+}
+
+// gkill の rep の場所が「$GKILL_HOME/…」の形でも、gkill のホームで展開してファイルを見て付け替える。
+// gkill へ書き戻す場所は「$GKILL_HOME/…」の形のまま。
+func TestLinkExpandsGkillHome(t *testing.T) {
+	api := newFakeAPI(t, quickUser())
+	home := gkillHomeAutoUser(t, api, map[string][]byte{"timeis": nil, "urlog": nil, "kmemo": nil, "tag": nil}, true)
+	req := linkRequest()
+	req.GkillHome = home
+
+	result, err := Link(context.Background(), api, req)
+	if err != nil {
+		t.Fatalf("Link: %v", err)
+	}
+	dir := filepath.Join(home, "datas", "testuser_auto_Laptop")
+	for _, rep := range api.repsOf("testuser_auto_Laptop") {
+		want := "$GKILL_HOME/datas/testuser_auto_Laptop/" + autoRepOf(t, rep.Type).Prefix + "_Laptop.db"
+		if rep.File != want {
+			t.Errorf("%s の書き込み先 = %s, want %s", rep.Type, rep.File, want)
+		}
+		if _, err := os.Stat(filepath.Join(dir, filepath.Base(want))); err != nil {
+			t.Errorf("付け替え先のファイルが gkill のホームに無い: %v", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "TimeIs.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("使われなくなった TimeIs.db が残っている: %v", err)
+	}
+	// 既定の利用者の rep も gkill の書き方のまま。autolog が使うスクリーンショットのフォルダは展開した場所。
+	for _, rep := range api.repsOf("testuser") {
+		if !strings.HasPrefix(rep.File, "$GKILL_HOME/datas/testuser_auto_Laptop/") {
+			t.Errorf("既定の利用者の rep = %s", rep.File)
+		}
+	}
+	if want := filepath.Join(dir, "AutoScreenshot_Laptop"); result.ScreenshotDir != want {
+		t.Errorf("ScreenshotDir = %s, want %s", result.ScreenshotDir, want)
+	}
+	if info, err := os.Stat(result.ScreenshotDir); err != nil || !info.IsDir() {
+		t.Errorf("スクリーンショットのフォルダが無い: %v", err)
+	}
+}
+
+// 「$GKILL_HOME/…」の形でも、中身のある書き込み先は付け替えない（記録が見えなくなるため）。
+func TestLinkKeepsFilledRepUnderGkillHome(t *testing.T) {
+	api := newFakeAPI(t, quickUser())
+	content := []byte("SQLite format 3")
+	home := gkillHomeAutoUser(t, api, map[string][]byte{"timeis": content}, true)
+	req := linkRequest()
+	req.GkillHome = home
+
+	if _, err := Link(context.Background(), api, req); err != nil {
+		t.Fatalf("Link: %v", err)
+	}
+	dir := filepath.Join(home, "datas", "testuser_auto_Laptop")
+	for _, rep := range api.repsOf("testuser_auto_Laptop") {
+		if rep.Type == "timeis" && rep.File != "$GKILL_HOME/datas/testuser_auto_Laptop/TimeIs.db" {
+			t.Errorf("中身のある TimeIs.db を付け替えた: %s", rep.File)
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "TimeIs.db")); err != nil || string(got) != string(content) {
+		t.Errorf("TimeIs.db の中身が変わった: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "AutoTimeIs_Laptop.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("中身のある書き込み先の隣に AutoTimeIs_Laptop.db を作った: %v", err)
+	}
+}
+
+// 展開した場所のフォルダが無い書き込み先（gkill が利用者を作ったときの形ではない）は、付け替えもファイル作りもしない。
+func TestLinkLeavesRepWithMissingFolder(t *testing.T) {
+	api := newFakeAPI(t, quickUser())
+	home := gkillHomeAutoUser(t, api, nil, false)
+	req := linkRequest()
+	req.GkillHome = home
+
+	result, err := Link(context.Background(), api, req)
+	if err != nil {
+		t.Fatalf("Link: %v", err)
+	}
+	if !slices.Equal(api.calls, []string{"get_server_configs"}) {
+		t.Errorf("calls = %v（フォルダの無い書き込み先を書き換えた）", api.calls)
+	}
+	if result.ScreenshotDir != "" {
+		t.Errorf("ScreenshotDir = %s", result.ScreenshotDir)
+	}
+	if _, err := os.Stat(filepath.Join(home, "datas")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("gkill のホームにフォルダを作った: %v", err)
+	}
+}
+
+func autoRepOf(t *testing.T, typ string) AutoRep {
+	t.Helper()
+	i := slices.IndexFunc(AutoReps, func(a AutoRep) bool { return a.Type == typ })
+	if i < 0 {
+		t.Fatalf("autolog が書かない種別: %s", typ)
+	}
+	return AutoReps[i]
+}
+
 // 使われなくなったファイルでも、中身があるものと、まだどれかの rep が指すものは消さない。
 func TestRemoveLeftoversKeepsUsedFiles(t *testing.T) {
 	dir := t.TempDir()
@@ -478,7 +601,7 @@ func TestRemoveLeftoversKeepsUsedFiles(t *testing.T) {
 	}
 	all := []*Repository{{UserID: "testuser", Type: "kmemo", File: shared}}
 
-	removeLeftovers([]string{empty, filled, shared, filepath.Join(dir, "Missing.db")}, all)
+	removeLeftovers([]string{empty, filled, shared, filepath.Join(dir, "Missing.db")}, all, newPathExpander(""))
 
 	if _, err := os.Stat(empty); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("空で使われていない %s が残っている: %v", empty, err)

@@ -62,6 +62,10 @@ type LinkRequest struct {
 	MainUser string
 	// ResetPassword は、利用者が既にいてもパスワードを決め直すか（autolog の手元にパスワードが無いとき）。
 	ResetPassword bool
+	// GkillHome は同じ PC の gkill のホーム。gkill は rep の場所を「$GKILL_HOME/datas/…」の形で持ち、
+	// 使うときに自分のホームで展開する。autolog のプロセスには GKILL_HOME が無いので、ファイルを見る前にこれで展開する。
+	// 空なら gkill の既定のホーム（利用者のホームの gkill）。
+	GkillHome string
 
 	// NewPassword はテストで差し替える。nil なら乱数。
 	NewPassword func() (string, error)
@@ -152,8 +156,9 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	}
 
 	// 2. 書き込み先の付け替え
+	expand := newPathExpander(req.GkillHome)
 	autoReps := repsOf(sc.Repositories, result.AutoUser)
-	targets, leftovers, notes, err := renameWriteReps(autoReps, device)
+	targets, leftovers, notes, err := renameWriteReps(autoReps, device, expand)
 	if err != nil {
 		return result, err
 	}
@@ -162,7 +167,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 		if err := api.UpdateUserReps(ctx, result.AutoUser, autoReps); err != nil {
 			return result, i18n.Error("LOCAL_AUTO_USER_REPS_FAILED", "user", result.AutoUser, "err", err)
 		}
-		removeLeftovers(leftovers, sc.Repositories)
+		removeLeftovers(leftovers, sc.Repositories, expand)
 	}
 
 	// 3. パスワード
@@ -196,7 +201,9 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	if len(targets) == 0 {
 		return result, nil
 	}
-	result.ScreenshotDir = filepath.Join(filepath.Dir(targets[0].File), ScreenshotRepPrefix+"_"+device)
+	// rep には gkill の書き方（$GKILL_HOME の形）のまま書き、autolog が使う場所（設定に書く）は展開したものにする。
+	screenshotRepDir := sibling(targets[0].File, ScreenshotRepPrefix+"_"+device)
+	result.ScreenshotDir = expand(screenshotRepDir)
 	if err := os.MkdirAll(result.ScreenshotDir, 0o755); err != nil {
 		return result, i18n.Error("LOCAL_SCREENSHOT_DIR_CREATE_FAILED", "path", result.ScreenshotDir, "err", err)
 	}
@@ -206,9 +213,9 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 	}
 	mainReps := repsOf(sc.Repositories, result.MainUser)
 	added := false
-	for _, target := range append(targets, &Repository{Type: "directory", File: result.ScreenshotDir}) {
+	for _, target := range append(targets, &Repository{Type: "directory", File: screenshotRepDir}) {
 		name := repName(target.File)
-		if covered := coveringRep(mainReps, target); covered != nil {
+		if covered := coveringRep(mainReps, target, expand); covered != nil {
 			result.Notes = append(result.Notes, i18n.M("LOCAL_NOTE_REP_EXISTS", "user", result.MainUser, "rep", firstNonEmpty(covered.RepName, repName(covered.File))))
 			continue
 		}
@@ -239,7 +246,10 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 // renameWriteReps は端末別の利用者の書き込み先のうち、gkill が作ったまま空のものを「Auto<種別>_<端末名>.db」へ付け替える
 // （reps の中身を書き換える）。既定の利用者に見せる rep の元（名前が Auto で始まるもの）と、
 // 付け替えで使われなくなった元のファイル（leftovers。空なら付け替えていない）を返す。
-func renameWriteReps(reps []*Repository, device string) (targets []*Repository, leftovers []string, notes []string, err error) {
+//
+// rep の場所は gkill の書き方（「$GKILL_HOME/datas/…」）のまま読み書きし、ファイルの有無と中身を見るときだけ expand で展開する。
+// 展開した場所のフォルダが無いもの（gkill が利用者を作ったときの形ではない）は、記録がどこか別にあるかもしれないので触らない。
+func renameWriteReps(reps []*Repository, device string, expand pathExpander) (targets []*Repository, leftovers []string, notes []string, err error) {
 	for _, auto := range AutoReps {
 		want := auto.Prefix + "_" + device + ".db"
 		var write *Repository
@@ -254,11 +264,12 @@ func renameWriteReps(reps []*Repository, device string) (targets []*Repository, 
 			continue
 		}
 		base := filepath.Base(write.File)
+		real := expand(write.File)
 		switch {
 		case strings.EqualFold(base, want):
-		case strings.EqualFold(base, auto.GkillFile) && isEmptyOrMissing(write.File):
-			newFile := filepath.Join(filepath.Dir(write.File), want)
-			if err := createEmpty(newFile); err != nil {
+		case strings.EqualFold(base, auto.GkillFile) && isDir(filepath.Dir(real)) && isEmptyOrMissing(real):
+			newFile := sibling(write.File, want)
+			if err := createEmpty(expand(newFile)); err != nil {
 				return nil, nil, nil, err
 			}
 			leftovers = append(leftovers, write.File)
@@ -278,12 +289,13 @@ func renameWriteReps(reps []*Repository, device string) (targets []*Repository, 
 // 空のまま（gkill が作っただけ）で、どの利用者の rep もまだ指していないものだけを消す。
 // all は付け替えた後の全利用者の rep（端末別の利用者の rep は renameWriteReps がその場で書き換えている）。
 // 消せなくても（gkill が開いたままなど）害は無いので、誤りにしない。
-func removeLeftovers(leftovers []string, all []*Repository) {
+func removeLeftovers(leftovers []string, all []*Repository, expand pathExpander) {
 	for _, path := range leftovers {
-		if !isEmptyFile(path) || slices.ContainsFunc(all, func(r *Repository) bool { return r != nil && samePath(r.File, path) }) {
+		real := expand(path)
+		if !isEmptyFile(real) || slices.ContainsFunc(all, func(r *Repository) bool { return r != nil && samePath(r.File, path, expand) }) {
 			continue
 		}
-		_ = os.Remove(path)
+		_ = os.Remove(real)
 	}
 }
 
@@ -325,16 +337,16 @@ func DefaultMainUser(accounts []*Account, autoPrefix string) string {
 }
 
 // coveringRep は rep の並び reps のうち、target と同じファイルを指すもの（パターンで覆うものを含む）を返す。
-func coveringRep(reps []*Repository, target *Repository) *Repository {
+func coveringRep(reps []*Repository, target *Repository, expand pathExpander) *Repository {
 	for _, rep := range reps {
 		if rep.Type != target.Type {
 			continue
 		}
-		if samePath(rep.File, target.File) {
+		if samePath(rep.File, target.File, expand) {
 			return rep
 		}
-		pattern := filepath.ToSlash(strings.ToLower(filepath.Clean(os.ExpandEnv(rep.File))))
-		if ok, err := filepath.Match(pattern, filepath.ToSlash(strings.ToLower(filepath.Clean(target.File)))); err == nil && ok {
+		pattern := filepath.ToSlash(strings.ToLower(expand(rep.File)))
+		if ok, err := filepath.Match(pattern, filepath.ToSlash(strings.ToLower(expand(target.File)))); err == nil && ok {
 			return rep
 		}
 	}
@@ -383,8 +395,49 @@ func createEmpty(path string) error {
 	return f.Close()
 }
 
-func samePath(a string, b string) bool {
-	return strings.EqualFold(filepath.Clean(os.ExpandEnv(a)), filepath.Clean(os.ExpandEnv(b)))
+func samePath(a string, b string, expand pathExpander) bool {
+	return strings.EqualFold(expand(a), expand(b))
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// sibling は path と同じフォルダの name を返す。区切りと「$GKILL_HOME」などの書き方は path のまま残す
+// （gkill へ書き戻す rep の場所を、gkill の書き方から変えないため）。
+func sibling(path string, name string) string {
+	return strings.TrimSuffix(path, filepath.Base(path)) + name
+}
+
+// pathExpander は gkill の rep の場所（「$GKILL_HOME/…」「$HOME/…」の形を含む）を、ファイルを見られる場所にする。
+type pathExpander func(string) string
+
+// newPathExpander は gkill と同じ展開をする。gkill は起動時に GKILL_HOME を自分のホームにして os.ExpandEnv するが、
+// autolog のプロセスにはその変数が無いので、ホームを渡して置き換える。gkillHome が空なら gkill の既定（$HOME/gkill）。
+// HOME が無い環境（Windows の既定）では利用者のホームを使う。
+func newPathExpander(gkillHome string) pathExpander {
+	userHome := os.Getenv("HOME")
+	if userHome == "" {
+		userHome, _ = os.UserHomeDir()
+	}
+	if strings.TrimSpace(gkillHome) == "" && userHome != "" {
+		gkillHome = filepath.Join(userHome, "gkill")
+	}
+	return func(path string) string {
+		if path == "" {
+			return ""
+		}
+		return filepath.Clean(os.Expand(path, func(name string) string {
+			switch name {
+			case "GKILL_HOME":
+				return gkillHome
+			case "HOME":
+				return userHome
+			}
+			return os.Getenv(name)
+		}))
+	}
 }
 
 func firstNonEmpty(values ...string) string {
@@ -455,6 +508,9 @@ func LinkAsAdmin(ctx context.Context, server *Server, endpoint Endpoint, login A
 		return result, reset, err
 	}
 	defer admin.Logout(context.WithoutCancel(ctx))
+	if req.GkillHome == "" {
+		req.GkillHome = server.Home
+	}
 	result, err = Link(ctx, admin, req)
 	return result, reset, err
 }
