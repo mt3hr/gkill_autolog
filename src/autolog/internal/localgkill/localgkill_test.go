@@ -49,7 +49,7 @@ func TestResetPasswordRejectsOtherUser(t *testing.T) {
 	}
 }
 
-// fakeAPI は gkill の管理者の API の偽物。呼ばれた順を calls に残す。
+// fakeAPI は gkill の管理者の API のモック。呼ばれた順を calls に残す。
 type fakeAPI struct {
 	sc       *ServerConfig
 	calls    []string
@@ -71,7 +71,7 @@ func newFakeAPI(t *testing.T, accounts ...*Account) *fakeAPI {
 
 func (f *fakeAPI) ServerConfig(context.Context) (*ServerConfig, error) {
 	f.calls = append(f.calls, "get_server_configs")
-	// 呼ぶ側が書き換えても偽物の状態が変わらないよう、写しを返す。
+	// 呼ぶ側が書き換えてもモックの状態が変わらないよう、コピーを返す。
 	copied := &ServerConfig{EnableThisDevice: true, Device: f.sc.Device}
 	for _, a := range f.sc.Accounts {
 		c := *a
@@ -162,7 +162,7 @@ func linkRequest() LinkRequest {
 	}
 }
 
-// 初回: 利用者を作り、書き込み先を Auto の名前へ付け替え、パスワードを決め、既定の利用者に読み取り専用の rep を足す。
+// 初回: 利用者を作り、書き込み先を Auto の名前へ付け替え、パスワードを決め、デフォルトの利用者に読み取り専用の rep を足す。
 func TestLinkCreatesAutoUserAndReadOnlyReps(t *testing.T) {
 	api := newFakeAPI(t, &Account{UserID: "admin", IsAdmin: true, IsEnable: true}, quickUser())
 	existing := &Repository{ID: "keep", UserID: "testuser", Type: "kmemo", File: `C:\data\testuser\Kmemo.db`, UseToWrite: true, IsEnable: true}
@@ -204,7 +204,7 @@ func TestLinkCreatesAutoUserAndReadOnlyReps(t *testing.T) {
 			t.Errorf("付け替え先のファイルが無い: %v", err)
 		}
 	}
-	// 付け替えて使われなくなった gkill の既定のファイル（空）は消す。付け替えない種別のファイルは残す。
+	// 付け替えて使われなくなった gkill のデフォルトのファイル（空）は消す。付け替えない種別のファイルは残す。
 	autoDir := filepath.Join(api.userDir, "testuser_auto_Laptop")
 	for _, name := range []string{"TimeIs.db", "URLog.db", "Kmemo.db", "Tag.db"} {
 		if _, err := os.Stat(filepath.Join(autoDir, name)); !errors.Is(err, os.ErrNotExist) {
@@ -215,7 +215,7 @@ func TestLinkCreatesAutoUserAndReadOnlyReps(t *testing.T) {
 		t.Errorf("付け替えない Mi.db を消した: %v", err)
 	}
 
-	// 既定の利用者: 既存の rep は残り、Auto で始まる読み取り専用の rep が5つ（4種別＋スクリーンショット）増える。
+	// デフォルトの利用者: 既存の rep は残り、Auto で始まる読み取り専用の rep が5つ（4種別＋スクリーンショット）増える。
 	main := api.repsOf("testuser")
 	if !slices.ContainsFunc(main, func(r *Repository) bool { return r.ID == "keep" }) {
 		t.Error("既存の rep を消した")
@@ -243,7 +243,7 @@ func TestLinkCreatesAutoUserAndReadOnlyReps(t *testing.T) {
 	}
 }
 
-// 2回目: 何も作らず、パスワードも決め直さず、rep も足さない。
+// 2回目: 何も作らず、パスワードも再設定せず、rep も足さない。
 func TestLinkIsIdempotent(t *testing.T) {
 	api := newFakeAPI(t, quickUser())
 	if _, err := Link(context.Background(), api, linkRequest()); err != nil {
@@ -267,7 +267,7 @@ func TestLinkIsIdempotent(t *testing.T) {
 	}
 }
 
-// 頼まれたら、既にいる利用者のパスワードを API で決め直す。
+// 頼まれたら、既にいる利用者のパスワードを API で再設定する。
 func TestLinkResetsPasswordWhenAsked(t *testing.T) {
 	api := newFakeAPI(t, quickUser())
 	if _, err := Link(context.Background(), api, linkRequest()); err != nil {
@@ -286,7 +286,7 @@ func TestLinkResetsPasswordWhenAsked(t *testing.T) {
 	}
 }
 
-// 途中（既定の利用者へ rep を足すところ）で失敗しても、やり直せば最後まで進む。
+// 途中（デフォルトの利用者へ rep を足すところ）で失敗しても、やり直せば最後まで進む。
 func TestLinkRecoversAfterFailure(t *testing.T) {
 	api := newFakeAPI(t, quickUser())
 	api.failReps = true
@@ -310,7 +310,7 @@ func TestLinkRecoversAfterFailure(t *testing.T) {
 	}
 }
 
-// 中身のある書き込み先（手で入れた環境の端末別の利用者）は付け替えず、既定の利用者にも足さない。
+// 中身のある書き込み先（手動で入れた環境の端末別の利用者）は付け替えず、デフォルトの利用者にも足さない。
 func TestLinkLeavesManualAutoUserAlone(t *testing.T) {
 	api := newFakeAPI(t, quickUser(), &Account{UserID: "testuser_auto_Laptop", IsEnable: true})
 	dir := filepath.Join(api.userDir, "testuser_auto_Laptop")
@@ -331,11 +331,11 @@ func TestLinkLeavesManualAutoUserAlone(t *testing.T) {
 		t.Errorf("calls = %v", api.calls)
 	}
 	if result.ScreenshotDir != "" || len(api.repsOf("testuser")) != 0 {
-		t.Errorf("手で入れた利用者に rep を足した: %+v", result)
+		t.Errorf("手動で入れた利用者に rep を足した: %+v", result)
 	}
 }
 
-// 既定の利用者が同じファイルを（パターンで）覆う rep を持っていれば足さない。
+// デフォルトの利用者が同じファイルを（パターンで）含む rep を持っていれば足さない。
 func TestLinkSkipsCoveredReps(t *testing.T) {
 	api := newFakeAPI(t, quickUser())
 	api.sc.Repositories = append(api.sc.Repositories, &Repository{
@@ -351,7 +351,7 @@ func TestLinkSkipsCoveredReps(t *testing.T) {
 		}
 	}
 	if count != 1 {
-		t.Errorf("timeis の rep = %d 件, want 1（パターンで覆われているのに足した）", count)
+		t.Errorf("timeis の rep = %d 件, want 1（パターンに一致するのに足した）", count)
 	}
 }
 
@@ -363,9 +363,9 @@ func TestDefaultMainUser(t *testing.T) {
 		want     string
 	}{
 		{"パスワードなしの利用者が1人", []*Account{{UserID: "admin", IsAdmin: true, IsEnable: true}, quickUser(), {UserID: "testuser2", IsEnable: true}}, "testuser"},
-		{"印が無ければ一般の利用者が1人", []*Account{{UserID: "testuser", IsEnable: true}}, "testuser"},
+		{"パスワードなしの利用者がいなければ一般の利用者が1人", []*Account{{UserID: "testuser", IsEnable: true}}, "testuser"},
 		{"端末別の利用者は数えない", []*Account{{UserID: "testuser", IsEnable: true}, {UserID: "testuser_auto_PC", IsEnable: true}}, "testuser"},
-		{"決め直し待ちは自動ログインの対象にしない", []*Account{{UserID: "testuser", IsEnable: true, AllowPasswordlessLocalLogin: true, PasswordResetToken: &token}, {UserID: "testuser2", IsEnable: true}}, ""},
+		{"再設定待ちは自動ログインの対象にしない", []*Account{{UserID: "testuser", IsEnable: true, AllowPasswordlessLocalLogin: true, PasswordResetToken: &token}, {UserID: "testuser2", IsEnable: true}}, ""},
 		{"一般の利用者が2人", []*Account{{UserID: "testuser", IsEnable: true}, {UserID: "testuser2", IsEnable: true}}, ""},
 		{"無効な利用者は数えない", []*Account{{UserID: "testuser", IsEnable: true}, {UserID: "testuser2"}}, "testuser"},
 	}
@@ -390,7 +390,7 @@ func TestLinkRejectsInvalidUserID(t *testing.T) {
 	}
 }
 
-// 運ぶときに mtime（撮影時刻）を保ち、書き終わっていないものは運ばない。
+// 転送するときに mtime（撮影時刻）を保ち、書き終わっていないものは転送しない。
 func TestMoveScreenshotsKeepsModTime(t *testing.T) {
 	src, dst := t.TempDir(), t.TempDir()
 	now := time.Date(2024, 1, 2, 12, 0, 0, 0, time.Local)
@@ -415,18 +415,18 @@ func TestMoveScreenshotsKeepsModTime(t *testing.T) {
 	}
 	info, err := os.Stat(filepath.Join(dst, "2024-01", "old.webp"))
 	if err != nil {
-		t.Fatalf("運んでいない: %v", err)
+		t.Fatalf("転送していない: %v", err)
 	}
 	if !info.ModTime().Equal(old) {
 		t.Errorf("mtime = %v, want %v", info.ModTime(), old)
 	}
 	for _, name := range []string{"fresh.webp", "note.txt"} {
 		if _, err := os.Stat(filepath.Join(src, name)); err != nil {
-			t.Errorf("%s を運んだ: %v", name, err)
+			t.Errorf("%s を転送した: %v", name, err)
 		}
 	}
 
-	// 途中で止まった後: 運び先に同じものがあれば、元を消して済ませる。
+	// 途中で止まった後: 転送先に同じものがあれば、元を消して済ませる。
 	write("old.webp", old)
 	if moved, err := MoveScreenshots(src, dst, now); err != nil || moved != 1 {
 		t.Fatalf("再実行: moved = %d, err = %v", moved, err)
@@ -447,11 +447,11 @@ func TestImportScreenshotsCallsIDF(t *testing.T) {
 		t.Errorf("args = %v", args)
 	}
 	if _, err := s.ImportScreenshots(context.Background(), t.TempDir(), "", time.Now()); err == nil {
-		t.Error("運び先が空なのに成功した")
+		t.Error("転送先が空なのに成功した")
 	}
 }
 
-// 接頭辞を決めていなければ「<既定の利用者>_auto_」にする。
+// プレフィックスを決めていなければ「<デフォルトの利用者>_auto_」にする。
 func TestLinkDefaultsPrefixFromMainUser(t *testing.T) {
 	api := newFakeAPI(t, quickUser(), &Account{UserID: "testuser_auto_OldPC", IsEnable: true})
 	req := linkRequest()
@@ -518,10 +518,10 @@ func TestLinkExpandsGkillHome(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "TimeIs.db")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("使われなくなった TimeIs.db が残っている: %v", err)
 	}
-	// 既定の利用者の rep も gkill の書き方のまま。autolog が使うスクリーンショットのフォルダは展開した場所。
+	// デフォルトの利用者の rep も gkill の書き方のまま。autolog が使うスクリーンショットのフォルダは展開した場所。
 	for _, rep := range api.repsOf("testuser") {
 		if !strings.HasPrefix(rep.File, "$GKILL_HOME/datas/testuser_auto_Laptop/") {
-			t.Errorf("既定の利用者の rep = %s", rep.File)
+			t.Errorf("デフォルトの利用者の rep = %s", rep.File)
 		}
 	}
 	if want := filepath.Join(dir, "AutoScreenshot_Laptop"); result.ScreenshotDir != want {

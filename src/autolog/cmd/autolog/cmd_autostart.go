@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// guiExeName は窓なしの exe。タスクはこちらを起動する。
+// guiExeName はウィンドウなしの exe。タスクはこちらを起動する。
 const guiExeName = "autologw.exe"
 
 type autostartFlags struct {
@@ -29,8 +29,8 @@ func newAutostartCmd() *cobra.Command {
 		Use:   "autostart",
 		Short: "autolog のタスク（ログオン時の常駐・毎日の取り込み）を扱う（Windows。register / unregister / start / stop）",
 	}
-	cmd.PersistentFlags().StringVar(&flags.prefix, "task_prefix", autostart.DefaultPrefix, "タスク名の接頭辞（試験では別の接頭辞にする）")
-	cmd.PersistentFlags().StringVar(&flags.exe, "exe", "", "タスクが起動する autologw.exe（既定はこの exe の隣）")
+	cmd.PersistentFlags().StringVar(&flags.prefix, "task_prefix", autostart.DefaultPrefix, "タスク名のプレフィックス（試験では別のプレフィックスにする）")
+	cmd.PersistentFlags().StringVar(&flags.exe, "exe", "", "タスクが起動する autologw.exe（デフォルトはこの exe の隣）")
 
 	sub := func(use string, short string, run func(ctx context.Context, c *autostart.Controller, cfg *config.Config, out io.Writer) error) *cobra.Command {
 		return &cobra.Command{
@@ -91,7 +91,7 @@ func newAutostartController(cmd *cobra.Command, flags autostartFlags) (*autostar
 	if err != nil {
 		return nil, i18n.Error("CMD_CURRENT_USER_FAILED", "err", err)
 	}
-	// --home を明示したときだけタスクにも渡す（既定のホームならタスクの引数に書かない）。
+	// --home を明示したときだけタスクにも渡す（デフォルトのホームならタスクの引数に書かない）。
 	taskHome := ""
 	if cmd.Flags().Changed("home") {
 		taskHome = home
@@ -112,7 +112,7 @@ func newAutostartController(cmd *cobra.Command, flags autostartFlags) (*autostar
 	}, nil
 }
 
-// lockBusy はロックが別のプロセスに掴まれているかを返す。掴めたらすぐ放す。
+// lockBusy はロックが別のプロセスに取られているかを返す。取れたらすぐ解放する。
 func lockBusy(path string) bool {
 	if _, err := os.Stat(path); err != nil {
 		return false

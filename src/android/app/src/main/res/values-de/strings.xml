@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Deutsch（Sie。gkill 本体の de と揃える）。キーの説明は values/strings.xml（既定 = 英語）にある。
+<!-- Deutsch（Sie。gkill 本体の de と揃える）。キーの説明は values/strings.xml（デフォルト = 英語）にある。
      キーを足したら7ファイルに同時に足すこと。 -->
 <resources>
     <string name="service_channel_name">Erfassung des Aktivitätsprotokolls</string>

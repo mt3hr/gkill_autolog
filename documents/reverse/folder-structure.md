@@ -39,7 +39,7 @@ autolog/
 │   ├── cmd_tray.go         tray: collect と同じ収集をタスクトレイのアイコン付きで（Windows）
 │   ├── cmd_setup.go        setup detect / apply: インストーラーが呼ぶ
 │   ├── cmd_autostart.go    autostart: タスクの登録・削除・起動・停止（Windows）
-│   ├── output.go           窓なしの exe のログを日ごとのファイルへ向ける
+│   ├── output.go           ウィンドウなしの exe のログを日ごとのファイルへ出力する
 │   ├── assets/autolog.ico  exe とトレイのアイコン
 │   ├── cmd_import.go       import: 整理して gkill へ取り込む
 │   ├── cmd_screenshot.go   screenshot: 1枚撮る
@@ -51,11 +51,11 @@ autolog/
 │   ├── winapi/           Win32 API のラッパ
 │   ├── linuxapi/         Linux の収集（D-Bus・evdev・X11）
 │   ├── shot/             スクリーンショットの撮影と WebP 変換
-│   ├── ingest/           Chrome の受け口 (HTTP)。拡張から閲覧・再生を受け取る
-│   ├── inbox/            Android の受け口。収集アプリが置いた JSONL の取り込み
-│   ├── normalize/        生ログ → 提案。ルール処理の中核
+│   ├── ingest/           Chrome 拡張の受信サーバー (HTTP)。拡張から閲覧・再生を受け取る
+│   ├── inbox/            Android の受信フォルダ。収集アプリが置いた JSONL の取り込み
+│   ├── normalize/        生ログ → 書き込み候補。ルール処理の中心
 │   ├── gkillclient/      gkill の HTTP API クライアント。書き込みの制御もここ
-│   ├── ledger/           書き込み済み台帳
+│   ├── ledger/           書き込み履歴
 │   ├── proclock/         多重起動を防ぐ OS ファイルロック
 │   ├── setup/            インストーラーの処理の本体（調べる・設定を書く・つなぐ・タスクを整える）
 │   ├── autostart/        タスクスケジューラのタスク（Windows）
@@ -69,7 +69,7 @@ autolog/
 
 ### プラットフォーム別のファイル
 
-収集のロジックはビルドタグの無いファイルに置き、OS を叩く部分だけを分けています。
+収集のロジックはビルドタグの無いファイルに置き、OS を呼ぶ部分だけを分けています。
 `collect` は `platform_windows.go` / `platform_linux.go` / `platform_other.go`、
 `shot` は `capture_windows.go` / `capture_linux.go` / `capture_other.go` です。
 どちらも対応していないプラットフォームでは「収集しない」「撮らない」実装になります。
@@ -111,21 +111,21 @@ gkill への取り込みはしません。
 
 ```
 android/app/src/main/java/com/mt3hr/gkill_autolog/
-├── AutologApp.kt          Application。落ちたときの記録を crash.log に残す
+├── AutologApp.kt          Application。異常終了したときの記録を crash.log に残す
 ├── AutologService.kt      常駐して各収集を回す
 ├── MainActivity.kt        設定と権限付与の画面
 ├── BootReceiver.kt        再起動後の再開
-├── ExportReceiver.kt      外から書き出しをさせる受け口（取り込みの直前に叩かれる）
+├── ExportReceiver.kt      外部から書き出しをさせる入口（取り込みの直前に呼ばれる）
 ├── ManualRecording.kt     手動録音（画面のボタンと Tasker から）。60分ごとに区切る
-├── RecordingReceiver.kt   外から手動録音を操作させる受け口（Tasker が叩く。設定でオンのときだけ）
+├── RecordingReceiver.kt   外部から手動録音を操作させる入口（Tasker が呼ぶ。設定でオンのときだけ）
 ├── RecordingStopReceiver.kt  録音中の通知の「録音を停止」を受ける（外へは出さない）
-├── PhotoReceiver.kt       外から写真を撮らせる受け口（Tasker が叩く。設定でオンのときだけ）
+├── PhotoReceiver.kt       外部から写真を撮らせる入口（Tasker が呼ぶ。設定でオンのときだけ）
 ├── Config.kt              設定。端末名は config.env を優先する
-├── SharedStorage.kt       /sdcard/gkill_autolog の場所。写真の置き場は config.env で動かせる
+├── SharedStorage.kt       /sdcard/gkill_autolog の場所。写真の保存先は config.env で変えられる
 ├── collect/               各収集（アプリ利用・通知・メディア・システム・撮影・位置情報・録音）
-│                          録音は AudioRecorder.kt がマイクのただ1つの持ち主で、
+│                          録音は AudioRecorder.kt がマイクを扱うただ1つのクラスで、
 │                          定期録音（AudioCollector.kt）も手動録音もこれを通す。
-│                          CameraCapture.kt はカメラのただ1つの持ち主で、
+│                          CameraCapture.kt はカメラを扱うただ1つのクラスで、
 │                          ロック解除時の撮影（背面→前面）を受け持つ
 ├── export/                JSONL と GPX の書き出し
 ├── model/Event.kt         生ログの1件
@@ -149,12 +149,12 @@ chrome_ext/
 ├── options.html          送信先と共有トークンの設定画面
 ├── options.js
 ├── i18n.js               画面の文言を chrome.i18n で埋める
-├── _locales/             7言語の文言（en が既定）
-├── README.md             拡張の設計と落とし穴
+├── _locales/             7言語の文言（en がデフォルト）
+├── README.md             拡張の設計と注意点
 ├── background.test.mjs   Service Worker のテスト
 ├── content_media.test.mjs            計測のテスト
 ├── content_media_insecure.test.mjs   保護されていないページでの計測のテスト
-└── i18n.test.mjs         7言語の文言のキーと差し込みの揃い
+└── i18n.test.mjs         7言語の文言のキーとプレースホルダがそろっているか
 ```
 
 テストは Node の標準ランナーで動かします (`npm run test_chrome_ext`)。
@@ -172,7 +172,7 @@ installer/windows/
 ```
 
 処理は持たず、`autolog setup` と `autolog autostart` を呼ぶだけです（gkill 本体のインストーラーと同じ分け方）。
-BOM 付きの UTF-8・CRLF で保存します（`.gitattributes`）。BOM が無いと ISCC が日本語の文言を化けさせます。
+BOM 付きの UTF-8・CRLF で保存します（`.gitattributes`）。BOM が無いと ISCC が日本語の文言を文字化けさせます。
 ビルドは `npm run build_windows_installer`（`build/installer/` に組み立てる。追跡しない）。
 
 ## src/scripts — 運用スクリプト
@@ -197,7 +197,7 @@ BOM 付きの UTF-8・CRLF で保存します（`.gitattributes`）。BOM が無
 
 `.ps1` は UTF-8 (BOM 付き) で保存します。設定ファイルも同じです。
 BOM が無いと Windows PowerShell 5.1 が Shift_JIS として読み、
-日本語コメントの直後の行が黙って読み落とされます。
+日本語コメントの直後の行がエラーも出ずに読み落とされます。
 
 `.sh` は改行を LF に固定します（`.gitattributes`）。CRLF だと実行できません。
 Linux の収集をサービスではなく**ユーザーのユニット**にするのは、
@@ -232,15 +232,15 @@ Android 向けのつもりが Windows のバイナリ (MZ) になったことが
 リポジトリには入りません。
 
 ```
-$AUTOLOG_HOME/                既定は %LOCALAPPDATA%\gkill_autolog（Linux は $HOME/.gkill_autolog）
+$AUTOLOG_HOME/                デフォルトは %LOCALAPPDATA%\gkill_autolog（Linux は $HOME/.gkill_autolog）
 ├── raw.db                    生ログ（追記専用）
-├── ledger.db                 書き込み済み台帳
+├── ledger.db                 書き込み履歴
 ├── url_denylist.txt          URLog にしない URL のパターン
 ├── notification_denylist.txt Kmemo にしない通知のパターン
 ├── ingest_token.txt          Chrome 拡張との共有トークン
 ├── collect.lock              収集の多重起動防止（残っていても無害。消さなくてよい）
 ├── import.lock               取り込みの多重起動防止（同上）
-├── screenshots/              撮影した画像の置き場
+├── screenshots/              撮影した画像の保存先
 └── logs/                     実行ログ
 ```
 
@@ -261,15 +261,15 @@ Android では共有ストレージも使います。
 ```
 /sdcard/gkill_autolog/
 ├── config.env                設定（収集アプリと autolog の両方が読む）
-├── crash.log                 収集アプリが落ちたときの記録。設定画面にも末尾が出る
-├── audio/                    録った音声 (.m4a)。dvnf が AutoAudio へ運ぶ
+├── crash.log                 収集アプリが異常終了したときの記録。設定画面にも末尾が出る
+├── audio/                    録った音声 (.m4a)。dvnf が AutoAudio へ転送する
 ├── events/                   収集アプリが置く JSONL。autolog が読んで消す
-├── gpslog/                   日別の GPX。dvnf が GPSLogs へ運ぶ
-├── screenshots/              撮影した画像の置き場
-├── tpulr/                    ロック解除時に背面で撮った写真 (.jpg)。dvnf が TPULR へ運ぶ
-└── tpulf/                    ロック解除時に前面で撮った写真 (.jpg)。dvnf が TPULF へ運ぶ
+├── gpslog/                   日別の GPX。dvnf が GPSLogs へ転送する
+├── screenshots/              撮影した画像の保存先
+├── tpulr/                    ロック解除時に背面で撮った写真 (.jpg)。dvnf が TPULR へ転送する
+└── tpulf/                    ロック解除時に前面で撮った写真 (.jpg)。dvnf が TPULF へ転送する
 ```
 
 生ログと位置情報の本体は共有ストレージに置きません。
 アプリ専用領域の `autolog_raw.db` と `autolog_gps.db` にあります。
-共有ストレージは FUSE で、複数プロセスから SQLite を開くとロックが効かないためです。
+共有ストレージは FUSE で、複数プロセスから SQLite を開くとロックが働かないためです。

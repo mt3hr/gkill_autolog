@@ -7,20 +7,20 @@ import android.util.Log
 import com.mt3hr.gkill_autolog.collect.CameraCapture
 
 /**
- * 外から写真を撮らせるための受け口。Tasker から叩く。
+ * 外部から写真を撮らせるための入口。Tasker から呼ぶ。
  *
  *   am broadcast -a com.mt3hr.gkill_autolog.TAKE_PHOTO -n com.mt3hr.gkill_autolog/.PhotoReceiver
  *
  * 撮るカメラは設定（背面を撮る・前面を撮る）に従う。ロック解除時の撮影が
- * オフでも、この受け口を開けていれば撮れる。
+ * オフでも、この入口を有効にしていれば撮れる。
  *
- * **設定でオンにしていないと受け付けない（既定はオフ）。** 誰でも叩ける受け口なので、
+ * **設定でオンにしていないと受け付けない（デフォルトはオフ）。** 誰でも呼び出せる入口なので、
  * 入れただけで他のアプリがカメラを使える経路にしない。断ったときも撮ったときも、
  * 結果はトーストで見えるようにしてある（[CameraCapture]）。
  *
- * **ここから常駐を起こしてカメラを掴み直さない。** カメラ種別の前景サービスは
+ * **ここから常駐サービスを起動してカメラを使い始め直さない。** カメラ種別のフォアグラウンドサービスは
  * アプリが前に出ている間しか始められず、ブロードキャストが届くのはたいてい背景にいるとき。
- * 常駐が既に掴んでいるカメラで撮り、掴めていなければ理由をトーストに出して断る
+ * 常駐サービスが既に使っているカメラで撮り、使用中にできていなければ理由をトーストに出して断る
  * （[RecordingReceiver] と同じ）。
  *
  * intent-filter は付けない（[ExportReceiver] と同じ）。呼ぶ側にコンポーネント名を
@@ -37,7 +37,7 @@ class PhotoReceiver : BroadcastReceiver() {
         }
         Log.i(TAG, reply.message)
 
-        // am broadcast（順序付き）で叩いたときだけ結果を返す。Tasker の送り方は
+        // am broadcast（順序付き）で呼んだときだけ結果を返す。Tasker の送り方は
         // 順序付きにならず、そこで結果を書くとエラーがログに出る。
         if (isOrderedBroadcast) {
             setResult(if (reply.accepted) RESULT_ACCEPTED else RESULT_REFUSED, reply.message, null)

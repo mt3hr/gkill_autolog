@@ -5,7 +5,7 @@
 # systemd のタイマー (install_units.sh) と、gkill の同期スクリプトから呼ぶ。
 #
 # 使い方:
-#   run_import.sh                 上限時刻は autolog の既定（直近の午前4時）
+#   run_import.sh                 上限時刻は autolog のデフォルト（直近の午前4時）
 #   run_import.sh --until-now     「いま」の少し手前まで
 #   run_import.sh --dry-run       書き込まずに内容だけ出す
 #
@@ -43,7 +43,7 @@ autolog_load_env "$env_file"
 set -- import $parsed
 
 # --dry-run が付いていなければ、書き込みに使うパスワードを確かめる。
-# 設定漏れのまま取り込みが静かに失敗し続けるのを防ぐ。
+# 設定漏れのまま気づかれないまま取り込みが失敗し続けるのを防ぐ。
 case " $parsed " in
     *" --dry-run "*) ;;
     *)

@@ -3,13 +3,13 @@
 // サブコマンド:
 //
 //	collect     常駐して操作ログを収集し、Chrome 拡張・Android からの受信も行う
-//	tray        collect と同じ収集を、タスクトレイに常駐して窓なしで行う（Windows）
+//	tray        collect と同じ収集を、タスクトレイに常駐してウィンドウなしで行う（Windows）
 //	screenshot  スクリーンショットを1枚撮影して保存する
 //	import      生ログを整理してこの端末の gkill へ取り込む
 //	status      生ログの蓄積状況と処理カーソルを表示する
-//	version     版を表示する
+//	version     バージョンを表示する
 //
-// 同じ cmd/autolog を -H windowsgui で作ったものが autologw.exe（窓なし）。
+// 同じ cmd/autolog を -H windowsgui で作ったものが autologw.exe（ウィンドウなし）。
 // タスクとトレイはそちらを使う。
 package main
 
@@ -56,7 +56,7 @@ func main() {
 		},
 	}
 	rootCmd.PersistentFlags().StringVar(&home, "home", "",
-		"記録の置き場（"+config.EnvHome+" より優先する）。タスクの XML には環境変数を書けないため")
+		"記録の保存先（"+config.EnvHome+" より優先する）。タスクの XML には環境変数を書けないため")
 
 	rootCmd.AddCommand(
 		newCollectCmd(),
@@ -81,7 +81,7 @@ func main() {
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "版を表示する",
+		Short: "バージョンを表示する",
 		Run: func(cmd *cobra.Command, _ []string) {
 			fmt.Fprintln(cmd.OutOrStdout(), version)
 		},

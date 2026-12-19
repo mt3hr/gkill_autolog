@@ -1,16 +1,16 @@
 // Package inbox は共有ディレクトリに置かれた JSONL の生ログを raw.db へ取り込む
-// （**Android の受け口**。Chrome 拡張からの HTTP 受け取りは ingest が担う）。
+// （**Android の受信フォルダ**。Chrome 拡張からの HTTP 受け取りは ingest が担う）。
 //
 // Android では収集アプリと autolog が別のアプリで、共有ストレージ (/sdcard) 経由でしか
 // 受け渡せない。共有ストレージは FUSE で、複数プロセスから SQLite を開くと
-// ファイルロックが期待どおりに効かない。そこでアプリ側は追記専用の JSONL を書き、
+// ファイルロックが期待どおりに働かない。そこでアプリ側は追記専用の JSONL を書き、
 // autolog がそれを読んで自分の raw.db へ入れる。
 //
 // アプリは書きかけを .jsonl.tmp に作り、書き終えてから .jsonl へ rename する。
 // autolog は .jsonl だけを読むので、途中まで書かれた行を読むことがない。
 package inbox
 
-// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"bufio"
@@ -34,7 +34,7 @@ import (
 const FileExtension = ".jsonl"
 
 // maxLineBytes は1行の上限。通知本文やウィンドウタイトルが入るが、
-// 1行が極端に長い場合は壊れたファイルとみなす。
+// 1行が極端に長い場合は不正なファイルとみなす。
 const maxLineBytes = 1 << 20
 
 // Stats は取り込み結果。
@@ -51,7 +51,7 @@ type Stats struct {
 
 // Options は取り込みの設定。
 type Options struct {
-	// Dir は JSONL の置き場。
+	// Dir は JSONL の保存先。
 	Dir string
 	// AllowedDevices は受け付ける端末名。空ならどの端末でも受け付ける。
 	AllowedDevices []rawlog.Device
@@ -63,8 +63,8 @@ type Options struct {
 
 // Ingest は Dir の JSONL をすべて raw.db へ取り込む。
 //
-// 取り込めたファイルは消す。raw_event は (device, event_id) で重複を弾くので、
-// 消す前に落ちて同じファイルを二度読んでも二重登録にならない。
+// 取り込めたファイルは消す。raw_event は (device, event_id) で重複を除外するので、
+// 消す前に異常終了して同じファイルを二度読んでも二重登録にならない。
 func Ingest(ctx context.Context, store *rawlog.Store, opts Options, logger *slog.Logger) (Stats, error) {
 	var stats Stats
 	if opts.Dir == "" {
@@ -88,7 +88,7 @@ func Ingest(ctx context.Context, store *rawlog.Store, opts Options, logger *slog
 		names = append(names, entry.Name())
 	}
 	// 古い順に入れる。raw_event の並びは start_time で決まるので順序は本質ではないが、
-	// 途中で失敗したときに残るファイルを新しい方へ寄せておく。
+	// 途中で失敗したときに残るファイルを新しいものだけにしておく。
 	slices.Sort(names)
 
 	for _, name := range names {
@@ -96,8 +96,8 @@ func Ingest(ctx context.Context, store *rawlog.Store, opts Options, logger *slog
 
 		events, read, skipped, err := readFile(path, opts, logger)
 		if err != nil {
-			// 1つ壊れていても他は取り込む。壊れたファイルは消さずに残す。
-			logger.Error("受け口のファイルを読めなかった", "path", path, "error", err)
+			// 1つ正しく読めなくても他は取り込む。読めないファイルは消さずに残す。
+			logger.Error("受信フォルダのファイルを読めなかった", "path", path, "error", err)
 			continue
 		}
 		stats.Files++
@@ -117,13 +117,13 @@ func Ingest(ctx context.Context, store *rawlog.Store, opts Options, logger *slog
 			// 受け付けなかった行が残っている。ここで消すとその生ログが恒久に
 			// 失われるので、ファイルは残す。原因（端末名の設定やスキーマ）を
 			// 直せば次回の取り込みで残りも入り、そのとき消える。
-			// 取り込み済みの行は (device, event_id) の重複として弾かれる。
+			// 取り込み済みの行は (device, event_id) の重複として除外される。
 			logger.Warn("受け付けなかった行があるためファイルを残す",
 				"path", path, "skipped", skipped)
 			continue
 		}
 		if err := os.Remove(path); err != nil {
-			// 消せなくても取り込みは済んでいる。次回は重複として弾かれる。
+			// 消せなくても取り込みは済んでいる。次回は重複として除外される。
 			logger.Warn("取り込んだファイルを消せなかった", "path", path, "error", err)
 		}
 	}
@@ -157,7 +157,7 @@ func readFile(path string, opts Options, logger *slog.Logger) ([]*rawlog.Event, 
 
 		event := &rawlog.Event{}
 		if err := json.Unmarshal([]byte(line), event); err != nil {
-			logger.Warn("受け口の行を解釈できない", "path", path, "line", lineNo, "error", err)
+			logger.Warn("受信フォルダの行を解釈できない", "path", path, "line", lineNo, "error", err)
 			skipped++
 			continue
 		}
@@ -165,7 +165,7 @@ func readFile(path string, opts Options, logger *slog.Logger) ([]*rawlog.Event, 
 			event.Device = opts.DefaultDevice
 		}
 		if err := validate(event, opts); err != nil {
-			logger.Warn("受け口の行を受け付けない", "path", path, "line", lineNo, "error", err)
+			logger.Warn("受信フォルダの行を受け付けない", "path", path, "line", lineNo, "error", err)
 			skipped++
 			continue
 		}

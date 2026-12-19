@@ -23,8 +23,8 @@ func newSetupCmd() *cobra.Command {
 		Use:   "setup",
 		Short: "インストーラーから呼ぶ（detect: 画面の初期値を出す / apply: 決めた値で入れる）",
 	}
-	cmd.PersistentFlags().StringVar(&prefix, "task_prefix", autostart.DefaultPrefix, "タスク名の接頭辞（試験では別の接頭辞にする）")
-	cmd.PersistentFlags().StringVar(&exe, "exe", "", "タスクが起動する autologw.exe（既定はこの exe の隣）")
+	cmd.PersistentFlags().StringVar(&prefix, "task_prefix", autostart.DefaultPrefix, "タスク名のプレフィックス（試験では別のプレフィックスにする）")
+	cmd.PersistentFlags().StringVar(&exe, "exe", "", "タスクが起動する autologw.exe（デフォルトはこの exe の隣）")
 
 	newSystem := func(cmd *cobra.Command) (setup.System, string, error) {
 		if !isWindows() {
@@ -59,7 +59,7 @@ func newSetupCmd() *cobra.Command {
 
 	detect := &cobra.Command{
 		Use:   "detect",
-		Short: "画面の初期値を key=value で出す（今の設定・手で入れた環境・同じ PC の gkill）",
+		Short: "画面の初期値を key=value で出す（今の設定・手動で入れた環境・同じ PC の gkill）",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			sys, home, err := newSystem(cmd)

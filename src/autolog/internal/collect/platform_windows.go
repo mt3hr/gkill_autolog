@@ -2,7 +2,7 @@
 
 package collect
 
-// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"errors"
@@ -16,23 +16,23 @@ import (
 // newPlatformCollectors は Windows で回す収集を組み立てる。
 //
 // 収集そのもののロジックは OS を知らないタグ無しのファイルにあり、
-// ここは winapi との配線だけを行う。
+// ここは winapi との接続だけを行う。
 func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger, end *endSession) ([]collectorFunc, error) {
 	watcher := winapi.NewSessionWatcher()
 	session := newSessionCollector(emitter, logger, watcher)
 	session.abandon = end.started
 
-	// ログオフ・シャットダウンの知らせ（WM_ENDSESSION）は、知らせを受けた窓の中で
-	// 最後の書き出しを待ってから返す。返した直後にプロセスは殺されうる。
-	// user32 を読み込んだプロセスにはコンソールのログオフ・シャットダウンの知らせが届かず、
-	// 窓なしの exe（autologw.exe）にはコンソールそのものが無いので、ここが唯一の経路になる。
+	// ログオフ・シャットダウンの通知（WM_ENDSESSION）は、通知を受けたウィンドウの処理の中で
+	// 最後の書き出しを待ってから返す。返した直後にプロセスは強制終了されうる。
+	// user32 を読み込んだプロセスにはコンソールのログオフ・シャットダウンの通知が届かず、
+	// ウィンドウなしの exe（autologw.exe）にはコンソールそのものが無いので、ここが唯一の経路になる。
 	// kind が空なのは、ログオフでもシャットダウンでもない終了（Restart Manager など）。
 	watcher.OnEndSession = func(kind winapi.SessionEventKind) {
 		if kind != "" {
 			session.record(kind)
 		}
 		if !end.begin() {
-			logger.Warn("終了の知らせの後、最後の書き出しが時間内に終わらなかった")
+			logger.Warn("終了の通知の後、最後の書き出しが時間内に終わらなかった")
 		}
 	}
 	if opts.Tray != nil {
@@ -70,7 +70,7 @@ func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger, 
 	return collectors, nil
 }
 
-// trayConfigOf はタスクトレイの設定を winapi の形へ写す。
+// trayConfigOf はタスクトレイの設定を winapi の形に変換する。
 func trayConfigOf(tray *TrayOptions) *winapi.TrayConfig {
 	items := make([]winapi.TrayMenuItem, 0, len(tray.Items))
 	for _, item := range tray.Items {
@@ -84,10 +84,10 @@ func trayConfigOf(tray *TrayOptions) *winapi.TrayConfig {
 	}
 }
 
-// foregroundWindowOf は winapi の前面ウィンドウを collect 側の型へ写す。
+// foregroundWindowOf は winapi の前面ウィンドウを collect 側の型に変換する。
 //
-// 自分のプロセスの窓は「前面ウィンドウなし」として扱う。トレイのメニューを開くと、Windows の決まりで
-// 常駐の隠し窓（セッションの監視の窓）が前面になる。そのまま記録すると、窓の内部の名前が
+// 自分のプロセスのウィンドウは「前面ウィンドウなし」として扱う。トレイのメニューを開くと、Windows の決まりで
+// 常駐の隠しウィンドウ（セッション監視用のウィンドウ）が前面になる。そのまま記録すると、ウィンドウの内部の名前が
 // アプリの利用の TimeIs として gkill に並ぶ。なしにすれば、入力はそれまでのウィンドウへも付かずに捨てられる。
 func foregroundWindowOf() (foregroundWindow, bool, error) {
 	info, ok, err := winapi.GetForegroundWindow()

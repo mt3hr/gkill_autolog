@@ -12,7 +12,7 @@ import (
 
 // x11Conn は X サーバへの接続と、そこで引いた名前の覚え書き。
 //
-// 1秒ごとのサンプリングで繋ぎ直さないよう持ち回す。
+// 1秒ごとのサンプリングで繋ぎ直さないよう使い回す。
 type x11Conn struct {
 	conn   *xgb.Conn
 	screen *xproto.ScreenInfo

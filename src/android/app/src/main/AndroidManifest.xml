@@ -26,7 +26,7 @@
       位置情報と違い「バックグラウンドでのマイク」に当たる権限は無いので、
       マイクつきの常駐はアプリが前に出ている間しか開始できない。
       端末の再起動からは開始できず、次にアプリを開いたときに始まる。
-      Tasker からの手動録音は、常駐が既に掴んでいるマイクの上で録る。
+      Tasker からの手動録音は、常駐サービスが既に使っているマイクで録る。
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -34,7 +34,7 @@
       ロック解除時の撮影のため。マイクと同じ制約で、カメラつきの常駐は
       アプリが前に出ている間しか開始できず、端末の再起動からは開始できない。
       次にアプリを開いたときに始まる。
-      Tasker からの撮影も、常駐が既に掴んでいるカメラで撮る。
+      Tasker からの撮影も、常駐サービスが既に使っているカメラで撮る。
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -69,7 +69,7 @@
 
     <!-- 他アプリの表示名 (app_label) を取るためのパッケージ可視性の宣言。
          Android 11 以降はこれが無いと getApplicationInfo が失敗し、
-         アプリ利用・再生・通知の記録が黙ってパッケージ名に落ちる。 -->
+         アプリ利用・再生・通知の記録がエラーも出ずにパッケージ名になる。 -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -77,7 +77,7 @@
     </queries>
 
     <!--
-      文言は端末の言語に従う（res/values-xx。既定は英語）。localeConfig は Android 13 以降の
+      文言は端末の言語に従う（res/values-xx。デフォルトは英語）。localeConfig は Android 13 以降の
       「アプリの言語」で、端末とは別の言語をこのアプリだけに選べるようにするためのもの。
       アプリ内に言語の切り替えは置かないので、AppCompat の autoStoreLocales は使わない。
     -->
@@ -121,7 +121,7 @@
             </intent-filter>
         </service>
 
-        <!-- 前面アプリの補助的な把握。 -->
+        <!-- 前面アプリの補助的な検出。 -->
         <service
             android:name=".collect.AutologAccessibilityService"
             android:exported="true"
@@ -149,7 +149,7 @@
         </receiver>
 
         <!--
-          Termux の取り込みスクリプトから書き出しをさせるための受け口。
+          Termux の取り込みスクリプトから書き出しをさせるための入口。
           intent-filter は付けない。呼ぶ側にコンポーネント名を明示させる。
         -->
         <receiver
@@ -157,18 +157,18 @@
             android:exported="true" />
 
         <!--
-          Tasker などから手動録音を始めたり止めたりさせる受け口。
+          Tasker などから手動録音を始めたり止めたりさせる入口。
           ExportReceiver と同じく intent-filter は付けない。
-          誰でも叩けるので、設定で受け付けるようにしたときだけ動く（既定はオフ）。
+          誰でも呼び出せるので、設定で受け付けるようにしたときだけ動く（デフォルトはオフ）。
         -->
         <receiver
             android:name=".RecordingReceiver"
             android:exported="true" />
 
         <!--
-          Tasker などから写真を撮らせる受け口。
+          Tasker などから写真を撮らせる入口。
           RecordingReceiver と同じく intent-filter は付けない。
-          誰でも叩けるので、設定で受け付けるようにしたときだけ動く（既定はオフ）。
+          誰でも呼び出せるので、設定で受け付けるようにしたときだけ動く（デフォルトはオフ）。
         -->
         <receiver
             android:name=".PhotoReceiver"

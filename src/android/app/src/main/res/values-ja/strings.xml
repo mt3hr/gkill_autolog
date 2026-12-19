@@ -1,77 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 日本語。キーの説明は values/strings.xml（既定 = 英語）にある。キーを足したら7ファイルに同時に足すこと。 -->
+<!-- 日本語。キーの説明は values/strings.xml（デフォルト = 英語）にある。キーを足したら7ファイルに同時に足すこと。 -->
 <resources>
     <string name="service_channel_name">操作ログの収集</string>
     <string name="service_notification_title">操作ログを収集中</string>
-    <string name="service_notification_text">gkill へ入れるための記録を取っています</string>
+    <string name="service_notification_text">gkill に取り込む記録を集めています</string>
 
     <string name="notification_listener_label">gkill autolog 通知の取得</string>
-    <string name="accessibility_label">gkill autolog 前面アプリの把握</string>
-    <string name="accessibility_description">どのアプリが前面になったかだけを見ます。画面の内容は読み取りません。</string>
+    <string name="accessibility_label">gkill autolog 使用中のアプリの検出</string>
+    <string name="accessibility_description">どのアプリが画面に表示されたかだけを見ます。画面の内容は読み取りません。</string>
 
     <string name="label_device">端末名（config.env に AUTOLOG_DEVICE があればそちらが優先）</string>
 
     <string name="heading_collect_types">記録する種類</string>
-    <string name="note_session_always">端末の利用（ロック解除・画面消灯）は常に記録します。取り込みで区間を組み立てる土台のためです。</string>
+    <string name="note_session_always">端末の利用（ロック解除・画面消灯）は常に記録します。取り込むときに、端末を使っていた時間帯を求めるために必要です。</string>
     <string name="label_collect_app_usage">アプリ利用を記録する</string>
-    <string name="label_app_usage_interval">読み取る間隔（秒。5〜3600。空けても取りこぼしません）</string>
+    <string name="label_app_usage_interval">読み取る間隔（秒。5〜3600。間隔を長くしても記録は抜けません）</string>
     <string name="label_collect_notification">通知を記録する</string>
     <string name="label_collect_media_play">動画・音楽の再生を記録する</string>
-    <string name="label_media_play_interval">見に行く間隔（秒。5〜3600。空けるほど再生時間が粗くなります）</string>
+    <string name="label_media_play_interval">再生状態を確認する間隔（秒。5〜3600。長くするほど再生時間の誤差が大きくなります）</string>
     <string name="label_collect_wifi">Wi-Fi の接続を記録する</string>
     <string name="label_collect_bluetooth">Bluetooth の接続を記録する</string>
     <string name="label_collect_power">充電を記録する</string>
     <string name="label_read_chrome_history">Chrome の履歴を root で読む</string>
-    <string name="label_chrome_history_interval">読む間隔（秒。5〜3600。su を使う重い処理です）</string>
-    <string name="note_event_no_interval">通知・Wi-Fi・Bluetooth・充電・端末の利用には間隔がありません。状態が変わったときに Android から届くものを受けています。</string>
+    <string name="label_chrome_history_interval">読む間隔（秒。5〜3600。su を使うため端末に負荷がかかります）</string>
+    <string name="note_event_no_interval">通知・Wi-Fi・Bluetooth・充電・端末の利用には間隔の設定がありません。状態が変わったときに記録します。</string>
     <string name="label_export_interval">書き出しの間隔（分。1〜1440。書き出せなかった分は次回やり直します）</string>
     <string name="label_capture_screenshots">スクリーンショットを定期的に撮る（root）</string>
     <string name="label_screenshot_interval">撮影間隔（分。1〜1440。60 なら毎時00分）</string>
     <string name="label_capture_on_unlock">撮り逃したら次に画面を点けたときに撮る（時刻は実際に撮れた時刻）</string>
     <string name="label_record_location">位置情報を記録する（GPX）</string>
     <string name="label_location_interval">記録間隔（秒。10〜3600。短いほど電池を使う）</string>
-    <string name="label_location_accuracy">許容誤差（m。5〜1000。これより粗い測位は記録しない）</string>
-    <string name="label_high_accuracy_mode">高精度モード（こまめに測位して精度の良い点を選ぶ。電池を多く使う）</string>
+    <string name="label_location_accuracy">許容誤差（m。5〜1000。誤差がこれより大きい位置は記録しない）</string>
+    <string name="label_high_accuracy_mode">高精度モード（こまめに測位して誤差の小さい位置を選ぶ。電池を多く使う）</string>
 
     <string name="label_record_audio">音声を定期的に録る</string>
     <string name="label_audio_interval">録音間隔（分。1〜1440。60 なら毎時00分、30 なら毎時00分と30分）</string>
     <string name="label_audio_duration">1回の長さ（分。1〜60。録音間隔より短くなります）</string>
     <string name="label_record_audio_while_screen_off">画面が消えている間・ロック中も録る</string>
-    <string name="note_audio_after_reboot">端末を再起動すると、アプリを一度開くまで音声だけ記録されません。マイクを使う常駐は、アプリが前に出ている間しか始められないためです（ほかの記録は自動で戻ります）。</string>
+    <string name="note_audio_after_reboot">端末を再起動すると、アプリを一度開くまで音声だけ記録されません。マイクを使う常駐サービスは、アプリを画面に表示している間しか始められないためです（ほかの記録は自動で戻ります）。</string>
     <string name="label_accept_external_recording_control">外部アプリ（Tasker など）からの録音操作を受け付ける</string>
     <string name="note_external_recording_control">Tasker からはブロードキャスト（RecordingReceiver）で開始・停止・切り替えができます。端末を再起動したあとは、アプリを一度開くまで受け付けられません。</string>
 
     <string name="label_capture_unlock_photo">ロック解除のたびに写真を撮る（背面・前面）</string>
     <string name="label_unlock_photo_rear">背面カメラで撮る</string>
     <string name="label_unlock_photo_front">前面カメラで撮る</string>
-    <string name="label_unlock_photo_rear_size">背面の画質（この端末で撮れる大きさ）</string>
-    <string name="label_unlock_photo_front_size">前面の画質（この端末で撮れる大きさ）</string>
+    <string name="label_unlock_photo_rear_size">背面カメラの撮影サイズ（この端末で選べるもの）</string>
+    <string name="label_unlock_photo_front_size">前面カメラの撮影サイズ（この端末で選べるもの）</string>
     <string name="label_unlock_photo_min_interval">最短間隔（分。0〜1440。0 なら毎回のロック解除で撮る）</string>
     <string name="photo_size_unavailable">このカメラは使えません</string>
     <string name="photo_size_label">%1$dx%2$d（%3$.1f MP）</string>
-    <string name="note_photo_after_reboot">端末を再起動すると、アプリを一度開くまで写真だけ撮れません。カメラを使う常駐は、アプリが前に出ている間しか始められないためです（ほかの記録は自動で戻ります）。</string>
+    <string name="note_photo_after_reboot">端末を再起動すると、アプリを一度開くまで写真だけ撮れません。カメラを使う常駐サービスは、アプリを画面に表示している間しか始められないためです（ほかの記録は自動で戻ります）。</string>
     <string name="label_accept_external_photo_control">外部アプリ（Tasker など）からの撮影操作を受け付ける</string>
     <string name="note_external_photo_control">Tasker からはブロードキャスト（PhotoReceiver）で撮影できます。端末を再起動したあとは、アプリを一度開くまで受け付けられません。</string>
 
     <string name="photo_taking">写真を撮ります</string>
     <string name="photo_busy">前の撮影が終わっていません</string>
-    <string name="photo_no_target">撮るカメラが選ばれていません</string>
+    <string name="photo_no_target">撮影に使うカメラが選ばれていません</string>
     <string name="photo_refused_external">外部からの撮影操作は設定で受け付けていません</string>
     <string name="photo_no_permission">カメラの許可がないため撮影できません</string>
     <string name="photo_no_camera">カメラを使える状態ではありません。gkill autolog を一度開いてください</string>
-    <string name="photo_no_device">端末名が決まっていないため撮影できません。アプリの設定で端末名を入れてください</string>
-    <string name="photo_no_storage">共有ストレージへ書けないため撮影できません。全ファイルアクセスを許可してください</string>
+    <string name="photo_no_device">端末名が設定されていないため撮影できません。アプリの設定で端末名を入れてください</string>
+    <string name="photo_no_storage">共有ストレージに保存できないため撮影できません。全ファイルアクセスを許可してください</string>
 
     <string name="photo_facing_rear">背面</string>
     <string name="photo_facing_front">前面</string>
-    <string name="photo_fail_crashed">撮影の途中で落ちた: %1$s</string>
+    <string name="photo_fail_crashed">撮影の途中で異常終了した: %1$s</string>
     <string name="photo_fail_no_manager">カメラを扱えない</string>
-    <string name="photo_fail_no_dir">置き場を用意できない: %1$s</string>
+    <string name="photo_fail_no_dir">保存先を用意できない: %1$s</string>
     <string name="photo_fail_not_found">カメラが見つからない</string>
-    <string name="photo_fail_sizes_unknown">撮れる大きさを調べられない</string>
-    <string name="photo_fail_no_size">撮れる大きさが無い</string>
+    <string name="photo_fail_sizes_unknown">撮影サイズの一覧を取得できない</string>
+    <string name="photo_fail_no_size">使える撮影サイズが無い</string>
     <string name="photo_fail_capture">撮影そのものが失敗した（理由 %1$d）</string>
-    <string name="photo_fail_timeout">写真が時間内に届かなかった</string>
+    <string name="photo_fail_timeout">時間内に写真を受け取れなかった</string>
     <string name="photo_fail_disconnected">カメラが切断された（他のアプリが使っている）</string>
     <string name="photo_fail_open_error">カメラを開けなかった（コード %1$d）</string>
     <string name="photo_fail_open_timeout">カメラが時間内に開かなかった</string>
@@ -79,7 +79,7 @@
     <string name="photo_fail_session_timeout">撮影の準備が時間内に終わらなかった</string>
     <string name="photo_fail_session">撮影の準備に失敗した</string>
     <string name="photo_fail_rename">撮った写真の名前を変えられなかった: %1$s</string>
-    <string name="photo_fail_save">撮った写真を置き場へ出せなかった: %1$s</string>
+    <string name="photo_fail_save">撮った写真を保存先へ書き出せなかった: %1$s</string>
 
     <string name="action_record_start">録音開始</string>
     <string name="action_record_stop">録音停止（%1$s から録音中）</string>
@@ -92,7 +92,7 @@
     <string name="recording_refused_external">外部からの録音操作は設定で受け付けていません</string>
     <string name="recording_no_permission">マイクの許可がないため録音できません</string>
     <string name="recording_no_microphone">マイクを使える状態ではありません。gkill autolog を一度開いてください</string>
-    <string name="recording_no_device">端末名が決まっていないため録音できません。アプリの設定で端末名を入れてください</string>
+    <string name="recording_no_device">端末名が設定されていないため録音できません。アプリの設定で端末名を入れてください</string>
     <string name="recording_failed">録音できませんでした: %1$s</string>
     <string name="recording_abandoned_microphone">マイクを使えなくなったため録音を止めました</string>
     <string name="recording_abandoned_service">収集が止まったため録音を止めました</string>
@@ -103,15 +103,15 @@
     </plurals>
     <string name="action_stop_recording">録音を停止</string>
     <string name="recording_fail_busy">ほかの録音が続いていて始められなかった</string>
-    <string name="recording_fail_not_saved">録った音を確定できなかった</string>
-    <string name="audio_fail_no_device">端末名が決まっていない。アプリの設定で端末名を入れること</string>
+    <string name="recording_fail_not_saved">録音の保存を完了できなかった</string>
+    <string name="audio_fail_no_device">端末名が設定されていない。アプリの設定で端末名を入れること</string>
     <string name="audio_fail_error">録音中にエラーが起きた (%1$d, %2$d)</string>
     <string name="audio_fail_start">録音を始められなかった: %1$s</string>
-    <string name="audio_fail_storage">共有ストレージへ書けない。全ファイルアクセスの許可が要る</string>
-    <string name="audio_fail_rename">録った音の名前を変えられなかった: %1$s</string>
-    <string name="audio_fail_publish">録った音を置き場へ出せなかった: %1$s</string>
+    <string name="audio_fail_storage">共有ストレージに保存できない。全ファイルアクセスの許可が要る</string>
+    <string name="audio_fail_rename">録音ファイルの名前を変えられなかった: %1$s</string>
+    <string name="audio_fail_publish">録音ファイルを保存先へ書き出せなかった: %1$s</string>
 
-    <string name="unknown_action">知らない操作: %1$s</string>
+    <string name="unknown_action">未対応の操作: %1$s</string>
 
     <string name="action_save">保存</string>
     <string name="action_start">収集を開始</string>
@@ -167,8 +167,8 @@
     <string name="status_label_photo_rear_dir">写真(背面)</string>
     <string name="status_label_photo_front_dir">写真(前面)</string>
     <string name="status_import_by_termux">取り込みは Termux の autolog が行います</string>
-    <string name="status_crash_log">落ちた記録があります: %1$s</string>
-    <string name="status_paused">休止（アプリを開くと戻ります）</string>
+    <string name="status_crash_log">異常終了の記録があります: %1$s</string>
+    <string name="status_paused">休止中（アプリを開くと再開します）</string>
     <string name="audio_status_standby">待機中（外部からの録音操作を受け付けます）</string>
     <string name="audio_status_failure">録音中（直近の失敗: %1$s）</string>
     <string name="audio_status_not_yet">録音中（まだ録れていません）</string>

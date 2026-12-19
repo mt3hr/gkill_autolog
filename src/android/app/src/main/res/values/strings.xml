@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  画面に出す文言。既定（修飾子なし）は英語で、ja / zh / ko / es / fr / de を values-xx に置く
-  （gkill 本体と同じ7言語）。端末の言語がこの7つのどれでもなければ、ここ（英語）に落ちる。
+  画面に出す文言。デフォルト（修飾子なし）は英語で、ja / zh / ko / es / fr / de を values-xx に置く
+  （gkill 本体と同じ7言語）。端末の言語がこの7つのどれでもなければ、ここ（英語）の文言を使う。
 
   キーを足したら7ファイルに同時に足すこと。Android はキーが欠けても例外を出さず
-  既定（英語）へ黙って落ちるので、画面に言語が混ざるまで気づけない（lint の MissingTranslation が拾う）。
+  デフォルト（英語）にエラーも出ずに切り替わるので、画面に言語が混ざるまで気づけない（lint の MissingTranslation が検出する）。
 
   訳してはいけないもの（ここには置かない）: 生ログのイベント種別・JSON のキー・書き出すファイル名・
   インテントのアクション（Tasker 連携）・通知チャンネル ID・SharedPreferences のキー。
-  これらは取り込み側（Go）や外部のスクリプトが読む値で、言語で変わると黙って壊れる。
+  これらは取り込み側（Go）や外部のスクリプトが読む値で、言語で変わるとエラーも出ずに正しく動かなくなる。
 -->
 <resources>
     <string name="app_name" translatable="false">gkill autolog</string>
@@ -25,7 +25,7 @@
 
     <string name="heading_collect_types">What to record</string>
     <!-- 端末の利用だけは切り替えを置かない。取り込み側が利用セッションの区間を
-         組み立てる土台にしており、止めると他の区間も閉じられなくなるため。 -->
+         組み立てる基準にしており、止めると他の区間も閉じられなくなるため。 -->
     <string name="note_session_always">Device use (unlock, screen off) is always recorded. Import builds usage sessions on top of it.</string>
     <string name="label_collect_app_usage">Record app usage</string>
     <string name="label_app_usage_interval">Read interval (seconds, 5–3600; longer intervals do not miss anything)</string>
@@ -56,7 +56,7 @@
     <!-- Android の制約。実装では埋められないので、設定画面にも書いておく。 -->
     <string name="note_audio_after_reboot">After the device restarts, audio alone is not recorded until you open the app once. A background service that uses the microphone can only start while the app is in the foreground (everything else resumes automatically).</string>
     <string name="label_accept_external_recording_control">Accept recording control from other apps (Tasker, etc.)</string>
-    <!-- 誰でも叩ける受け口なので既定はオフ。再起動の制約は定期録音と同じ。 -->
+    <!-- 誰でも呼び出せる入口なのでデフォルトはオフ。再起動の制約は定期録音と同じ。 -->
     <string name="note_external_recording_control">From Tasker you can start, stop and toggle recording with a broadcast (RecordingReceiver). After the device restarts, it is not accepted until you open the app once.</string>
 
     <string name="label_capture_unlock_photo">Take a photo every time the device is unlocked (rear and front)</string>
@@ -72,7 +72,7 @@
     <!-- Android の制約。マイクと同じなので、設定画面にも書いておく。 -->
     <string name="note_photo_after_reboot">After the device restarts, photos alone are not taken until you open the app once. A background service that uses the camera can only start while the app is in the foreground (everything else resumes automatically).</string>
     <string name="label_accept_external_photo_control">Accept photo requests from other apps (Tasker, etc.)</string>
-    <!-- 誰でも叩ける受け口なので既定はオフ。再起動の制約はロック解除時の撮影と同じ。 -->
+    <!-- 誰でも呼び出せる入口なのでデフォルトはオフ。再起動の制約はロック解除時の撮影と同じ。 -->
     <string name="note_external_photo_control">From Tasker you can take photos with a broadcast (PhotoReceiver). After the device restarts, it is not accepted until you open the app once.</string>
 
     <!-- 撮影の結果。外部から操作したときだけトーストに出す。 -->
@@ -140,7 +140,7 @@
     <string name="audio_fail_rename">Could not rename the recorded audio: %1$s</string>
     <string name="audio_fail_publish">Could not move the recorded audio to its folder: %1$s</string>
 
-    <!-- Tasker からの受け口（RecordingReceiver・PhotoReceiver）が知らないアクションを受けたとき。
+    <!-- Tasker からの入口（RecordingReceiver・PhotoReceiver）が未対応のアクションを受けたとき。
          %1$s はアクション名そのもの（訳さない）。 -->
     <string name="unknown_action">Unknown action: %1$s</string>
 

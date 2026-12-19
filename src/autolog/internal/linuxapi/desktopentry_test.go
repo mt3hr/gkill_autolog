@@ -87,7 +87,7 @@ Exec=nautilus
 		t.Errorf("表示名 = %q, %v, want ファイル, true", name, ok)
 	}
 
-	// 言語の指定が無ければ素の Name。
+	// 言語の指定が無ければ言語の付かない Name。
 	name, ok = lookupDesktopName([]string{dir}, desktopKeys{AppID: "org.gnome.Nautilus"}, nil)
 	if !ok || name != "Files" {
 		t.Errorf("表示名 = %q, %v, want Files, true", name, ok)

@@ -1,12 +1,12 @@
 ﻿# gkill_autolog の取り込み
 #
 # 生ログを整理してこの端末の gkill へ直接書き込む（autolog import）。
-# 同期スクリプト から呼ぶほか、手で実行してもよい。
+# 同期スクリプト から呼ぶほか、手動で実行してもよい。
 #
 # URLog の絞り込みは $AUTOLOG_HOME\url_denylist.txt だけで行う。
-# スクリーンショットの運び出しは 同期スクリプト の dvnf move が行う。ここでは扱わない。
+# スクリーンショットの転送は 同期スクリプト の dvnf move が行う。ここでは扱わない。
 #
-# 書き込めなかった分は台帳へ記録されないので、次回の取り込みで再処理される（要件 §17）。
+# 書き込めなかった分は書き込み履歴へ記録されないので、次回の取り込みで再処理される（要件 §17）。
 
 [CmdletBinding()]
 param(
@@ -14,17 +14,17 @@ param(
     [string]$EnvFile,
     # 実際には書き込まず、書き込む予定の内容だけを表示する。
     [switch]$DryRun,
-    # 処理する上限時刻 (RFC3339)。既定は直近の午前4時。取りこぼしの追い込みに使う。
+    # 処理する上限時刻 (RFC3339)。デフォルトは直近の午前4時。取り込めなかった分を後から取り込むときに使う。
     [string]$Cutoff,
-    # 上限を「直近まで」にする。午前4時を待たずに回すとき用。
+    # 上限を「直近まで」にする。午前4時を待たずに実行するとき用。
     #
-    # 既定の上限は直近の午前4時。もともと4時の定期実行を前提にした値なので、
-    # 任意の時刻に回すとその日に集めた分がまるごと対象外になる。
+    # デフォルトの上限は直近の午前4時。もともと4時の定期実行を前提にした値なので、
+    # 任意の時刻に実行するとその日に集めた分がまるごと対象外になる。
     #
     # ただし「いま」ちょうどまでにはしない。接続系 (Wi-Fi・Bluetooth・充電) は
     # 短い切断を結合するが、結合は「次の接続」を見て初めて判定される。
     # 切断直後に処理すると本来つながる区間が2つに割れて確定し、
-    # 書き込むと台帳に載るのであとから結合し直されない。
+    # 書き込むと書き込み履歴に記録されるので、あとから結合し直されない。
     # そのため $CutoffLagMinutes だけ手前を上限にする。
     [switch]$UntilNow
 )
@@ -33,11 +33,11 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_gkill_api.ps1')
 
 # -UntilNow のときに「いま」から何分手前を上限にするか。
-# 接続系のマージ窓 (最長1分) を確実に超える値にする。詳細は param の説明。
+# 接続系の結合の許容間隔 (最長1分) を確実に超える値にする。詳細は param の説明。
 # Android 側の取り込みスクリプトの cutoff も同じ考え方で 2 分にする。
 $CutoffLagMinutes = 2
 
-# param の既定値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
+# param のデフォルト値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
 # param ブロック内の $PSScriptRoot が空になるため（タスクスケジューラがこの起動方法）。
 if (-not $EnvFile) { $EnvFile = Join-Path $PSScriptRoot 'autolog.env' }
 
@@ -47,7 +47,7 @@ if ($UntilNow -and $Cutoff) { throw '-Cutoff と -UntilNow は同時に指定で
 
 if (Test-Path $EnvFile) {
     # 必ず UTF-8 として読む。Get-Content に任せると 5.1 が Shift_JIS として読み、
-    # 日本語コメントの直後の行が黙って読み落とされる。
+    # 日本語コメントの直後の行がエラーも出ずに読み落とされる。
     $settings = Read-GkillEnvFile $EnvFile
     foreach ($key in $settings.Keys) {
         # 実環境変数が既にあればそちらを優先する (Go 側 config.Load と同じ順)。
@@ -99,7 +99,7 @@ if (-not $autolog -or -not (Test-Path $autolog)) {
 Write-Log "autolog: $autolog"
 
 # 書き込み先が決まっているか先に確かめる。
-# 未設定のまま走らせると、全件が失敗して原因が分かりにくい。
+# 未設定のまま実行すると、全件が失敗して原因が分かりにくい。
 # 入り方は2つある（GKILL_AUTH）。今ある利用者へ入る password は GKILL_PASSWORD_SHA256、
 # 端末別の専用利用者へ入る auto_users は GKILL_AUTO_PASSWORD_SHA256 を使う。
 # 値は autolog.env のほか $AUTOLOG_HOME\config.env にも書けるので、そちらがあれば判断を autolog に任せる。
@@ -115,7 +115,7 @@ Write-Log "=== 取り込み開始 (dry-run=$DryRun) ==="
 $importArgs = @('import')
 if ($DryRun) { $importArgs += '--dry-run' }
 if ($UntilNow) {
-    # 最長のマージ窓 (Bluetooth とウィンドウの1分) を確実に超える値。
+    # 最長の結合の許容間隔 (Bluetooth とウィンドウの1分) を確実に超える値。
     # 直近 $CutoffLagMinutes 分は次回にまわるだけで失われない。
     $cutoffAt = (Get-Date).AddMinutes(-$CutoffLagMinutes).ToString('yyyy-MM-ddTHH:mm:sszzz')
     Write-Log "上限: $cutoffAt"
@@ -128,7 +128,7 @@ $exitCode = 0
 
 # autolog の出力を取り込む前に2つ手当てをする。どちらも 5.1 だけで起きる。
 #
-#   1. 出力は UTF-8。既定のコードページのままだと日本語が化ける。
+#   1. 出力は UTF-8。デフォルトのコードページのままだと日本語が化ける。
 #   2. $ErrorActionPreference が Stop のまま native コマンドを 2>&1 すると、
 #      stderr の各行が終了エラー扱いになる。autolog は進捗ログを stderr へ出すので、
 #      最初の INFO 行だけで「失敗」になってしまう。

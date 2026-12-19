@@ -19,7 +19,7 @@ const windowCmdWait = 2 * time.Second
 // commandWindowSource は設定されたコマンドから前面ウィンドウを読む。
 //
 // GNOME・KDE の Wayland にはウィンドウを取る標準の手段が無い。
-// 拡張やスクリプトを書いた利用者がその出力を使えるようにするための逃げ道。
+// 拡張やスクリプトを書いた利用者がその出力を使えるようにするための代わりの手段。
 type commandWindowSource struct {
 	argv  []string
 	names *desktopNameCache

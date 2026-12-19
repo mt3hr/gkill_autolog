@@ -18,7 +18,7 @@ const (
 	i3MsgGetTree uint32 = 4
 
 	// i3MaxPayload は受け取る本文の上限。木は大きくなるが、
-	// 壊れた長さで際限なく確保しないための歯止め。
+	// 不正な長さのときに際限なくメモリを確保しないための上限。
 	i3MaxPayload = 32 << 20
 )
 
@@ -115,7 +115,7 @@ func swayNodeKeys(info ForegroundWindow) desktopKeys {
 
 // findFocusedNode は焦点のある節点を探す。
 //
-// 焦点は木のどこか1つだけに立つ。浮いているウィンドウも見る。
+// フォーカスはツリーのどこか1つだけに付く。フローティングのウィンドウも見る。
 func findFocusedNode(node *swayNode) (*swayNode, bool) {
 	if node.Focused && (node.AppID != "" || node.WindowProperties != nil || node.PID != 0) {
 		return node, true

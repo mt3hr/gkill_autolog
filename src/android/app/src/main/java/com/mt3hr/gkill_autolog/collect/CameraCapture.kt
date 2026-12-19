@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog.collect
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -43,39 +43,39 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 /**
- * アプリでただ1つの、カメラの持ち主。
+ * アプリでただ1つの、カメラを扱うクラス。
  *
  * ロック解除のたびに背面と前面で1枚ずつ撮る。撮った写真は共有ストレージへ
- * 置くだけで、生ログには入れない。そこから先へ運ぶのは同期スクリプト
+ * 置くだけで、生ログには入れない。そこから先へ転送するのは同期スクリプト
  * (gkill_server dvnf) の役目で、TPULR / TPULF にまとめられる。
  *
  * **プレビュー用のウィンドウを作らない。** 出力は [ImageReader] だけにしてある。
- * 画面を掴まないので、ロック解除の直後でも操作を邪魔しない
+ * 画面を占有しないので、ロック解除の直後でも操作を邪魔しない
  * （Tasker の Take Photo でこれをやると、撮影中は画面が操作を受け付けなくなる）。
  *
  * **カメラは2台同時に開かない。** 同時に開けるかは端末によって違い、
  * 開けない端末では後から開いたほうが失敗する。背面を撮って閉じてから前面を開く。
  *
  * **常駐サービスの ioExecutor は使わない。** あちらは単一スレッドで、
- * スクリーンショット・Chrome 履歴・GPX・生ログの書き出しが全部載っている。
+ * スクリーンショット・Chrome 履歴・GPX・生ログの書き出しがすべてここで動いている。
  * 1回の撮影で数秒使うので、そこを塞ぐと収集が丸ごと止まる（[AudioRecorder] と同じ理由）。
  *
- * **カメラを掴めるのは、常駐がカメラ種別で前景に入れているときだけ。**
+ * **カメラを使えるのは、常駐サービスがカメラ種別でフォアグラウンドになっているときだけ。**
  * マイクと同じで、バックグラウンドからは宣言できない（[AutologService]）。
- * 掴めていない間は撮らない。撮れなかった時刻の写真をでっち上げないため。
+ * 使用中にできていない間は撮らない。撮れなかった時刻の写真をでっち上げないため。
  */
 object CameraCapture {
 
     /**
-     * どちらのカメラか。置き場が分かれる。
+     * どちらのカメラか。保存先が分かれる。
      *
-     * [labelRes] は利用者に見せる名前（失敗の理由の頭に付ける）。ログには [name] を使う。
+     * [labelRes] は利用者に見せる名前（失敗の理由の先頭に付ける）。ログには [name] を使う。
      */
     enum class Facing(@param:StringRes val labelRes: Int) {
-        /** 背面。置き場は [SharedStorage.tpulRearDir]。 */
+        /** 背面。保存先は [SharedStorage.tpulRearDir]。 */
         REAR(R.string.photo_facing_rear),
 
-        /** 前面。置き場は [SharedStorage.tpulFrontDir]。 */
+        /** 前面。保存先は [SharedStorage.tpulFrontDir]。 */
         FRONT(R.string.photo_facing_front),
     }
 
@@ -91,7 +91,7 @@ object CameraCapture {
     /** 操作の結果。[com.mt3hr.gkill_autolog.PhotoReceiver] が `am broadcast` へ返すのに使う。 */
     class Reply(val accepted: Boolean, val message: String)
 
-    /** 最後に写真を置き場へ出せた時刻。設定画面の状態表示に出す。 */
+    /** 最後に写真を保存先へ出せた時刻。設定画面の状態表示に出す。 */
     @Volatile
     var lastCapturedAt: Long = 0
         private set
@@ -117,7 +117,7 @@ object CameraCapture {
      * いま撮っている回を始めた時刻。
      *
      * 状態表示に出す。カメラを閉じるところで端末が固まると、ここが
-     * ずっと「撮影中」に見える。黙って撮らなくなるより、そう見えるほうがよい。
+     * ずっと「撮影中」に見える。エラーも出ずに撮らなくなるより、そう見えるほうがよい。
      */
     @Volatile
     var capturingSince: Long = 0
@@ -141,7 +141,7 @@ object CameraCapture {
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     /**
-     * 撮る。**主スレッドから呼ぶ。** 実際の撮影は撮影スレッドで行う。
+     * 撮る。**メインスレッドから呼ぶ。** 実際の撮影は撮影スレッドで行う。
      *
      * 断る理由があればここで断る（[Reply]）。外部からの操作のときだけ、
      * 結果をトーストで見せる。ロック解除のたびにトーストを出すと邪魔になる。
@@ -166,7 +166,7 @@ object CameraCapture {
             return refuse(app, R.string.photo_no_permission, source)
         }
         if (!AutologService.isCameraForegroundActive()) {
-            // 再起動のあと、まだアプリが一度も前に出ていない。ここからは掴めない。
+            // 再起動のあと、まだアプリが一度も前に出ていない。ここからは使い始められない。
             return refuse(app, R.string.photo_no_camera, source)
         }
         if (config.device.isBlank()) return refuse(app, R.string.photo_no_device, source)
@@ -245,7 +245,7 @@ object CameraCapture {
     /** 設定に保存する形。[parseSize] と対になる。 */
     fun formatSize(size: Size): String = "${size.width}x${size.height}"
 
-    /** 既定として選ぶ大きさ。端末の一覧の中からこれに最も近いものを選ぶ。 */
+    /** デフォルトとして選ぶ大きさ。端末の一覧の中からこれに最も近いものを選ぶ。 */
     fun defaultSize(): Size = DEFAULT_SIZE
 
     /** 撮影スレッド。無ければ立ち上げる。待っているだけのスレッドは電池を使わない。 */
@@ -272,7 +272,7 @@ object CameraCapture {
     /**
      * 対象のカメラを順に撮る。**必ず撮影スレッドから呼ぶこと。**
      *
-     * 1枚でも置き場へ出せたら、最短間隔の起点を進める。全部失敗したときは
+     * 1枚でも保存先へ出せたら、最短間隔の起点を進める。全部失敗したときは
      * 進めない（次の解除でやり直す）。
      */
     private fun captureAll(
@@ -329,7 +329,7 @@ object CameraCapture {
 
             // 届いた写真（ByteArray）と、撮影そのものの失敗（文字列）の
             // どちらか先に来たほうを受ける。失敗を受けられないと、
-            // 撮れなかったときに待ちの上限まで黙って止まることになる。
+            // 撮れなかったときに待ちの上限までエラーも出ずに止まることになる。
             val outcomes = ArrayBlockingQueue<Any>(2)
             photoReader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 1)
             photoReader.setOnImageAvailableListener({ reader ->
@@ -381,7 +381,7 @@ object CameraCapture {
         } catch (e: Exception) {
             return e.message ?: e.javaClass.simpleName
         } finally {
-            // 掴んだままにすると、次の撮影も、他のアプリのカメラも開けなくなる。
+            // 使用中のままにすると、次の撮影も、他のアプリのカメラも開けなくなる。
             runCatching { session?.close() }
             runCatching { camera?.close() }
             runCatching { photoReader?.close() }
@@ -389,7 +389,7 @@ object CameraCapture {
         }
     }
 
-    /** 設定で選ばれた大きさ。無ければ既定に近いものへ落とす。 */
+    /** 設定で選ばれた大きさ。無ければデフォルトに近いものを代わりに使う。 */
     private fun chooseSize(app: Context, facing: Facing, available: List<Size>): Size? {
         val config = Config(app)
         val saved = parseSize(
@@ -404,7 +404,7 @@ object CameraCapture {
         val chosen = pickSize(available, saved ?: DEFAULT_SIZE) ?: return null
         if (saved != null) {
             // 端末の一覧から消えた（別の端末の設定が持ち込まれた、など）。
-            // 撮るのをやめるのではなく、近いものへ落として続ける。
+            // 撮るのをやめるのではなく、近いもので代わりに撮る。
             Log.w(TAG, "${facing.name}: 選ばれた大きさ $saved は使えないので $chosen にする")
         }
         return chosen
@@ -467,7 +467,7 @@ object CameraCapture {
     ): CameraCaptureSession {
         val configured = CountDownLatch(1)
         val holder = AtomicReference<CameraCaptureSession?>(null)
-        // SessionConfiguration を使う新しい版にはしない。minSdk 26 では
+        // SessionConfiguration を使う新しい書き方にはしない。minSdk 26 では
         // こちらしか無く、分けて書くほどの違いが無い。
         camera.createCaptureSession(
             surfaces,
@@ -492,7 +492,7 @@ object CameraCapture {
     /**
      * 露出が落ち着くのを待つ。
      *
-     * 開いた直後の1枚目は真っ暗か真っ白になる。小さな出力へ数枚流して、
+     * 開いた直後の1枚目は真っ暗か真っ白になる。小さな出力へ数枚撮って、
      * 自動露出が収束するまで待つ。収束を伝えてこない端末もあるので、
      * [SETTLE_MAX_MS] で打ち切って撮る（暗い1枚でも、撮れた事実のほうを残す）。
      */
@@ -603,9 +603,9 @@ object CameraCapture {
     }
 
     /**
-     * 置き場へ出す。失敗した理由を返す（空なら成功）。
+     * 保存先へ出す。失敗した理由を返す（空なら成功）。
      *
-     * 書きかけを同期スクリプトに拾われないよう、一時名で書いてから rename する。
+     * 書きかけを同期スクリプトに転送されないよう、一時名で書いてから rename する。
      * mtime は rename より先に合わせる（IDF が mtime を記録時刻にする）。
      */
     private fun save(
@@ -637,11 +637,11 @@ object CameraCapture {
     }
 
     /**
-     * 置き場での名前（最終名と一時名）を決める。**既にある名前は避ける。**
+     * 保存先での名前（最終名と一時名）を決める。**既にある名前は避ける。**
      *
-     * renameTo は行き先が既にあると**黙って上書きする。** 最短間隔が 0 なら
+     * renameTo は行き先が既にあると**警告なしに上書きする。** 最短間隔が 0 なら
      * 同じ秒のうちに二度解除できるし、時計が巻き戻れば時刻も重なる。重なった先が
-     * まだ運ばれていない写真なら、それが消える（[AudioRecorder] と同じ防ぎ方）。
+     * まだ転送されていない写真なら、それが消える（[AudioRecorder] と同じ防ぎ方）。
      *
      * 例: <端末名>_2026-08-23_12-00-00.jpg、重なったら <端末名>_2026-08-23_12-00-00-2.jpg
      */

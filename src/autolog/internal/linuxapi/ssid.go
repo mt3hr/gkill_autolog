@@ -9,7 +9,7 @@ import (
 
 // ssidFromBytes は SSID のバイト列を文字列にする。
 //
-// NetworkManager も wpa_supplicant も SSID を生のバイト列で返す。
+// NetworkManager も wpa_supplicant も SSID を加工していないバイト列で返す。
 // 規格上は任意のバイト列なので、文字として表せないものが来る。
 //
 // 空、あるいは文字として表せないものは ErrSSIDUnknown を返す。
@@ -17,7 +17,7 @@ import (
 // 実行のたびに違う名前で TimeIs になりうるため。
 // 「未接続」として返さないこと。つながったままなのに切断イベントが出る。
 func ssidFromBytes(b []byte) (string, error) {
-	// 末尾の NUL 埋めを落とす。長さ固定で渡してくる実装がある。
+	// 末尾の NUL 埋めを取り除く。長さ固定で渡してくる実装がある。
 	trimmed := strings.TrimSpace(string(bytes.TrimRight(b, "\x00")))
 	if trimmed == "" {
 		return "", ErrSSIDUnknown

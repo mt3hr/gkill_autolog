@@ -14,9 +14,9 @@ import (
 
 // タスクトレイのアイコン。
 //
-// 窓は SessionWatcher のものを使う（自分では窓を作らない）。ログオフ・シャットダウンの知らせ
-// （WM_ENDSESSION）を受ける窓を1つにして、最後の書き出しを待つ場所を1か所にするため。
-// 外部の systray のライブラリは自分の窓を持ち、その窓の WM_ENDSESSION を扱えないので使わない。
+// ウィンドウは SessionWatcher のものを使う（自分では作らない）。ログオフ・シャットダウンの通知
+// （WM_ENDSESSION）を受けるウィンドウを1つにして、最後の書き出しを待つ場所を1か所にするため。
+// 外部の systray のライブラリは自分のウィンドウを持ち、そのウィンドウの WM_ENDSESSION を扱えないので使わない。
 
 var (
 	shell32 = windows.NewLazySystemDLL("shell32.dll")
@@ -195,7 +195,7 @@ func (t *trayIcon) showMenu() {
 
 	var cursor struct{ x, y int32 }
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor)))
-	// 前面にしないと、メニューの外をクリックしてもメニューが閉じない（TrackPopupMenu の作法）。
+	// 前面にしないと、メニューの外をクリックしてもメニューが閉じない（TrackPopupMenu の決まった使い方）。
 	procSetForegroundWindow.Call(t.hwnd)
 	selected, _, _ := procTrackPopupMenu.Call(menu, tpmRightButton|tpmReturnCmd|tpmNoNotify,
 		uintptr(cursor.x), uintptr(cursor.y), 0, t.hwnd, 0)

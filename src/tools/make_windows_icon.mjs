@@ -52,7 +52,7 @@ function isClock(p) {
   return capsuleDistance(p, CENTER, HOUR_TIP) <= HAND_HALF || capsuleDistance(p, CENTER, MINUTE_TIP) <= HAND_HALF
 }
 
-// render は size×size の RGBA を返す（4×4 の超標本化でふちを滑らかにする）。
+// render は size×size の RGBA を返す（4×4 のスーパーサンプリングでふちを滑らかにする）。
 function render(size) {
   const SS = 4
   const rgba = Buffer.alloc(size * size * 4)

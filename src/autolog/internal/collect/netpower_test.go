@@ -20,7 +20,7 @@ func newTestNetPower(t *testing.T) *netPowerCollector {
 	t.Cleanup(func() { store.Close() })
 
 	emitter := NewEmitter(store, rawlog.Device("TestDevice"), slog.New(slog.DiscardHandler))
-	// 既定では何も繋がっていない状態にしておく。テストごとに上書きする。
+	// デフォルトでは何も繋がっていない状態にしておく。テストごとに上書きする。
 	return newNetPowerCollector(emitter, slog.New(slog.DiscardHandler), netPowerProbes{
 		ssid:      func() (string, bool) { return "", true },
 		bluetooth: func() ([]string, bool) { return nil, true },
@@ -45,7 +45,7 @@ func TestNetPowerReobserveSkipsFailedProbe(t *testing.T) {
 	// スリープ復帰の取り直しで取得に失敗したとき、スリープ前の値を
 	// 「いま接続した」として記録し直さないこと。復帰直後は WLAN サービスが
 	// 起き切っておらず失敗しやすく、移動後だと実際には切れているのに
-	// 旧 SSID の偽の接続区間ができてしまう。
+	// 前の SSID の実際には無い接続区間ができてしまう。
 	c := newTestNetPower(t)
 	now := time.Date(2026, 7, 25, 10, 0, 0, 0, time.FixedZone("JST", 9*60*60))
 
@@ -61,11 +61,11 @@ func TestNetPowerReobserveSkipsFailedProbe(t *testing.T) {
 	c.ssidFn = func() (string, bool) { return "", false }
 	c.poll(now.Add(pollInterval))
 	if events := drainEvents(c); len(events) != 0 {
-		t.Fatalf("取得に失敗したのに %d 件記録された (スリープ前の値の偽記録)", len(events))
+		t.Fatalf("取得に失敗したのに %d 件記録された (スリープ前の値の誤記録)", len(events))
 	}
 
-	// 取得に成功し、つながっていないと分かった。偽の接続開始を出していないので
-	// 偽の切断も出ない。
+	// 取得に成功し、つながっていないと分かった。実際には無い接続開始を出していないので
+	// 実際には無い切断も出ない。
 	c.ssidFn = func() (string, bool) { return "", true }
 	c.poll(now.Add(2 * pollInterval))
 	if events := drainEvents(c); len(events) != 0 {
@@ -89,7 +89,7 @@ func TestNetPowerReobserveSkipsFailedProbe(t *testing.T) {
 }
 
 func TestNetPowerFailedProbeKeepsQuietInDiffMode(t *testing.T) {
-	// 通常運転中の取得失敗では、偽の切断・再接続を出さないこと。
+	// 通常運転中の取得失敗では、実際には無い切断・再接続を出さないこと。
 	c := newTestNetPower(t)
 	now := time.Date(2026, 7, 25, 10, 0, 0, 0, time.FixedZone("JST", 9*60*60))
 

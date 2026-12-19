@@ -21,7 +21,7 @@ date
 echo
 echo "===== 1. アプリの設定 (これが本命) ====="
 # capture_screenshots が false なら、それが答え。
-# APK を入れ直すと SharedPreferences ごと消えて既定の false に戻る。
+# APK を入れ直すと SharedPreferences ごと消えてデフォルトの false に戻る。
 su -c "cat /data/data/$pkg/shared_prefs/gkill_autolog.xml" 2>&1 ||
   echo "!! 読めなかった (root が無いか許可されていない)"
 
@@ -45,7 +45,7 @@ fi
 
 echo
 echo "===== 3. 共有ストレージの状況 ====="
-# screenshots に溜まっていれば「撮れているが運ばれていない」。
+# screenshots に溜まっていれば「撮れているが転送されていない」。
 # 空なら「撮れていない」。
 for dir in screenshots events gpslog audio; do
   echo "--- $shared/$dir ---"

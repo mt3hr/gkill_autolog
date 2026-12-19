@@ -4,16 +4,16 @@
 // OS の言語が7言語のどれでもなければ英語にする。Windows のインストーラーは選ばれた言語を
 // `autolog setup apply --language` 経由で config.env に書く（キーが無いときだけ。利用者が選んだ言語は上書きしない）。
 //
-// 訳は locales/<言語>.json（gkill 本体の src/locales と同じ、平らなキーと値の JSON。差し込みは {name}）に置き、
-// go:embed でバイナリへ埋め込む。設計は gkill のプラグイン SDK（src/server/gkill/plugin/sdk/i18n.go）を写したもの
-// （autolog は gkill のモジュールに依存しないので、写して持つ）。
+// 訳は locales/<言語>.json（gkill 本体の src/locales と同じ、入れ子の無いキーと値の JSON。プレースホルダは {name}）に置き、
+// go:embed でバイナリへ埋め込む。設計は gkill のプラグイン SDK（src/server/gkill/plugin/sdk/i18n.go）をコピーしたもの
+// （autolog は gkill のモジュールに依存しないので、コピーして持つ）。
 //
 // 訳すのは2種類:
 //   - gkill へ書く記録の値（normalize が組み立てるタイトル・本文）。書く時点の言語で書く。
-//     書いた後の記録は書き換えない（台帳が持っている）。言語を指定して使うので T を使う
-//   - 利用者に見える文言（トレイ・status・import の要約・設定とインストーラーの誤り）。M と Error を使う
+//     書いた後の記録は書き換えない（書き込み履歴が持っている）。言語を指定して使うので T を使う
+//   - 利用者に見える文言（トレイ・status・import の要約・設定とインストーラーのエラー）。M と Error を使う
 //
-// **ID・重複判定・台帳のキーには訳した文字列を混ぜないこと。** 言語を変えると ID が変わり、
+// **ID・重複判定・書き込み履歴のキーには訳した文字列を混ぜないこと。** 言語を変えると ID が変わり、
 // 同じ記録が別の Kyou として二重に書かれる（normalize の makeID・通知の内容ハッシュ）。
 // ログの行（slog）は内部の診断なので訳さない。
 package i18n
@@ -129,7 +129,7 @@ func SetOSLanguageForTesting(lang string) (restore func()) {
 // detectOSLanguage は OSLanguage の本体。読み手を差し替えられるようにしてある（テスト用）。
 //
 // Windows は表示言語の API を先に見る（Git Bash などは LANG を英語で立てるので、環境変数を先に見ると外れる）。
-// Android は getprop を先に見る（Termux から起こしたプロセスの LANG は端末の言語と限らない）。
+// Android は getprop を先に見る（Termux から起動したプロセスの LANG は端末の言語と限らない）。
 // ほかは POSIX の順（LC_ALL → LC_MESSAGES → LANG → LANGUAGE）。"C" / "POSIX" は「指定なし」として飛ばす。
 func detectOSLanguage(goos string, getenv func(string) string, platform func() []string, android func() []string) string {
 	var candidates []string
@@ -160,7 +160,7 @@ func detectOSLanguage(goos string, getenv func(string) string, platform func() [
 		if lang := NormalizeLanguage(trimmed); lang != "" {
 			return lang
 		}
-		// 対応外の言語が指定されていれば、それ以降（より弱い指定）は見ずに既定へ倒す
+		// 対応外の言語が指定されていれば、それ以降（優先度の低い指定）は見ずにデフォルトにする
 		return FallbackLanguage
 	}
 	return FallbackLanguage
@@ -186,11 +186,11 @@ type catalog struct {
 	messages map[string]map[string]string
 }
 
-// placeholderPattern は差し込みの {name}。
+// placeholderPattern はプレースホルダの {name}。
 var placeholderPattern = regexp.MustCompile(`\{([a-zA-Z0-9_]+)\}`)
 
 // loadCatalog は fsys の dir/<言語>.json を7言語ぶん読む。
-// どれか1つでも欠けていたり壊れていたりすればエラーにする（埋め込みなのでビルドの誤り）。
+// どれか1つでも欠けていたり正しく読めなかったりすればエラーにする（埋め込みなのでビルドの間違い）。
 func loadCatalog(fsys fs.FS, dir string) (*catalog, error) {
 	c := &catalog{messages: map[string]map[string]string{}}
 	for _, lang := range SupportedLanguages {
@@ -246,7 +246,7 @@ func (c *catalog) lookup(lang, key string) (string, bool) {
 //   - 7言語の全部がある
 //   - どの言語も同じキーの集合を持つ（訳し漏れ・消し漏れを出さない）
 //   - 値が空でない
-//   - 差し込み（{name}）の集合が言語をまたいで同じ（訳で差し込みを落とすと値が出なくなる）
+//   - プレースホルダ（{name}）の集合が言語をまたいで同じ（訳でプレースホルダが抜けると値が出なくなる）
 func checkCatalog(fsys fs.FS, dir string) error {
 	c, err := loadCatalog(fsys, dir)
 	if err != nil {
@@ -293,7 +293,7 @@ func samePlaceholders(a, b string) bool {
 //go:embed locales/*.json
 var locales embed.FS
 
-// messages は autolog の訳。埋め込みなので読めないのはビルドの誤り（TestCatalogIsComplete が先に落とす）。
+// messages は autolog の訳。埋め込みなので読めないのはビルドの間違い（先に TestCatalogIsComplete が失敗する）。
 var messages = func() *catalog {
 	c, err := loadCatalog(locales, "locales")
 	if err != nil {
@@ -313,7 +313,7 @@ func Has(key string) bool {
 	return ok
 }
 
-// T は key の訳を lang で返す。params は名前と値の組（"count", 3, "path", p）で、{count} {path} に差し込む。
+// T は key の訳を lang で返す。params は名前と値の組（"count", 3, "path", p）で、{count} {path} に埋め込む。
 // 記録の値（normalize）のように、言語を呼び出し側が決めるときに使う。
 func T(lang, key string, params ...any) string {
 	return messages.t(lang, key, params...)
@@ -325,7 +325,7 @@ func M(key string, params ...any) string {
 }
 
 // Error は key の訳を本文にした error を返す。params の値のうち error のものは、
-// 本文に差し込むうえで errors.Is / errors.As からも辿れるようにする（fmt.Errorf の %w と同じ）。
+// 本文に埋め込むうえで errors.Is / errors.As からも辿れるようにする（fmt.Errorf の %w と同じ）。
 func Error(key string, params ...any) error {
 	var wrapped []error
 	for i := 1; i < len(params); i += 2 {
@@ -336,7 +336,7 @@ func Error(key string, params ...any) error {
 	return &localizedError{message: M(key, params...), wrapped: wrapped}
 }
 
-// localizedError は Error が返す誤り。
+// localizedError は Error が返すエラー。
 type localizedError struct {
 	message string
 	wrapped []error

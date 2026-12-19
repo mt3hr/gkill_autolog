@@ -2,10 +2,10 @@
 <!--
   ステータスバーとナビゲーションバーの下に隠れないよう、
   余白は MainActivity が WindowInsets から計算して入れる。
-  targetSdk 35 以降は端から端まで描画するのが既定になり、
+  targetSdk 35 以降は画面の端まで描画するのがデフォルトになり、
   padding を固定値にすると上部がアプリバーに隠れる。
 
-  clipToPadding は既定の true のままにする。
+  clipToPadding はデフォルトの true のままにする。
   false にすると、スクロールした中身が余白の部分にも描かれ、
   ステータスバーの裏を文字が通り抜けてしまう。
 -->
@@ -32,7 +32,7 @@
 
         <!-- 入力欄には labelFor で見出しを結び付ける (読み上げのため)。
              どれも自動入力の対象にならない設定値なので importantForAutofill を no にする。
-             autofillHints="" は警告を黙らせるだけで、意図が伝わらない。 -->
+             autofillHints="" は警告を出さなくするだけで、意図が伝わらない。 -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

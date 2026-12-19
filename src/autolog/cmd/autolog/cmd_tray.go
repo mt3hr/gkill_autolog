@@ -25,7 +25,7 @@ import (
 //go:embed assets/autolog.ico
 var trayIconICO []byte
 
-// setupExeName はインストーラーの写し。トレイの「設定を変える」から起動する。
+// setupExeName はインストーラーのコピー。トレイの「設定を変える」から起動する。
 const setupExeName = "autolog_setup.exe"
 
 // importTimeout は「今すぐ取り込む」の上限。これを超えたら取り込みを止める。
@@ -40,7 +40,7 @@ func newTrayCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tray",
 		Short: "タスクトレイに常駐して操作ログを収集する（Windows）",
-		Long: "collect と同じ収集を、タスクトレイのアイコンを出して窓なしで行う。\n" +
+		Long: "collect と同じ収集を、タスクトレイのアイコンを出してウィンドウなしで行う。\n" +
 			"ログオン時のタスク（autolog autostart register）が autologw.exe tray を起動する。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if runtime.GOOS != "windows" {
@@ -49,7 +49,7 @@ func newTrayCmd() *cobra.Command {
 			params.tray = buildTray
 			err := runCollect(cmd, params)
 			if err != nil && !autostart {
-				// 手で起動した人には、窓が無いので見えるところへ出す（タスクからの起動ではログだけ）。
+				// 手動で起動した人には、ウィンドウが無いので見えるところへ出す（タスクからの起動ではログだけ）。
 				text := trayText()
 				if errors.Is(err, errAlreadyCollecting) {
 					showMessage("gkill_autolog", text.alreadyRunning, false)
@@ -61,7 +61,7 @@ func newTrayCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&params.logLevel, "log", "info", "ログレベル (debug, info, warn, error)")
-	cmd.Flags().BoolVar(&autostart, "autostart", false, "ログオン時のタスクから起動された（誤りを画面に出さない）")
+	cmd.Flags().BoolVar(&autostart, "autostart", false, "ログオン時のタスクから起動された（エラーを画面に出さない）")
 	_ = cmd.Flags().MarkHidden("autostart")
 	return cmd
 }

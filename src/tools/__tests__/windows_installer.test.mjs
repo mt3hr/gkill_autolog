@@ -2,10 +2,10 @@
 //
 //   - autolog.iss が呼ぶ autolog.exe のサブコマンドが、すべて登録されていること
 //     （サブコマンドを改名・削除しても Inno のビルドは通り、インストールの最中に初めて失敗する）
-//   - 画面が setup apply へ渡すキーを、setup apply がすべて読むこと（綴りを違えると黙って無視される）
+//   - 画面が setup apply へ渡すキーを、setup apply がすべて読むこと（綴りを違えるとエラーも出ずに無視される）
 //   - [Code] に処理（DB・HTTP・schtasks・ファイルの直接操作）が無いこと（処理は Go の setup / autostart に置く約束）
 //   - パスワードをコマンドラインに載せないこと
-//   - 7言語（gkill と同じ）の文言がそろっていること（欠けると Inno は黙って英語の既定で出す）と、画面の言語を setup apply へ渡すこと
+//   - 7言語（gkill と同じ）の文言がそろっていること（欠けると Inno は何も知らせずに英語のデフォルトで出す）と、画面の言語を setup apply へ渡すこと
 //   - build_windows_installer.mjs の同梱するファイルの選び方と ISCC の探し方
 //
 //   npm run test_tools
@@ -69,7 +69,7 @@ describe("autolog.iss", () => {
       ...[...SETUP_GO.matchAll(/\{"(\w+)", config\.Env\w+\}/g)].map((m) => m[1]),
     ]);
     for (const key of written) {
-      assert.ok(readKeys.has(key), `setup apply が ${key} を読まない（綴りの違いは黙って無視される）`);
+      assert.ok(readKeys.has(key), `setup apply が ${key} を読まない（綴りの違いはエラーも出ずに無視される）`);
     }
   });
 
@@ -78,13 +78,13 @@ describe("autolog.iss", () => {
     for (const forbidden of [".db", "http.", "winhttp", "schtasks", "sqlite", "createoleobject", "copyfile", "renamefile", "createdir", "savestringtofile("]) {
       assert.ok(!code.includes(forbidden), `[Code] に ${forbidden} がある`);
     }
-    // 外部コマンドとして起動してよいのは autolog.exe（入れた版か、{tmp} に取り出したこれから入れる版）と、
+    // 外部コマンドとして起動してよいのは autolog.exe（インストール済みのものか、{tmp} に取り出したこれから入れるもの）と、
     // 保守の画面から起動するアンインストーラー（ShellExec の第1引数は ''）だけ
     const execs = [...codeSection().matchAll(/\b(Exec|ExecAndCaptureOutput|ShellExec)\(([^,]*),\s*([^,]*),/g)].map((m) => ({ target: m[2].trim(), params: m[3].trim() }));
     assert.ok(execs.length > 0);
     for (const { target, params } of execs) {
       if (target === "ExpandConstant('{tmp}\\autolog.exe')") {
-        // これから入れる版は画面を埋めるためだけに呼ぶ（何も書かない）
+        // これから入れるバージョンは画面の初期値を埋めるためだけに呼ぶ（何も書かない）
         assert.ok(params.startsWith("'setup detect'"), params);
         continue;
       }
@@ -113,7 +113,7 @@ describe("autolog.iss", () => {
     assert.ok(keysOf("ja").length > 0);
     for (const lang of LANGS) assert.deepEqual(keysOf(lang), keysOf("ja"), lang);
     for (const m of messages) assert.notEqual(m.text, "", `${m.lang}.${m.key} が空`);
-    // 差し込み（%1 %2）と改行（%n）の数は言語ごとに同じ
+    // プレースホルダ（%1 %2）と改行（%n）の数は言語ごとに同じ
     for (const key of keysOf("ja")) {
       const text = (lang) => messages.find((m) => m.lang === lang && m.key === key).text;
       const placeholders = (lang) => (text(lang).match(/%\d/g) ?? []).sort().join();
@@ -140,14 +140,14 @@ describe("autolog.iss", () => {
     assert.equal(ISS.charCodeAt(0), 0xfeff);
   });
 
-  test("利用者単位のインストール（UAC なし）で、既定の置き場と記録の置き場が分かれている", () => {
+  test("利用者単位のインストール（UAC なし）で、デフォルトの保存先と記録の保存先が分かれている", () => {
     assert.match(ISS, /^PrivilegesRequired=lowest$/m);
     assert.match(ISS, /^DefaultDirName=\{localappdata\}\\Programs\\gkill_autolog$/m);
     // Restart Manager に止めさせない（止めるのは autostart stop。強制終了だと collector_stop が残らない）
     assert.match(ISS, /^CloseApplications=no$/m);
   });
 
-  test("アンインストールは、入れたときと同じ記録の置き場とタスク名で止める（試験の接頭辞で入れたものを本番の名前で消さない）", () => {
+  test("アンインストールは、入れたときと同じ記録の保存先とタスク名で止める（試験のプレフィックスで入れたものを本番の名前で消さない）", () => {
     assert.match(ISS, /ValueName: "AutologHomeDir"/);
     assert.match(ISS, /ValueName: "TaskPrefix"/);
     assert.match(codeSection(), /IsUninstaller\(\)[\s\S]*?RegQueryStringValue\(HKCU, InstallerKey, 'TaskPrefix'/);
@@ -180,7 +180,7 @@ describe("build_windows_installer", () => {
     assert.equal(installerFileName("1.2.3"), "gkill_autolog_setup_1.2.3.exe");
   });
 
-  test("ISCC は PATH → Inno Setup 6 の既定の置き場（全利用者・利用者単位）の順に探す", () => {
+  test("ISCC は PATH → Inno Setup 6 のデフォルトの保存先（全利用者・利用者単位）の順に探す", () => {
     const env = { PATH: ["C:\\bin1", "C:\\bin2"].join(path.delimiter), ProgramFiles: "C:\\PF", LOCALAPPDATA: "C:\\LAD" };
     const userScope = path.join("C:\\LAD", "Programs", "Inno Setup 6", "ISCC.exe");
     assert.equal(findISCC(env, (p) => p === userScope), userScope);

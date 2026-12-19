@@ -18,7 +18,7 @@ type PowerSource struct {
 // sysfs を先に見る。依存が増えず、同期的で、D-Bus が使えない環境
 // (コンテナ、systemd のユーザーセッション外) でも動くため。
 //
-// 電源の情報が無い据え置き機では ErrUnavailable を返す。
+// 電源の情報が無いデスクトップ機では ErrUnavailable を返す。
 // 「ずっと充電中」という TimeIs を作っても意味が無い。
 func NewPowerSource() (*PowerSource, error) {
 	if _, ok := chargingFromSysfs(sysfsPowerSupply); ok {

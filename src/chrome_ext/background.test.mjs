@@ -27,7 +27,7 @@ let visibleTab = null;
 // ---------------------------------------------------------------- fetch の振り分け
 //
 // background.js は2種類の取得をする。拡張のフォルダの installed_settings.json と、
-// 受け口への送信。1つの関数で差し替えると、送信のテストが設定ファイルの取得にも
+// 受信サーバーへの送信。1つの関数で差し替えると、送信のテストが設定ファイルの取得にも
 // 応答してしまうので、URL で振り分ける。
 const EXTENSION_ORIGIN = "chrome-extension://testextension/";
 const INSTALLED_SETTINGS_URL = `${EXTENSION_ORIGIN}installed_settings.json`;
@@ -36,7 +36,7 @@ const INSTALLED_SETTINGS_URL = `${EXTENSION_ORIGIN}installed_settings.json`;
 // null ならファイルが無い (404)。"throw" なら取得そのものが失敗する
 // (Chrome は無い拡張リソースを 404 ではなく取得の失敗で返すことがある)。
 let installedSettingsBody = null;
-// ingestFetch は受け口への送信の応答。既定は成功。
+// ingestFetch は受信サーバーへの送信の応答。デフォルトは成功。
 let ingestFetch = async () => ({ ok: true, status: 200, text: async () => "" });
 // installedSettingsFetches は installed_settings.json を取りに行った回数。
 let installedSettingsFetches = 0;
@@ -157,13 +157,13 @@ function fireFocusChanged(windowId) {
 }
 
 // activated / updated / focus のリスナは withState の完了を返さない (投げっぱなし)。
-// 状態を触る処理は直列化チェーンで1列に並ぶので、どのタブにも一致しない
+// 状態を読み書きする処理は Promise チェーンで1つずつ順に実行されるので、どのタブにも一致しない
 // onRemoved を後ろに積んで待てば、先行する syncView の完了が保証される。
 function settleListeners() {
   return fireTabRemoved(-1);
 }
 
-test("タブ閉鎖の閲覧確定と再生の最終報告が並行しても、イベントが両方残る", async () => {
+test("タブ閉鎖の閲覧確定と再生の最終報告が重なっても、イベントが両方残る", async () => {
   // 再生中のタブを閉じると onRemoved (閲覧の確定) と pagehide の報告 (再生の確定) が
   // ほぼ同時に走る。storage の get→set が交錯すると後勝ちで片方が消える。
   resetEnvironment();
@@ -244,7 +244,7 @@ test("確定済みと同じ内容の再送は、新しいイベントを作ら�
   };
 
   await sendMediaProgress(report);
-  // 墓標 (finalizedPlays) が累計値を覚えているので、進んでいない再送は捨てられる。
+  // 確定済みの記録 (finalizedPlays) が累計値を覚えているので、進んでいない再送は捨てられる。
   await sendMediaProgress(report);
 
   const plays = (store.queue || []).filter((event) => event.event_type === "media_play");
@@ -252,7 +252,7 @@ test("確定済みと同じ内容の再送は、新しいイベントを作ら�
 });
 
 test("確定後に同じ再生が続いた場合、続きは差分の区間になり二重計上しない", async () => {
-  // スリープ復帰の典型: 報告が途絶えて心拍が確定させたあと、
+  // スリープ復帰の典型: 報告が途絶えて定期処理が確定させたあと、
   // ページ側は生きていて累計の playedSeconds のまま報告を再開する。
   resetEnvironment();
   const now = Date.now();
@@ -272,7 +272,7 @@ test("確定後に同じ再生が続いた場合、続きは差分の区間に�
     },
   };
 
-  // 心拍が途絶えた再生を確定させる (1本目: 50秒)。
+  // 定期処理が途絶えた再生を確定させる (1本目: 50秒)。
   await fireAlarm();
 
   // ページが累計 80 秒で報告を再開して終わる。
@@ -299,10 +299,10 @@ test("確定後に同じ再生が続いた場合、続きは差分の区間に�
   assert.equal(total, 80, "合計が実再生時間と一致する (二重計上しない)");
 });
 
-test("アラームの心拍で報告が途切れた再生が確定する", async () => {
+test("アラームの定期処理で報告が途切れた再生が確定する", async () => {
   resetEnvironment();
   const now = Date.now();
-  // STALE_MS (90秒) より古い報告を仕込む。
+  // STALE_MS (90秒) より古い報告を用意する。
   store.pendingPlays = {
     stale: {
       service: "web",
@@ -326,12 +326,12 @@ test("アラームの心拍で報告が途切れた再生が確定する", async
   assert.equal(store.pendingPlays.stale, undefined, "確定した再生が pending に残っている");
 });
 
-test("心拍が長く途絶えたあとの同じタブは、眠っていた時間を閲覧に含めず開き直す", async () => {
-  // スリープ復帰後、ロックなし運用ではフォーカスも同じタブのまま心拍が再開する。
-  // 継続扱いにすると眠っていた数時間が「閲覧中」になる。
+test("定期処理が長く途絶えたあとの同じタブは、スリープしていた時間を閲覧に含めず開き直す", async () => {
+  // スリープ復帰後、ロックなし運用ではフォーカスも同じタブのまま定期処理が再開する。
+  // 継続扱いにするとスリープしていた数時間が「閲覧中」になる。
   resetEnvironment();
   const now = Date.now();
-  const lastBeat = now - 3 * 60 * 60 * 1000; // 3時間前に心拍が止まった
+  const lastBeat = now - 3 * 60 * 60 * 1000; // 3時間前に定期処理が止まった
   store.currentView = {
     url: "https://example.com/doc",
     title: "資料",
@@ -346,9 +346,9 @@ test("心拍が長く途絶えたあとの同じタブは、眠っていた時�
   visibleTab = null;
 
   const views = (store.queue || []).filter((event) => event.event_type === "browser_view");
-  assert.equal(views.length, 1, "眠る前の区間が閉じられていない");
+  assert.equal(views.length, 1, "スリープ前の区間が閉じられていない");
   assert.equal(views[0].end_time, new Date(lastBeat).toISOString(),
-    "終了時刻が最後の心拍になっていない (眠っていた時間が閲覧に含まれた)");
+    "終了時刻が最後の定期処理になっていない (スリープしていた時間が閲覧に含まれた)");
   assert.ok(store.currentView, "復帰後の新しい区間が開かれていない");
   assert.ok(store.currentView.startedAt >= now, "新しい区間の開始が復帰後になっていない");
 });
@@ -366,7 +366,7 @@ test("400 以外の 4xx (環境起因) ではキューを捨てない", async ()
   assert.equal((store.queue || []).length, 1, "環境起因の 4xx でイベントが捨てられた");
 });
 
-test("受け口の 400 は原因の1件だけを捨てて、残りは送って前へ進む", async () => {
+test("受信サーバーの 400 は原因の1件だけを捨てて、残りは送って前へ進む", async () => {
   resetEnvironment();
   store.settings = { endpoint: "http://127.0.0.1:19921/ingest", token: "t" };
   store.queue = [
@@ -389,10 +389,10 @@ test("受け口の 400 は原因の1件だけを捨てて、残りは送って�
     `不正な1件の特定と破棄で前へ進めていない (送信履歴: ${JSON.stringify(sentBatches)})`);
 });
 
-test("差分ゼロの再送が墓標を生かし続け、TTL 超えの再開でも累計を二重計上しない", async () => {
+test("差分ゼロの再送が確定済みの記録を残し続け、TTL 超えの再開でも累計を二重計上しない", async () => {
   // c37715b の回帰テスト。タブを開いたまま FINALIZED_TTL_MS (24時間) を超えて
-  // 一時停止した再生が再開すると、「確定から24時間」で墓標を掃除する実装では
-  // 墓標が消えていて、累計の全量が新しい再生として二重計上されていた。
+  // 一時停止した再生が再開すると、「確定から24時間」で確定済みの記録を掃除する実装では
+  // 確定済みの記録が消えていて、累計の全量が新しい再生として二重計上されていた。
   // 掃除の起点は「最後にその playId の報告を見てから」でなければならない。
   resetEnvironment();
   const realDateNow = Date.now;
@@ -402,7 +402,7 @@ test("差分ゼロの再送が墓標を生かし続け、TTL 超えの再開で�
     const playStartedAt = now - 200_000;
     const firstEnd = now - 1_000;
 
-    // (a) 100 秒の再生を確定させ、墓標を作る。
+    // (a) 100 秒の再生を確定させ、確定済みの記録を作る。
     await sendMediaProgress({
       playId: "paused-long",
       service: "web",
@@ -415,8 +415,8 @@ test("差分ゼロの再送が墓標を生かし続け、TTL 超えの再開で�
     });
 
     // (b) 一時停止したまま、content script は累計 100 秒 (差分ゼロ) の報告を続ける。
-    // 8時間おきの再送が墓標の finalizedAt を更新するので、間に心拍の掃除が
-    // 走っても墓標は生き続ける。最後の再送時点で最初の確定から 32 時間 > TTL。
+    // 8時間おきの再送が確定済みの記録の finalizedAt を更新するので、間に定期処理の掃除が
+    // 動いても確定済みの記録は残り続ける。最後の再送時点で最初の確定から 32 時間 > TTL。
     for (const hours of [8, 16, 24, 32]) {
       now = firstEnd + 1_000 + hours * 60 * 60 * 1000;
       await fireAlarm();
@@ -448,7 +448,7 @@ test("差分ゼロの再送が墓標を生かし続け、TTL 超えの再開で�
     const plays = (store.queue || []).filter((event) => event.event_type === "media_play");
     assert.equal(plays.length, 2, "最初の確定と再開の続きで2本になるはず");
     assert.equal(plays[1].payload.played_seconds, 30,
-      "墓標が消えて累計の全量が新しい再生として二重計上された");
+      "確定済みの記録が消えて累計の全量が新しい再生として二重計上された");
     assert.equal(plays[1].start_time, new Date(firstEnd).toISOString(),
       "続きの区間は前回の確定の終了から始まる");
     const total = plays.reduce((sum, event) => sum + event.payload.played_seconds, 0);
@@ -501,7 +501,7 @@ test("タブ切替で前のタブの閲覧が確定し、新しいタブの閲�
 test("同一 URL の再表示は、前の閲覧の続きではなく別の閲覧になる", async () => {
   // 要件 §7.1。同じタブで A→B→A と行き来したとき、A の2回目を1回目の続きに
   // すると間に挟まった B と区間が重なる。再表示は新しい startedAt で開き直され、
-  // event_id も別になる (同じだと受け口の (device, event_id) で1件に畳まれて
+  // event_id も別になる (同じだと受信サーバーの (device, event_id) で1件にまとめられて
   // 2回目の閲覧が消える) ことを検証する。
   resetEnvironment();
   const realDateNow = Date.now;
@@ -542,7 +542,7 @@ test("同一 URL の再表示は、前の閲覧の続きではなく別の閲覧
       "A→B→A の3区間にならなかった");
     const aViews = views.filter((event) => event.payload.url === urlA);
     assert.notEqual(aViews[0].event_id, aViews[1].event_id,
-      "再表示が同じ event_id になり、受け口で1件に畳まれてしまう");
+      "再表示が同じ event_id になり、受信サーバーで1件にまとめられてしまう");
     assert.equal(aViews[0].end_time, new Date(firstStartedAt + 40_000).toISOString(),
       "1回目の A が B へ遷移した時刻で閉じられていない");
     assert.equal(aViews[1].start_time, new Date(firstStartedAt + 60_000).toISOString(),
@@ -555,7 +555,7 @@ test("同一 URL の再表示は、前の閲覧の続きではなく別の閲覧
 
 test("タイトルが後から確定したとき、閲覧中の区間を開き直さずタイトルだけ更新する", async () => {
   // 読み込み直後のタブは title が空のまま閲覧が始まることがある。
-  // 後から届く onUpdated (title) で拾い直さないと browser_view が空タイトルで
+  // 後から届く onUpdated (title) で取得し直さないと browser_view が空タイトルで
   // 残り、逆に開き直してしまうと1つの閲覧が分断される。
   resetEnvironment();
   const realDateNow = Date.now;
@@ -599,8 +599,8 @@ test("タイトルが後から確定したとき、閲覧中の区間を開き�
 
 // ---------------------------------------------------------------- installed_settings.json
 //
-// インストーラーが拡張のフォルダに書く設定。flush (心拍) のたびに読み、
-// revision が写し終えたものより新しいときだけ settings へ写す。
+// インストーラーが拡張のフォルダに書く設定。flush (定期処理) のたびに読み、
+// revision がコピー済みのものより新しいときだけ settings へコピーする。
 
 const HAND_SETTINGS = { endpoint: "http://127.0.0.1:19921/ingest", token: "hand-token" };
 
@@ -608,7 +608,7 @@ function installedSettings(revision, port = 19922, token = "installer-token") {
   return JSON.stringify({ endpoint: `http://127.0.0.1:${port}/ingest`, token, revision });
 }
 
-test("installed_settings.json が無ければ、今の設定のまま何も写さない", async () => {
+test("installed_settings.json が無ければ、今の設定のまま何もコピーしない", async () => {
   for (const body of [null, "throw"]) {
     resetEnvironment();
     store.settings = { ...HAND_SETTINGS };
@@ -623,7 +623,7 @@ test("installed_settings.json が無ければ、今の設定のまま何も写�
   }
 });
 
-test("インストーラーの設定を写すと、トークンを貼らなくても送り始める", async () => {
+test("インストーラーの設定をコピーすると、トークンを貼り付けなくても送り始める", async () => {
   resetEnvironment();
   store.queue = [{ event_id: "q1", event_type: "browser_view" }];
   installedSettingsBody = installedSettings(1);
@@ -644,7 +644,7 @@ test("インストーラーの設定を写すと、トークンを貼らなく�
   assert.equal((store.queue || []).length, 0);
 });
 
-test("revision が写し終えたもの以下なら写さない", async () => {
+test("revision がコピー済みのもの以下ならコピーしない", async () => {
   for (const revision of [2, 3]) {
     resetEnvironment();
     store.settings = { ...HAND_SETTINGS };
@@ -654,12 +654,12 @@ test("revision が写し終えたもの以下なら写さない", async () => {
     await fireAlarm();
 
     assert.deepEqual(store.settings, HAND_SETTINGS,
-      `revision ${revision} (写し終えたのは 3) で設定が上書きされた`);
+      `revision ${revision} (コピー済みは 3) で設定が上書きされた`);
     assert.equal(store.installedSettingsRevision, 3);
   }
 });
 
-test("revision が新しければ写す (受け口のポートを変えたあと、再起動なしで追従する)", async () => {
+test("revision が新しければコピーする (受信ポートを変えたあと、再起動なしで反映される)", async () => {
   resetEnvironment();
   store.settings = { endpoint: "http://127.0.0.1:19922/ingest", token: "installer-token" };
   store.installedSettingsRevision = 3;
@@ -672,7 +672,7 @@ test("revision が新しければ写す (受け口のポートを変えたあと
   assert.equal(store.installedSettingsRevision, 4);
 });
 
-test("設定画面で手で直した設定は、インストーラーが revision を上げるまで保たれる", async () => {
+test("設定画面で直した設定は、インストーラーが revision を上げるまで保たれる", async () => {
   resetEnvironment();
   installedSettingsBody = installedSettings(1);
   await fireAlarm();
@@ -683,7 +683,7 @@ test("設定画面で手で直した設定は、インストーラーが revisio
   await fireAlarm();
   await fireAlarm();
   assert.deepEqual(store.settings, HAND_SETTINGS,
-    "同じ revision のまま、手で直した設定がインストーラーの値で上書きされた");
+    "同じ revision のまま、手動で直した設定がインストーラーの値で上書きされた");
 
   // インストーラーがポートを変えて revision を上げたら、そちらへ追従する。
   installedSettingsBody = installedSettings(2, 19960);
@@ -693,7 +693,7 @@ test("設定画面で手で直した設定は、インストーラーが revisio
   assert.equal(store.installedSettingsRevision, 2);
 });
 
-test("壊れた JSON・欠けた欄の installed_settings.json は無視して今の設定を保つ", async () => {
+test("不正な JSON・欠けた欄の installed_settings.json は無視して今の設定を保つ", async () => {
   const realWarn = console.warn;
   console.warn = () => {};
   try {
@@ -725,7 +725,7 @@ test("壊れた JSON・欠けた欄の installed_settings.json は無視して�
   }
 });
 
-test("読み直し (force) は、写し終えた revision に関係なくインストーラーの設定へ戻す", async () => {
+test("読み直し (force) は、コピー済みの revision に関係なくインストーラーの設定へ戻す", async () => {
   resetEnvironment();
   store.settings = { ...HAND_SETTINGS };
   store.installedSettingsRevision = 3;

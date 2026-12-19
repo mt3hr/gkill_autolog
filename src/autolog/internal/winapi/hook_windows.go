@@ -76,7 +76,7 @@ func NewInputHook() *InputHook {
 	return &InputHook{events: make(chan InputKind, 256)}
 }
 
-// Events は検出した操作を流すチャネル。Run の終了時に閉じる。
+// Events は検出した操作を送るチャネル。Run の終了時に閉じる。
 func (h *InputHook) Events() <-chan InputKind {
 	return h.events
 }
@@ -141,7 +141,7 @@ func (h *InputHook) Run(ctx context.Context) error {
 	return runMessageLoop()
 }
 
-// emit は取りこぼしを許容してイベントを流す。
+// emit は取りこぼしを許容してイベントを送る。
 // フックの中で待たされると入力全体が遅くなるため、詰まっていたら捨てる。
 func (h *InputHook) emit(kind InputKind) {
 	select {

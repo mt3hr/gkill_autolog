@@ -42,7 +42,7 @@ func TestSecondAcquireIsRejected(t *testing.T) {
 }
 
 func TestReleaseAllowsReacquire(t *testing.T) {
-	// 手放したロックは取り直せる。
+	// 解放したロックは取り直せる。
 	path := filepath.Join(t.TempDir(), "test.lock")
 
 	first, err := Acquire(path)

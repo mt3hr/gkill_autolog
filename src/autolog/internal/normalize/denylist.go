@@ -16,7 +16,7 @@ import (
 //
 // 書式は1行1パターン。
 //   - `#` で始まる行と空行は無視する
-//   - 既定は**部分一致**（大文字小文字を区別しない）。例: doubleclick.net
+//   - デフォルトは**部分一致**（大文字小文字を区別しない）。例: doubleclick.net
 //   - `re:` で始まる行は正規表現。例: re:^https://example\.com/ads/
 //     こちらは大文字小文字を区別する。無視したいときは (?i) を先頭に付ける
 type DenyList struct {
@@ -83,7 +83,7 @@ func (d *DenyList) Len() int {
 const DefaultDenyList = `# URLog にしない URL のパターン
 #
 # 1行1パターン。# で始まる行と空行は無視する。
-# 既定は部分一致（大文字小文字を区別しない）。
+# デフォルトは部分一致（大文字小文字を区別しない）。
 # re: で始めると正規表現になる。
 #
 # ここに書いたものは gkill へ書き込まれない。
@@ -96,7 +96,7 @@ googleadservices.com
 google-analytics.com
 /adserver/
 # 注意: utm_ 付きの URL は計測パラメータが付いただけの普通の記事のこともある。
-# 巻き込みたくなければこの行を # で消す
+# 除外したくなければこの行を # で消す
 utm_source=
 
 # --- 認証・中継ページ ---

@@ -9,8 +9,8 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// stuckSessionWatcher は、終了の知らせの中でメッセージループが止まった監視の代わり。
-// ctx が終わっても Run が返らない（窓のスレッドが知らせの処理で塞がっているため）。
+// stuckSessionWatcher は、終了の通知の処理の中でメッセージループが止まった監視の代わり。
+// ctx が終わっても Run が返らない（ウィンドウのスレッドが通知の処理でふさがっているため）。
 type stuckSessionWatcher struct {
 	events  chan testSessionKind
 	release chan struct{}
@@ -23,8 +23,8 @@ func (w *stuckSessionWatcher) Run(context.Context) error {
 	return nil
 }
 
-// 終了の知らせを受けたら、監視の終了を待たずに collector_stop を出して返る。
-// 待つと、知らせの中で止まっているメッセージループが返るのを待つことになり、書き出しが始まらない。
+// 終了の通知を受けたら、監視の終了を待たずに collector_stop を出して返る。
+// 待つと、通知の処理の中で止まっているメッセージループが返るのを待つことになり、書き出しが始まらない。
 func TestSessionCollectorDoesNotWaitWatcherOnEndSession(t *testing.T) {
 	emitter := newTestEmitter(t)
 	watcher := &stuckSessionWatcher{events: make(chan testSessionKind, 1), release: make(chan struct{})}
@@ -41,7 +41,7 @@ func TestSessionCollectorDoesNotWaitWatcherOnEndSession(t *testing.T) {
 	go func() { done <- c.run(ctx) }()
 	waitForEvents(t, emitter, 1)
 
-	// 知らせを受けた窓は、ログオフを記録してから段取りを始める。
+	// 通知を受けたウィンドウは、ログオフを記録してから終了の手順を始める。
 	c.record(testSessionKind(rawlog.SessionLogoff))
 	go end.begin()
 
@@ -51,7 +51,7 @@ func TestSessionCollectorDoesNotWaitWatcherOnEndSession(t *testing.T) {
 			t.Fatalf("run: %v", err)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("終了の知らせの後も、セッションの収集が監視の終了を待ち続けた")
+		t.Fatal("終了の通知の後も、セッションの収集が監視の終了を待ち続けた")
 	}
 
 	got := sessionActions(t, drainEmitter(emitter))
@@ -66,7 +66,7 @@ func TestSessionCollectorDoesNotWaitWatcherOnEndSession(t *testing.T) {
 	}
 }
 
-// 終了の知らせがなければ、これまでどおり監視の終了を待つ。
+// 終了の通知がなければ、これまでどおり監視の終了を待つ。
 func TestAwaitSourceWaitsWithoutAbandon(t *testing.T) {
 	done := make(chan error, 1)
 	returned := make(chan struct{})

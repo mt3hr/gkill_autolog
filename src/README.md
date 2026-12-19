@@ -12,7 +12,7 @@
 入力と出力の対応が追いやすく、テストもここが一番厚くなっています。
 
 次に [`autolog/cmd/autolog/cmd_import.go`](autolog/cmd/autolog/cmd_import.go) を読むと、
-生ログから gkill への書き込みまでの流れが1本で追えます。
+生ログから gkill への書き込みまでの流れが続けて追えます。
 
 ## 各ディレクトリ
 
@@ -34,11 +34,11 @@
 | `winapi` | Win32 API のラッパ |
 | `linuxapi` | Linux の収集 (D-Bus・evdev・X11)。解析だけの部分はビルドタグ無し |
 | `shot` | スクリーンショットの撮影と WebP 変換 |
-| `ingest` | Chrome の受け口 (HTTP)。拡張から閲覧・再生を受け取る |
-| `inbox` | Android の受け口。収集アプリが置いた JSONL の取り込み |
-| `normalize` | 生ログ → 提案。**中核** |
+| `ingest` | Chrome 拡張の受信サーバー (HTTP)。拡張から閲覧・再生を受け取る |
+| `inbox` | Android の受信フォルダ。収集アプリが置いた JSONL の取り込み |
+| `normalize` | 生ログ → 書き込み候補。**中心になる処理** |
 | `gkillclient` | gkill の HTTP API クライアント |
-| `ledger` | 書き込み済み台帳 |
+| `ledger` | 書き込み履歴 |
 | `config` | 設定とディレクトリの解決 |
 | `proclock` | 多重起動を防ぐファイルロック (collect / import) |
 | `setup` | インストーラーの処理の本体。調べる (`setup detect`) と、設定・接続・タスクを整える (`setup apply`) |
@@ -49,7 +49,7 @@
 ## ビルドとテスト
 
 ```powershell
-npm run build                # Windows (amd64) 向け（autolog.exe と窓なしの autologw.exe）
+npm run build                # Windows (amd64) 向け（autolog.exe とウィンドウなしの autologw.exe）
 npm run build_windows_installer  # Windows インストーラー（Inno Setup 6 が要る）
 npm run build_linux_amd64    # Linux (amd64) 向け
 npm run build_android_arm64  # Android (arm64) 向け
@@ -70,6 +70,6 @@ go test ./...                # Go のテストだけ
 - PowerShell スクリプトと設定ファイルは **UTF-8 (BOM 付き)** で保存します
 - PowerShell は **5.1 で確認**します。7 では起きない問題があります
 
-いずれも実際に踏んだ問題です。理由は
+いずれも実際に起きた問題です。理由は
 [design-philosophy.md](../documents/reverse/design-philosophy.md) と
 [dev-setup.md](../documents/reverse/dev-setup.md) にあります。

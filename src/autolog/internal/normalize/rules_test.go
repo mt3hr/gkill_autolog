@@ -85,7 +85,7 @@ func TestUsageTitleIsConfigurable(t *testing.T) {
 func TestUsageSessionSuspendClosesAndResumeReopens(t *testing.T) {
 	// スリープ中は端末を使っていないので、suspend で区間を閉じ、
 	// resume から新しい区間を始める。閉じずにつなげてしまうと、
-	// 眠っていた時間まで「端末利用」に含まれてしまう。
+	// スリープしていた時間まで「端末利用」に含まれてしまう。
 	result := runNormalize(t, []*rawlog.Event{
 		event(t, "s1", rawlog.EventSession, 0, nil, rawlog.SessionPayload{Action: rawlog.SessionUnlock}),
 		event(t, "s2", rawlog.EventSession, 30*min, nil, rawlog.SessionPayload{Action: rawlog.SessionSuspend}),
@@ -132,7 +132,7 @@ func TestUsageSessionClosesAtLogoff(t *testing.T) {
 func TestUsageSessionClosesAtRecoveredLock(t *testing.T) {
 	// 補完されたロック (Recovered) は、収集の異常終了後の起動が
 	// 最終入力時刻に置く終了イベント。通常のロックと同じ閉じる側として扱い、
-	// 収集が死んでいた時間を「端末利用」に含めない。
+	// 収集が止まっていた時間を「端末利用」に含めない。
 	// 再起動後は collector_start が新しい区間を開く。
 	result := runNormalize(t, []*rawlog.Event{
 		event(t, "s1", rawlog.EventSession, 0, nil, rawlog.SessionPayload{Action: rawlog.SessionUnlock}),
@@ -146,7 +146,7 @@ func TestUsageSessionClosesAtRecoveredLock(t *testing.T) {
 
 	usage := proposalsBySource(result, SourceDevice)
 	if len(usage) != 2 {
-		t.Fatalf("件数 = %d, want 2 (死んでいた時間で区間が分かれる) (%+v)", len(usage), usage)
+		t.Fatalf("件数 = %d, want 2 (止まっていた時間で区間が分かれる) (%+v)", len(usage), usage)
 	}
 	if end := usage[0].EndTime.Sub(base()); end != 30*min {
 		t.Errorf("1本目の終了 = %v, want %v (補完ロックで閉じる)", end, 30*min)
@@ -285,8 +285,8 @@ func TestBrowserViewSkipsMediaServices(t *testing.T) {
 		{name: "短縮URLも作らない", url: "https://youtu.be/abc123", want: 0},
 		{name: "モバイル版も作らない", url: "https://m.youtube.com/watch?v=abc", want: 0},
 		// ホスト名で判定するので、URL の一部に含まれるだけなら影響しない。
-		{name: "別サイトの参照元パラメータは巻き込まない", url: "https://example.com/?ref=youtube.com", want: 1},
-		{name: "紛らわしいドメインも巻き込まない", url: "https://notyoutube.com/watch", want: 1},
+		{name: "別サイトの参照元パラメータは除外しない", url: "https://example.com/?ref=youtube.com", want: 1},
+		{name: "紛らわしいドメインも除外しない", url: "https://notyoutube.com/watch", want: 1},
 	}
 
 	for _, tt := range tests {
@@ -512,7 +512,7 @@ func TestMediaPlayWithoutURLBecomesTimeIs(t *testing.T) {
 	if plays[0].Title != "Bohemian Rhapsody - Queen" {
 		t.Errorf("Title = %q", plays[0].Title)
 	}
-	// 区間は収集側が記録した壁時計の開始・終了をそのまま使う。
+	// 区間は収集側が記録した実際の開始・終了時刻をそのまま使う。
 	if plays[0].StartTime.Sub(base()) != 0 {
 		t.Errorf("StartTime = %v, want base", plays[0].StartTime)
 	}
@@ -551,7 +551,7 @@ func TestMediaPlayWithoutURLNeedsTitle(t *testing.T) {
 }
 
 func TestMediaPlayWithoutURLObeysMinimumPlayedSeconds(t *testing.T) {
-	// 30秒未満を落とす条件は URLog と TimeIs で共通（要件 §8.1）。
+	// 30秒未満を除外する条件は URLog と TimeIs で共通（要件 §8.1）。
 	tests := []struct {
 		name   string
 		played float64
@@ -954,7 +954,7 @@ func TestConnectionSurvivesLockAndScreenOff(t *testing.T) {
 }
 
 func TestConnectionClosesAtRecoveredLock(t *testing.T) {
-	// 補完されたロック (Recovered) は「収集がそこで死んでいた」ことを表す。
+	// 補完されたロック (Recovered) は「収集がそこで止まっていた」ことを表す。
 	// クラッシュや電源断では suspend などの切れ目が書かれないので、
 	// これを切れ目にしないと、電源が入っていなかった時間と再起動後の観測が
 	// 1本の接続区間につながってしまう。
@@ -970,7 +970,7 @@ func TestConnectionClosesAtRecoveredLock(t *testing.T) {
 
 	wifi := proposalsBySource(result, SourceWifi)
 	if len(wifi) != 2 {
-		t.Fatalf("件数 = %d, want 2 (死んでいた時間で区間が分かれる) (%+v)", len(wifi), describeProposals(wifi))
+		t.Fatalf("件数 = %d, want 2 (止まっていた時間で区間が分かれる) (%+v)", len(wifi), describeProposals(wifi))
 	}
 	if end := wifi[0].EndTime.Sub(base()); end != 30*min {
 		t.Errorf("1本目の終了 = %v, want %v (補完ロックで閉じる)", end, 30*min)
@@ -982,7 +982,7 @@ func TestConnectionClosesAtRecoveredLock(t *testing.T) {
 
 func TestConnectionRestartsAfterResume(t *testing.T) {
 	// 復帰後は収集側がつながっているものを記録し直し、新しい区間が始まる。
-	// 眠っていた時間は接続として記録しない。
+	// スリープしていた時間は接続として記録しない。
 	result := runNormalize(t, []*rawlog.Event{
 		wifiEvent(t, "w1", 0, "TestWifi", true),
 		event(t, "s1", rawlog.EventSession, 30*min, nil, rawlog.SessionPayload{Action: rawlog.SessionSuspend}),
@@ -1039,7 +1039,7 @@ func TestCarriedConnectionClosesAtObservationEnd(t *testing.T) {
 }
 
 func TestConnectionStillOpenIsDeferred(t *testing.T) {
-	// 切断を観測していない接続は継続中。提案にはせず次回へ持ち越す。
+	// 切断を観測していない接続は継続中。書き込み候補にはせず次回へ持ち越す。
 	//
 	// カーソルは引き戻さない。引き戻していると、常時つないだままの機器
 	// (スマートウォッチや自宅の Wi-Fi) があるだけで処理位置が永久に進まなくなる。
@@ -1067,13 +1067,13 @@ func TestConnectionStillOpenIsDeferred(t *testing.T) {
 }
 
 func TestCarriedOpenConnectionClosesOnNextRun(t *testing.T) {
-	// 前回持ち越した開区間は、開始イベントが今回の窓の外にあっても閉じられる。
+	// 前回持ち越した開区間は、開始イベントが今回の処理範囲の外にあっても閉じられる。
 	// これができないと、カーソルを進めた瞬間に区間を作れなくなる。
 	first := runNormalize(t, []*rawlog.Event{
 		wifiEvent(t, "w1", 10*min, "TestWifi", true),
 	}, 60*min)
 
-	// 2回目は切断イベントだけ。接続イベントはもう窓に入らない。
+	// 2回目は切断イベントだけ。接続イベントはもう処理範囲に入らない。
 	result := runNormalizeWith(t, []*rawlog.Event{
 		wifiEvent(t, "w2", 90*min, "TestWifi", false),
 	}, Options{Cutoff: base().Add(120 * min), OpenStates: first.OpenStates})
@@ -1200,8 +1200,8 @@ func TestNotificationUpdateKeepsLastStateAndFirstTime(t *testing.T) {
 func TestNotificationSameKeyAfterGapIsSeparate(t *testing.T) {
 	// Android は通知IDを使い回す。同じキーでも NotificationUpdateWindow を
 	// 超えて間が空いたら、別の通知として両方記録する。
-	// まとめてしまうと、朝の通知が夜の通知の最終状態に潰れ、
-	// 処理する窓の広さ (取り込みの間隔) で結果が変わってしまう。
+	// まとめてしまうと、朝の通知が夜の通知の最終状態にまとまり、
+	// 処理する範囲の広さ (取り込みの間隔) で結果が変わってしまう。
 	result := runNormalize(t, []*rawlog.Event{
 		notificationEvent(t, "n1", 0, "reused-key", "朝の件名", "朝の本文", false),
 		notificationEvent(t, "n2", NotificationUpdateWindow+min, "reused-key", "夜の件名", "夜の本文", false),

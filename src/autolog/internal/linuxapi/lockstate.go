@@ -6,11 +6,11 @@ import "sync"
 //
 // ロックの通知は複数の経路から来る。logind の LockedHint と
 // org.freedesktop.ScreenSaver の ActiveChanged は同じ操作で両方とも飛ぶので、
-// そのまま流すと lock が2件並ぶ。同じ状態への遷移は捨てる。
+// そのまま送ると lock が2件並ぶ。同じ状態への遷移は捨てる。
 //
 // スクリーンショットのロック判定 (shot) もこの状態を見る。collect が
 // 動いていれば SessionWatcher が更新し続けているため、撮影のたびに
-// D-Bus を叩き直さずに済む。
+// D-Bus を呼び直さずに済む。
 type lockState struct {
 	mu     sync.Mutex
 	known  bool

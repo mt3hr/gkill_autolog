@@ -1,6 +1,6 @@
 // 拡張の画面（設定画面）の文言を chrome.i18n で引く。
 //
-// 文言の正本は _locales/<言語>/messages.json。対応は gkill と同じ 7 言語
+// 文言の定義元は _locales/<言語>/messages.json。対応は gkill と同じ 7 言語
 // （ja / en / zh_CN / ko / es / fr / de）。manifest.json の default_locale は en で、
 // 対応していない言語のブラウザでは英語になる。
 //
@@ -8,14 +8,14 @@
 //   data-i18n="キー"             … 要素の中身を置き換える
 //   data-i18n-placeholder="キー" … placeholder 属性を置き換える
 // data-i18n の要素が子要素（<code> や件数の <span>）を持つときは、子要素を
-// 出現順に $1, $2, … として文言へ差し込む。子要素はそのまま使い回すので、
+// 出現順に $1, $2, … として文言へ埋め込む。子要素はそのまま使い回すので、
 // <code> の中身（コマンド名・パス・ファイル名）は訳されず、
 // getElementById で取った <span> の参照も生きたまま残る。
 //
-// **訳すのは画面に出る文言だけ。** storage のキー・受け口へ送る JSON・イベントの種別は
-// 訳さない（Go 側が読む値なので、言語で変わると取り込みが壊れる）。
+// **訳すのは画面に出る文言だけ。** storage のキー・受信サーバーへ送る JSON・イベントの種別は
+// 訳さない（Go 側が読む値なので、言語で変わると取り込めなくなる）。
 
-// 子要素を差し込む位置の目印。文言に現れない制御文字で囲む。
+// 子要素を埋め込む位置の目印。文言に現れない制御文字で囲む。
 const MARK = "\u0001";
 const MARK_PATTERN = /\u0001(\d+)\u0001/;
 
@@ -28,7 +28,7 @@ export function t(key, substitutions) {
 
 // splitWithChildren は文言を、文字列と子要素の並びに分ける。
 // message は子要素の目印（MARK + 番号 + MARK）を含む文言。
-// 使われなかった子要素は捨てる（訳文が子要素を落としたときに二重に出さない）。
+// 使われなかった子要素は捨てる（訳文に子要素が抜けているときに二重に出さない）。
 export function splitWithChildren(message, children) {
   const parts = message.split(MARK_PATTERN);
   const out = [];

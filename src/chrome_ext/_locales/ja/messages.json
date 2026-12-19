@@ -20,7 +20,7 @@
     "description": "送信先の欄の名前"
   },
   "optionsEndpointHint": {
-    "message": "$COMMAND$ が待ち受けているアドレス。既定のままでよい。",
+    "message": "$COMMAND$ が待ち受けているアドレス。デフォルトのままでよい。",
     "description": "送信先の欄の説明。$COMMAND$ はコマンド名（<code>）",
     "placeholders": {
       "command": {
@@ -39,7 +39,7 @@
   },
   "optionsTokenHint": {
     "message": "$COMMAND$ を初めて起動すると $PATH$ に生成される。その中身を貼り付ける。",
-    "description": "共有トークンの在りか。$COMMAND$ はコマンド名、$PATH$ はファイルのパス（どちらも <code>）",
+    "description": "共有トークンの場所。$COMMAND$ はコマンド名、$PATH$ はファイルのパス（どちらも <code>）",
     "placeholders": {
       "command": {
         "content": "$1",
@@ -52,7 +52,7 @@
     }
   },
   "optionsInstalledHint": {
-    "message": "インストーラーで入れた場合は、拡張のフォルダにある $FILE$ から送信先とトークンを自動で読むので、貼り付けは要らない。",
+    "message": "インストーラーで入れた場合は、拡張のフォルダにある $FILE$ から送信先とトークンを自動で読むので、貼り付けは不要。",
     "description": "インストーラーで入れた場合の説明。$FILE$ はファイル名（<code>）",
     "placeholders": {
       "file": {
@@ -70,8 +70,8 @@
     "description": "インストーラーの設定を読み直すボタン"
   },
   "optionsManualHint": {
-    "message": "手で直した設定は、インストーラーが設定を書き換える（受け口のポートを変えるなど）まで保たれる。「読み直す」を押すと、手で直した設定をインストーラーの設定で置き換える。",
-    "description": "手で直した設定がいつまで保たれるかの説明。読み直すボタンに触れる"
+    "message": "手動で直した設定は、インストーラーが設定を書き換える（受信ポートを変えるなど）まで保たれる。「読み直す」を押すと、手動で直した設定をインストーラーの設定で置き換える。",
+    "description": "手動で直した設定がいつまで保たれるかの説明。読み直すボタンに触れる"
   },
   "optionsQueue": {
     "message": "未送信のイベント: $COUNT$ 件",

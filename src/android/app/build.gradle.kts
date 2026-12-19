@@ -23,7 +23,7 @@ android {
     namespace = "com.mt3hr.gkill_autolog"
 
     // compileSdk は新しい API を参照できるように上げてよいが、targetSdk は
-    // 実機で挙動が変わるため、動きを確かめた版から上げない。
+    // 実機で挙動が変わるため、動きを確かめたバージョンから上げない。
     compileSdk = 37
 
     defaultConfig {
@@ -32,16 +32,16 @@ android {
         targetSdk = 36
 
         // 通常は build_apk.mjs が package.json の version から渡す。
-        // 手で gradlew を叩いたときのために既定値を置く。Android は
-        // versionCode の引き下げを拒むので、この既定のまま実機へ入れると
-        // 以後まともな版へ入れ替えられなくなる点に注意する。
+        // 手動で gradlew を実行したときのためにデフォルト値を置く。Android は
+        // versionCode の引き下げを拒むので、このデフォルトのまま実機へ入れると
+        // 以後正しいバージョンへ入れ替えられなくなる点に注意する。
         versionCode = (findProperty("versionCode") as? String)?.toIntOrNull() ?: 1
         versionName = (findProperty("versionName") as? String) ?: "1.0.0"
     }
 
     androidResources {
-        // 文言は res/values（既定 = 英語）と values-{ja,zh,ko,es,fr,de} の7言語（gkill 本体と同じ）。
-        // 依存ライブラリ（appcompat・material）が持つ数十言語のリソースを落とし、
+        // 文言は res/values（デフォルト = 英語）と values-{ja,zh,ko,es,fr,de} の7言語（gkill 本体と同じ）。
+        // 依存ライブラリ（appcompat・material）が持つ数十言語のリソースを除き、
         // アプリが対応していない言語の端末で部品の文言だけ別の言語になる混在を防ぐ。
         // res/xml/locales_config.xml と同じ並びにしておくこと。
         localeFilters += listOf("en", "ja", "zh", "ko", "es", "fr", "de")
@@ -60,12 +60,12 @@ android {
 
     buildTypes {
         release {
-            // 難読化はしない。落ちたときの記録 (crash.log) をそのまま読めるようにする。
+            // 難読化はしない。異常終了したときの記録 (crash.log) をそのまま読めるようにする。
             // proguardFiles の宣言も置かない。isMinifyEnabled = false では使われず、
-            // 「効いている」と誤解させるだけなので。
+            // 「働いている」と誤解させるだけなので。
             isMinifyEnabled = false
 
-            // 署名の設定が無ければ、署名なしの APK を黙って作らずに失敗させる。
+            // 署名の設定が無ければ、署名なしの APK を警告なしに作ることはせず、失敗させる。
             // 未署名の APK は端末に入らないので、気づくのは配る直前になる。
             if (hasSigningConfig) {
                 signingConfig = signingConfigs.getByName("release")

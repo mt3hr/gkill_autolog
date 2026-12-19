@@ -1,6 +1,6 @@
 package collect
 
-// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -40,10 +40,10 @@ type netPowerCollector struct {
 	chargingFn  func() (bool, bool)
 
 	// observed* は current* が実際の観測に基づいていて、接続開始の記録も
-	// 済んでいることを表す。取り直し (スリープ復帰) では3つとも落とし、
+	// 済んでいることを表す。取り直し (スリープ復帰) では3つとも false に戻し、
 	// 種別ごとに「取得に成功した回」から記録を再開する。
 	// 失敗した種別まで前回の値で記録し直すと、実際には切れているのに
-	// スリープ前の接続が「いま接続した」事実として偽記録される。
+	// スリープ前の接続が「いま接続した」事実として誤って記録される。
 	observedWifi      bool
 	observedBluetooth bool
 	observedCharging  bool
@@ -101,7 +101,7 @@ func (p netPowerProbes) without(targets Targets) netPowerProbes {
 // 「いまつながっているもの」を接続開始として記録し直さないと、
 // 状態が変わっていない機器の接続がいつまでも記録されない。
 // ポーリングの間隔から自前で検知もしている (sleepGapThreshold) が、
-// それより短いスリープはここでしか拾えない。
+// それより短いスリープはここでしか検出できない。
 func (c *netPowerCollector) requestReobserve() {
 	select {
 	case c.reobserve <- struct{}{}:
@@ -121,16 +121,16 @@ func (c *netPowerCollector) dropObservations(reason string, args ...any) {
 // poll は接続状態を観測し、変化をイベントとして出す。
 //
 // 取得に失敗した種別はその回は何もしない。失敗を「切断」として扱うと、
-// 実際にはつながったままなのに偽の切断・再接続イベントが生ログに残る。
+// 実際にはつながったままなのに切断・再接続イベントが生ログに残る。
 // 取り直し待ちの種別も、失敗した回は前回の値で記録し直したりせず、
 // 次に取得へ成功した回から記録を再開する。復帰直後は WLAN サービスが
 // 起き切っておらず失敗しやすく、スリープ前の値をそのまま出すと
 // 移動後なのに旧 SSID の接続開始が載ってしまう。
 func (c *netPowerCollector) poll(now time.Time) {
 	// ポーリングの間隔が大きく空いたのはスリープをまたいだとき。
-	// 眠っている間の状態は観測できていないので、前回との差分は取らず、
+	// スリープ中の状態は観測できていないので、前回との差分は取らず、
 	// いまつながっているものを接続開始として記録し直す。
-	// 眠る前の区間は normalize が suspend の時点で閉じる。
+	// スリープ前の区間は normalize が suspend の時点で閉じる。
 	if !c.lastPollAt.IsZero() && now.Sub(c.lastPollAt) > sleepGapThreshold {
 		c.dropObservations("ポーリングの間隔が空いたため接続状態を取り直す",
 			"gap", now.Sub(c.lastPollAt).String())
@@ -207,7 +207,7 @@ func (c *netPowerCollector) run(ctx context.Context) error {
 		case now := <-ticker.C:
 			c.poll(now)
 		case <-c.reobserve:
-			// スリープ復帰。眠っている間の状態は観測できていないので、
+			// スリープ復帰。スリープ中の状態は観測できていないので、
 			// 差分ではなく取り直す。
 			c.dropObservations("復帰したため接続状態を取り直す")
 			c.poll(time.Now())

@@ -1,6 +1,6 @@
 package shot
 
-// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"errors"
@@ -14,7 +14,7 @@ import (
 
 // ErrCaptureUnsupported はこの環境では原理的に撮影できないことを表す。
 //
-// 一時的な失敗 (画面に繋がらない、撮影コマンドが落ちた) とは区別する。
+// 一時的な失敗 (画面に繋がらない、撮影コマンドが異常終了した) とは区別する。
 // こちらは何度やり直しても変わらないので、Run は常駐を諦めて待つだけにする。
 var ErrCaptureUnsupported = errors.New("screenshot is not supported on this platform")
 
@@ -24,7 +24,7 @@ type capturer interface {
 	Locked() bool
 	// Capture は全モニターを結合した1枚を返す（要件 §10）。
 	Capture() (*image.RGBA, error)
-	// Close は掴んだ接続を離す。
+	// Close は使っている接続を閉じる。
 	Close() error
 }
 

@@ -82,7 +82,7 @@ func hyprlandSocketPath(signature string) (string, error) {
 		return "", fmt.Errorf("Hyprland の識別子が無い: %w", ErrUnavailable)
 	}
 
-	// 新しい版は $XDG_RUNTIME_DIR/hypr の下、古い版は /tmp/hypr の下。
+	// 新しいバージョンは $XDG_RUNTIME_DIR/hypr の下、古いバージョンは /tmp/hypr の下。
 	var candidates []string
 	if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
 		candidates = append(candidates, filepath.Join(runtimeDir, "hypr", signature, ".socket.sock"))

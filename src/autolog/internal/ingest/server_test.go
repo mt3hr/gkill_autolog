@@ -36,7 +36,7 @@ func baseTime() time.Time {
 	return time.Date(2026, 7, 25, 10, 0, 0, 0, time.FixedZone("JST", 9*60*60))
 }
 
-// postEvents は受け口へイベントを送る。
+// postEvents は受信サーバーへイベントを送る。
 func postEvents(t *testing.T, handler http.Handler, token string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	encoded, err := json.Marshal(body)
@@ -106,7 +106,7 @@ func TestChromeEndpointStoresEventsWithLocalDevice(t *testing.T) {
 		t.Fatalf("保存件数 = %d, want 2", len(events))
 	}
 	for _, e := range events {
-		// 拡張は端末名を送らないので、受け口がこの機械の名前を入れる。
+		// 拡張は端末名を送らないので、受信サーバーがこの端末の名前を入れる。
 		if e.Device != rawlog.Device("Laptop") {
 			t.Errorf("device = %q, want %q", e.Device, rawlog.Device("Laptop"))
 		}
@@ -253,7 +253,7 @@ func TestMalformedJSONIsRejected(t *testing.T) {
 	}
 }
 
-// postRaw は JSON 化を経由せず、バイト列そのままを受け口へ送る。
+// postRaw は JSON 化を経由せず、バイト列をそのまま受信サーバーへ送る。
 // 本文サイズの境界を1バイト単位で検証するために使う。
 func postRaw(t *testing.T, handler http.Handler, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
@@ -291,7 +291,7 @@ func bodyOfExactSize(t *testing.T, eventID string, size int) []byte {
 
 // 本文サイズの上限の境界。上限ちょうどは受け付け、1バイトでも超えたら拒否すること。
 // Chrome 拡張は送れなかった分をキューに貯めてまとめて再送してくるため、
-// 巨大な本文で受け口が読み続けないことをここで固定しておく。
+// 巨大な本文で受信サーバーが読み続けないことをここで固定しておく。
 func TestBodySizeLimit(t *testing.T) {
 	store := newTestStore(t)
 	handler := newHandler(store, discardLogger(), testToken, deviceFixed(rawlog.Device("Laptop")), nil)
@@ -316,7 +316,7 @@ func TestBodySizeLimit(t *testing.T) {
 }
 
 // events に null が混ざったら全体を 400 で拒否すること。
-// 一部だけ黙って保存すると、拡張側は成功と誤解してキューを捨ててしまう。
+// 一部だけをエラーも出さずに保存すると、拡張側は成功と誤解してキューを捨ててしまう。
 // 全体を失敗させれば拡張はまとめて再送してくるので取りこぼさない。
 func TestNullEventIsRejectedWholesale(t *testing.T) {
 	store := newTestStore(t)
@@ -364,7 +364,7 @@ func TestOmittedSchemaVersionIsFilled(t *testing.T) {
 	}
 }
 
-// addrCapture は serve が「受け口を開いた」ログに載せる待ち受けアドレスを拾う slog.Handler。
+// addrCapture は serve が「受信サーバーを起動した」ログに載せる待ち受けアドレスを受け取る slog.Handler。
 // ポート 0 で bind させて、実際に割り当てられたポートを競合なしに知るために使う。
 type addrCapture struct {
 	ch chan string
@@ -389,7 +389,7 @@ func (c *addrCapture) Handle(_ context.Context, record slog.Record) error {
 func (c *addrCapture) WithAttrs([]slog.Attr) slog.Handler { return c }
 func (c *addrCapture) WithGroup(string) slog.Handler      { return c }
 
-// ルーティングの検証。受け口は POST /ingest (と CORS の OPTIONS) だけを受け付け、
+// ルーティングの検証。受信サーバーは POST /ingest (と CORS の OPTIONS) だけを受け付け、
 // 想定外のメソッドは 405、想定外のパスは 404 になること。
 // mux は serve が組み立てるので、実際にポートを開いて HTTP 越しに確かめる。
 func TestServeRoutesOnlyIngestPath(t *testing.T) {
@@ -411,7 +411,7 @@ func TestServeRoutesOnlyIngestPath(t *testing.T) {
 	case err := <-serveErr:
 		t.Fatalf("serve が起動できない: %v", err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("受け口の起動を待ちきれない")
+		t.Fatal("受信サーバーの起動を待ちきれない")
 	}
 
 	client := &http.Client{Timeout: 5 * time.Second}
@@ -435,7 +435,7 @@ func TestServeRoutesOnlyIngestPath(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewRequest: %v", err)
 			}
-			// 認可ではなくルーティングで弾かれることを示すため、正しいトークンを付ける。
+			// 認可ではなくルーティングで拒否されることを示すため、正しいトークンを付ける。
 			req.Header.Set("Authorization", "Bearer "+testToken)
 			res, err := client.Do(req)
 			if err != nil {

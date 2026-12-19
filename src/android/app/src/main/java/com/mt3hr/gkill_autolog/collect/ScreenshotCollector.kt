@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  * 撮れなかった時間の画像をでっち上げないため。
  * 「撮り逃した時間の画像を後から補完しない」は守られている。
  *
- * 撮った画像は共有ストレージへ置くだけ。そこから先へ運ぶのは
+ * 撮った画像は共有ストレージへ置くだけ。そこから先へ転送するのは
  * 同期スクリプト (gkill_server dvnf) の役目で、AutoScreenshot_<端末>_<日付> にまとめられる。
  */
 class ScreenshotCollector(
@@ -94,7 +94,7 @@ class ScreenshotCollector(
         // 撮り逃した区切りの借りを、画面が点いた時点で返す。
         //
         // 記録時刻は区切りではなく**実際に撮れた時刻**にする。
-        // 区切りの時刻を名乗らせると、撮れていない時間の画像を
+        // 区切りの時刻を付けると、撮れていない時間の画像を
         // でっち上げることになるため。
         if (pendingBucket != 0L && ready) {
             pendingBucket = 0
@@ -142,9 +142,9 @@ class ScreenshotCollector(
             }
             // Windows 側と同じく可逆 WebP にする。PNG より小さい。
             //
-            // 書きかけを同期スクリプトに拾われないよう、JSONL や GPX と同じく
+            // 書きかけを同期スクリプトに転送されないよう、JSONL や GPX と同じく
             // 一時名で書いてから rename する。WebP への圧縮は時間がかかるので、
-            // 最終名へ直接書くと壊れた画像が運ばれることがある。
+            // 最終名へ直接書くと書きかけの画像が転送されることがある。
             val destination = File(SharedStorage.screenshotsDir, name)
             val temporary = File(SharedStorage.screenshotsDir, "$name.tmp")
             temporary.outputStream().use { out ->
@@ -161,7 +161,7 @@ class ScreenshotCollector(
 
             // IDF は mtime を RelatedTime にする。撮影時刻に合わせておかないと
             // 取り込んだ日時で記録されてしまう。rename より先に合わせておけば、
-            // 現れた瞬間から正しい mtime を持ち、運ばれるのと競合しない。
+            // 現れた瞬間から正しい mtime を持ち、転送されるのと競合しない。
             if (!temporary.setLastModified(capturedAt)) {
                 Log.w(TAG, "撮影時刻を mtime に反映できなかった: ${temporary.name}")
             }

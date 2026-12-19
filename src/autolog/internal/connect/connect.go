@@ -4,7 +4,7 @@
 // インストーラーの接続の確かめ（autolog setup apply）が同じ作り方をするようにする。
 package connect
 
-// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"strconv"
@@ -28,7 +28,7 @@ func ClientOptions(cfg *config.Config, device rawlog.Device) (gkillclient.Option
 		PasswordSHA256: cfg.GkillPasswordFor(device),
 		Device:         device,
 		Insecure:       cfg.GkillInsecure,
-		// gkill が返す誤り（error_message）も設定の言語にする。記録の値には効かない。
+		// gkill が返すエラー（error_message）も設定の言語にする。記録の値には影響しない。
 		Locale: cfg.RecordLanguage(),
 	}
 	return opts, nil

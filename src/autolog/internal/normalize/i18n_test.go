@@ -71,7 +71,7 @@ func TestRecordValuesAreTranslatedInEveryLanguage(t *testing.T) {
 	}
 }
 
-// 言語を変えても提案の ID と元イベントは変わらない（ID・台帳のキーに訳した文字列を混ぜない）。
+// 言語を変えても書き込み候補の ID と元イベントは変わらない（ID・書き込み履歴のキーに訳した文字列を混ぜない）。
 // 変わると、同じ観測が別の Kyou として二重に書かれる。
 func TestLanguageDoesNotChangeIDs(t *testing.T) {
 	ja := runNormalizeWith(t, i18nEvents(t), Options{Cutoff: base().Add(120 * min), Language: "ja"})
@@ -83,7 +83,7 @@ func TestLanguageDoesNotChangeIDs(t *testing.T) {
 		for i := range ja.Proposals {
 			a, b := ja.Proposals[i], other.Proposals[i]
 			if a.ID != b.ID || a.Source != b.Source || strings.Join(a.SourceEventIDs, ",") != strings.Join(b.SourceEventIDs, ",") {
-				t.Errorf("%s: 提案 %d の ID が言語で変わった: %s/%s vs %s/%s", lang, i, a.Source, a.ID, b.Source, b.ID)
+				t.Errorf("%s: 書き込み候補 %d の ID が言語で変わった: %s/%s vs %s/%s", lang, i, a.Source, a.ID, b.Source, b.ID)
 			}
 		}
 		if len(other.NotificationSeen) != len(ja.NotificationSeen) {
@@ -98,7 +98,7 @@ func TestLanguageDoesNotChangeIDs(t *testing.T) {
 }
 
 // 通知の重複判定のキーは、多言語化する前（本文そのもののハッシュ）と同じ値のまま。
-// 更新の前に記録した NotificationSeen が、更新の後もそのまま効く。
+// 更新の前に記録した NotificationSeen が、更新の後もそのまま使われる。
 func TestNotificationDedupeKeyIsCompatible(t *testing.T) {
 	result := runNormalizeWith(t, []*rawlog.Event{notificationEvent(t, "n1", 0, "k1", "件名", "本文", false)},
 		Options{Cutoff: base().Add(60 * min), Language: "en"})

@@ -2,8 +2,8 @@
 //
 // gkill の autostart（gkill リポジトリの src/server/gkill/main/common/autostart.go）と同じ作り:
 // schtasks /Create /XML で登録し、管理者権限は要らない。タスクは2つ。
-//   - <接頭辞>_tray: ログオン時に autologw.exe tray（窓なしの常駐とトレイ）
-//   - <接頭辞>_import: 毎日決めた時刻に autologw.exe import --until-now
+//   - <プレフィックス>_tray: ログオン時に autologw.exe tray（ウィンドウなしの常駐とトレイ）
+//   - <プレフィックス>_import: 毎日決めた時刻に autologw.exe import --until-now
 //
 // セッション0で動かさない約束は XML の InteractiveToken・LeastPrivilege で守る
 // （セッション0では入力デスクトップを開けず、画面も前面ウィンドウも取れない）。
@@ -27,14 +27,14 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
-// DefaultPrefix はタスク名の既定の接頭辞。試験では別の接頭辞にして本番のタスクと衝突させない。
+// DefaultPrefix はタスク名のデフォルトのプレフィックス。試験では別のプレフィックスにして本番のタスクと衝突させない。
 const DefaultPrefix = "gkill_autolog"
 
-// DefaultImportTime は定期の取り込みの既定の時刻。
+// DefaultImportTime は定期の取り込みのデフォルトの時刻。
 const DefaultImportTime = "04:30"
 
 // stopWaitTimeout は止める依頼の後に常駐が止まるのを待つ上限。
-// 常駐の停止は最後の書き出し（ロック待ち3秒）と撮影・受け口の後片付けで、数秒で終わる。
+// 常駐の停止は最後の書き出し（ロック待ち3秒）と撮影・受信サーバーの後片付けで、数秒で終わる。
 const stopWaitTimeout = 20 * time.Second
 
 // CommandRunner は外部コマンド（schtasks）を実行する。テストで差し替える。
@@ -49,11 +49,11 @@ func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error
 
 // Controller はタスクの登録・解除・起動・停止。
 type Controller struct {
-	// Prefix はタスク名の接頭辞。
+	// Prefix はタスク名のプレフィックス。
 	Prefix string
 	// ExePath はタスクが起動する autologw.exe。
 	ExePath string
-	// Home は --home で渡すホーム。空なら渡さない（既定のホーム）。
+	// Home は --home で渡すホーム。空なら渡さない（デフォルトのホーム）。
 	Home string
 	// UserID はタスクを動かす Windows 利用者（DOMAIN\name）。
 	UserID string
@@ -63,7 +63,7 @@ type Controller struct {
 
 	// RequestStop は常駐に止まるよう頼む（名前付きイベント）。常駐していなければ false。
 	RequestStop func() (bool, error)
-	// CollectRunning は収集が動いているか（collect.lock が掴まれているか）を返す。
+	// CollectRunning は収集が動いているか（collect.lock がロックされているか）を返す。
 	CollectRunning func() bool
 
 	StopTimeout time.Duration
@@ -148,8 +148,8 @@ func (c *Controller) Unregister(ctx context.Context, out io.Writer) error {
 			continue
 		}
 		if !owned {
-			// 既定の接頭辞では、手で登録した古い取り込みのタスク（powershell.exe で run_import.ps1）と名前が重なる。
-			// 設定が途中で失敗した後のアンインストールでそれを消すと、手で入れた取り込みが黙って止まる。
+			// デフォルトのプレフィックスでは、手動で登録した古い取り込みのタスク（powershell.exe で run_import.ps1）と名前が重なる。
+			// 設定が途中で失敗した後のアンインストールでそれを消すと、手動で入れた取り込みがエラーも出ずに止まる。
 			fmt.Fprintf(out, "skipped (not started by autolog): %s\n", name)
 			continue
 		}
@@ -162,7 +162,7 @@ func (c *Controller) Unregister(ctx context.Context, out io.Writer) error {
 	return errors.Join(errs...)
 }
 
-// Start は常駐のタスクを今すぐ起動し、収集が始まる（collect.lock が掴まれる）まで待つ。
+// Start は常駐のタスクを今すぐ起動し、収集が始まる（collect.lock がロックされる）まで待つ。
 func (c *Controller) Start(ctx context.Context, out io.Writer) error {
 	if output, err := c.Run(ctx, "schtasks", "/Run", "/TN", c.TrayTask()); err != nil {
 		return i18n.Error("AUTOSTART_RUN_FAILED", "task", c.TrayTask(), "err", err, "output", strings.TrimSpace(string(output)))
@@ -180,7 +180,7 @@ func (c *Controller) Start(ctx context.Context, out io.Writer) error {
 //
 // まず名前付きイベントで止めるよう頼み（最後の書き出しまで通る。collector_stop が残る）、
 // collect.lock が空くのを待つ。止まらなければ最後の手段で /End（強制終了。次の起動が recovered lock を書く）。
-// 定期の取り込みが動いていれば、それも /End する（台帳には成功した分しか載らないので、途中で止めてもやり直される）。
+// 定期の取り込みが動いていれば、それも /End する（書き込み履歴には成功した分しか載らないので、途中で止めてもやり直される）。
 func (c *Controller) Stop(ctx context.Context, out io.Writer) error {
 	if c.RequestStop != nil {
 		requested, err := c.RequestStop()
@@ -259,7 +259,7 @@ func (c *Controller) waitUntil(done func() bool) bool {
 	if sleep == nil {
 		sleep = time.Sleep
 	}
-	const poll = 250 * time.Millisecond // 止まるのを見回る間隔（コード上の定数）
+	const poll = 250 * time.Millisecond // 止まったかを確かめる間隔（コード上の定数）
 	for waited := time.Duration(0); ; waited += poll {
 		if done() {
 			return true
@@ -273,7 +273,7 @@ func (c *Controller) waitUntil(done func() bool) bool {
 
 // buildTrayTaskXML はログオン時のタスク。
 //   - ログオン時（その利用者）に、その利用者の対話トークン・最小権限で動かす（管理者権限は要らない）
-//   - 実行時間の上限なし（既定の 72 時間で止められないように）。電池の条件なし。多重起動は無視
+//   - 実行時間の上限なし（デフォルトの 72 時間で止められないように）。電池の条件なし。多重起動は無視
 func buildTrayTaskXML(userID string, exePath string, homeArgs []string) (string, error) {
 	if err := checkTaskInputs(userID, exePath); err != nil {
 		return "", err
@@ -285,7 +285,7 @@ func buildTrayTaskXML(userID string, exePath string, homeArgs []string) (string,
 }
 
 // buildImportTaskXML は毎日の取り込みのタスク。
-//   - 時刻に PC が眠っていたら、起きたときに走らせる（StartWhenAvailable）。--until-now なので遅れても1日分を取りこぼさない
+//   - 時刻に PC がスリープしていたら、復帰したときに実行する（StartWhenAvailable）。--until-now なので遅れても1日分を取りこぼさない
 //   - 取り込みが止まったまま残らないよう、実行時間の上限を2時間にする
 func buildImportTaskXML(userID string, exePath string, args []string, importTime string) (string, error) {
 	if err := checkTaskInputs(userID, exePath); err != nil {

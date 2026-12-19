@@ -33,12 +33,12 @@ func TestBuildCaptureArgs(t *testing.T) {
 			want:     []string{"tool", "--out=/tmp/shot.png"}, wantStdout: false,
 		},
 		{
-			name:     "印が無ければ標準出力から読む",
+			name:     "プレースホルダが無ければ標準出力から読む",
 			template: []string{"grim", "-"},
 			want:     []string{"grim", "-"}, wantStdout: true,
 		},
 		{
-			name:     "印が複数あればすべて置き換える",
+			name:     "プレースホルダが複数あればすべて置き換える",
 			template: []string{"tool", "{}", "{}"},
 			want:     []string{"tool", "/tmp/shot.png", "/tmp/shot.png"}, wantStdout: false,
 		},

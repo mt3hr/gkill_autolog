@@ -188,7 +188,7 @@ func TestDetectGkillNotRunning(t *testing.T) {
 	}
 }
 
-// 手で入れた環境の autolog.env から端末名と取り込み先の形を引き継ぐ。パスワードの値は出さない。
+// 手動で入れた環境の autolog.env から端末名と取り込み先の形を引き継ぐ。パスワードの値は出さない。
 func TestDetectLegacyInstall(t *testing.T) {
 	e := newFakeEnv(t)
 	scripts := t.TempDir()
@@ -223,9 +223,9 @@ func TestDetectLegacyInstall(t *testing.T) {
 		}
 	}
 
-	// 試験用の接頭辞で入れるときは、本番の手動のタスクを見ない。
+	// 試験用のプレフィックスで入れるときは、本番の手動のタスクを見ない。
 	if got := detect(t, e, "gkill_autolog_test"); got["legacy_tasks"] != "" || got["initial.device"] != "HostPC" {
-		t.Errorf("試験用の接頭辞で手動のタスクを拾った: %v", got)
+		t.Errorf("試験用のプレフィックスで手動のタスクを見つけた: %v", got)
 	}
 }
 
@@ -261,7 +261,7 @@ func TestApplySamePCExistingUser(t *testing.T) {
 		}
 	}
 	if _, ok := cfg[config.EnvGkillLocalScreenshotDir]; ok {
-		t.Error("今ある利用者なのにスクリーンショットの運び先を書いた")
+		t.Error("今ある利用者なのにスクリーンショットの転送先を書いた")
 	}
 
 	// 確かめる → 止める → タスクを登録 → 起動、の順
@@ -341,7 +341,7 @@ func TestApplyRemotePasswordHashes(t *testing.T) {
 	}
 }
 
-// 同じ PC で端末別の専用利用者（既定）: 管理者のパスワードで1回だけ入って整える。管理者のパスワードは保存しない。
+// 同じ PC で端末別の専用利用者（デフォルト）: 管理者のパスワードで1回だけログインして用意する。管理者のパスワードは保存しない。
 func TestApplySamePCAutoUsers(t *testing.T) {
 	e := newFakeEnv(t)
 	input := e.writeInput("target=same_pc\ndest=auto_users\nadmin_password=admin-password\ndevice=NewPC\n")
@@ -395,7 +395,7 @@ func TestApplySamePCAutoUsers(t *testing.T) {
 		t.Errorf("2回目で失った: %v", after)
 	}
 
-	// 管理者のパスワードが分からないときは決め直す。端末別の利用者のパスワードは手元にあるので決め直さない。
+	// 管理者のパスワードが分からないときは再設定する。端末別の利用者のパスワードは手元にあるので再設定しない。
 	input = e.writeInput("target=same_pc\ndest=auto_users\nadmin_reset=true\n")
 	var out bytes.Buffer
 	if err := Apply(context.Background(), e.system(), e.home, input, &out); err != nil {
@@ -404,8 +404,8 @@ func TestApplySamePCAutoUsers(t *testing.T) {
 	if len(e.links) != 2 || !e.links[1].login.Reset || e.links[1].req.ResetPassword || e.links[1].req.UserPrefix != "testuser_auto_" {
 		t.Errorf("links = %+v", e.links)
 	}
-	if !strings.Contains(out.String(), "決め直した") {
-		t.Errorf("管理者のパスワードを決め直したことを知らせていない: %s", out.String())
+	if !strings.Contains(out.String(), "再設定した") {
+		t.Errorf("管理者のパスワードを再設定したことを知らせていない: %s", out.String())
 	}
 }
 
@@ -421,7 +421,7 @@ func TestApplyAutoUsersNeedsAdmin(t *testing.T) {
 	}
 }
 
-// 手で入れた環境から移る: 端末名・パスワード・知らないキーを引き継ぎ、古いタスクを止めて消す。
+// 手動で入れた環境から移る: 端末名・パスワード・未対応のキーを引き継ぎ、古いタスクを止めて消す。
 func TestApplyMigratesLegacyInstall(t *testing.T) {
 	e := newFakeEnv(t)
 	scripts := t.TempDir()
@@ -445,13 +445,13 @@ func TestApplyMigratesLegacyInstall(t *testing.T) {
 		t.Errorf("引き継ぎが足りない: %v", cfg)
 	}
 	if _, ok := cfg[config.EnvHome]; ok {
-		t.Error("環境変数でしか効かない AUTOLOG_HOME を config.env へ写した")
+		t.Error("環境変数でしか指定できない AUTOLOG_HOME を config.env へコピーした")
 	}
 	if cfg[config.EnvGkillAuth] != "auto_users" || cfg[config.EnvAutoUserPrefix] != "testuser_auto_" {
 		t.Errorf("取り込み先の形を引き継いでいない: %v", cfg)
 	}
 	if len(e.links) != 0 {
-		t.Error("手で整えた端末別の利用者がいるのに、管理者なしで gkill を触ろうとした")
+		t.Error("手動で設定した端末別の利用者がいるのに、管理者なしで gkill を触ろうとした")
 	}
 	for _, want := range []string{"end " + legacyCollectTask, "delete " + legacyCollectTask, "delete " + legacyImportTask} {
 		if !slices.Contains(e.calls, want) {

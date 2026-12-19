@@ -24,11 +24,11 @@ case "${1:-}" in
     --dry-run) mode=dry-run ;;
     --uninstall) mode=uninstall ;;
     '') ;;
-    *) echo "知らない引数: $1" >&2; exit 2 ;;
+    *) echo "不明な引数: $1" >&2; exit 2 ;;
 esac
 
 if [ "$mode" = dry-run ]; then
-    echo "置き場: $unit_dir"
+    echo "保存先: $unit_dir"
     for unit in $units; do
         echo "--- $unit"
         # ExecStart のパスをこのリポジトリの場所へ差し替えた内容を出す。
@@ -38,7 +38,7 @@ if [ "$mode" = dry-run ]; then
 fi
 
 if ! command -v systemctl >/dev/null 2>&1; then
-    echo "systemctl が無い。ユニットを手で置くか、ほかの常駐の仕組みを使うこと" >&2
+    echo "systemctl が無い。ユニットを手動で置くか、ほかの常駐の仕組みを使うこと" >&2
     exit 1
 fi
 

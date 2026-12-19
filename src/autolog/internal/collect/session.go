@@ -1,6 +1,6 @@
 package collect
 
-// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -27,7 +27,7 @@ type sessionCollector[K ~string] struct {
 	onResume func()
 
 	// abandon が閉じたら、止めるときに監視の終了を待たない（endSession.started）。
-	// 終了の知らせ（WM_ENDSESSION）の中では監視のメッセージループが止まっていて、
+	// 終了の通知（WM_ENDSESSION）の処理中は監視のメッセージループが止まっていて、
 	// 待つと返れなくなる。nil なら終了まで待つ。run より前に設定すること。
 	abandon <-chan struct{}
 }
@@ -68,7 +68,7 @@ func (c *sessionCollector[K]) run(ctx context.Context) error {
 }
 
 // record は観測したセッションの変化を記録する。どのゴルーチンから呼んでもよい
-// （終了の知らせは、監視の窓のスレッドから直接ここへ来る）。
+// （終了の通知は、監視用のウィンドウのスレッドから直接ここへ来る）。
 func (c *sessionCollector[K]) record(kind K) {
 	action, mapped := mapSessionAction(kind)
 	if !mapped {
@@ -81,11 +81,11 @@ func (c *sessionCollector[K]) record(kind K) {
 	}
 }
 
-// mapSessionAction は観測した種別を生ログの記録種別へ写す。
+// mapSessionAction は観測した種別を生ログの記録種別に変換する。
 //
 // winapi・linuxapi の列挙はどちらも rawlog.SessionAction と同じ文字列を使う。
-// 知らない種別は false を返して捨てる。収集側が増えた種別を、
-// 取り込み側が知らないまま記録してしまうのを防ぐ。
+// 未定義の種別は false を返して捨てる。収集側が増えた種別を、
+// 取り込み側が対応していないまま記録してしまうのを防ぐ。
 func mapSessionAction[K ~string](kind K) (rawlog.SessionAction, bool) {
 	action := rawlog.SessionAction(kind)
 	switch action {

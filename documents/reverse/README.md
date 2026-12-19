@@ -10,7 +10,7 @@ gkill_autolog は、PC・Android 端末・Chrome から**客観的な操作ロ�
 ### 中心にある考え方
 
 **記録するのは観測できた事実だけ**です。目的・感情・集中状態を推測しません。
-何を残すかはすべて決定的なルールで決まり、実行のたびに同じ入力からは同じ結果が出ます。
+何を残すかはすべて決まったルールで決まり、実行のたびに同じ入力からは同じ結果が出ます。
 
 詳しくは [design-philosophy.md](design-philosophy.md) を参照してください。
 
@@ -18,7 +18,7 @@ gkill_autolog は、PC・Android 端末・Chrome から**客観的な操作ロ�
 
 前の資料の知識が後の資料の理解を助けます。
 
-1. **[glossary.md](glossary.md)** — 用語集。最初に読んでください。以降の全資料で使う語（生ログ、提案、台帳、端末別ユーザー等）を定義しています。
+1. **[glossary.md](glossary.md)** — 用語集。最初に読んでください。以降の全資料で使う語（生ログ、書き込み候補、書き込み履歴、端末別ユーザー等）を定義しています。
 2. **[design-philosophy.md](design-philosophy.md)** — 設計思想。なぜこの形になったか、何を避けたかを記録しています。
 3. **[folder-structure.md](folder-structure.md)** — フォルダ構成。どこに何があるかを把握します。
 4. **[requirements.md](requirements.md)** — 要件定義。何をどう記録するかの取り決めです。閾値や除外条件の根拠はここにあります。

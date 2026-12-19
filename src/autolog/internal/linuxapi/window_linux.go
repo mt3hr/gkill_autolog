@@ -15,7 +15,7 @@ type windowBackend interface {
 
 // WindowSource は前面ウィンドウを読む。
 //
-// 手段は起動時に一度だけ選ぶ。1秒ごとに選び直すと、一時的に落ちている
+// 手段は起動時に一度だけ選ぶ。1秒ごとに選び直すと、一時的に使えない
 // だけの手段を捨ててしまう。
 type WindowSource struct {
 	backend windowBackend
@@ -24,7 +24,7 @@ type WindowSource struct {
 // NewWindowSource は前面ウィンドウを読む手段を選ぶ。
 //
 // 順に:
-//  1. 設定されたコマンド（標準の手段が無い環境の逃げ道）
+//  1. 設定されたコマンド（標準の手段が無い環境のための代わりの手段）
 //  2. sway / i3 の IPC
 //  3. Hyprland の IPC
 //  4. X11
@@ -32,7 +32,7 @@ type WindowSource struct {
 // **Wayland では X11 の経路を使わない。** XWayland のために $DISPLAY が
 // 入っていることが多いが、ネイティブの Wayland クライアントが前面のとき
 // _NET_ACTIVE_WINDOW は古い値を返し続ける。そのまま記録すると
-// 「ずっと同じアプリを使っていた」という偽の記録になる。
+// 「ずっと同じアプリを使っていた」という誤った記録になる。
 func NewWindowSource(command string) (*WindowSource, error) {
 	env := DetectEnvironment()
 	names := newDesktopNameCache()
@@ -82,5 +82,5 @@ func (s *WindowSource) Foreground() (ForegroundWindow, bool, error) {
 	return s.backend.Foreground()
 }
 
-// Close は掴んだ接続を離す。
+// Close は使っている接続を閉じる。
 func (s *WindowSource) Close() { s.backend.Close() }

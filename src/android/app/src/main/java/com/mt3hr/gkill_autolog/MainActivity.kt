@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity() {
         externalPhotoCheckBox.isChecked = config.acceptExternalPhotoControl
 
         // 画質の一覧はカメラへ問い合わせて作る。選べる値が端末ごとに違うため、
-        // 決め打ちの一覧は持てない。並びを保存にも使うので控えておく。
+        // 決め打ちの一覧は持てない。並びを保存にも使うので保持しておく。
         val rearSizes = fillSizeSpinner(
             unlockPhotoRearSpinner, CameraCapture.Facing.REAR, config.unlockPhotoRearSize,
         )
@@ -237,8 +237,8 @@ class MainActivity : AppCompatActivity() {
             config.exportIntervalMinutes = exportInterval
             exportIntervalInput.setText(exportInterval.toString())
 
-            // 収集中なら、新しい設定で購読し直させる。
-            // マイクやカメラつきの常駐を掴めるのはここ（画面が前に出ている）だけなので、
+            // 収集中なら、新しい設定で受け取りを始め直させる。
+            // マイクやカメラつきの常駐を始められるのはここ（画面が前に出ている）だけなので、
             // 音声・撮影・外部からの操作をオンにしたときは、この経路が唯一の始まりどころになる。
             AutologService.reloadSettings(this)
             updateStatus()
@@ -303,11 +303,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * マイクつき・カメラつきの常駐を掴み直す。
+     * マイクつき・カメラつきの常駐を始め直す。
      *
      * マイクとカメラを使う常駐は、アプリがバックグラウンドにいる間は開始できない。
      * 端末の再起動から始まった常駐はどちらも持てないので、音声と写真だけ記録されない。
-     * この画面が見えているいまなら掴めるので、必要なら掴み直させる。
+     * この画面が見えているいまなら始められるので、必要なら始め直させる。
      *
      * これが再起動後に音声と撮影が戻る唯一の道になる。Tasker から手動録音や
      * 撮影を使うときは、Tasker が起動時にこの画面を一度開くことで、ここを通す。
@@ -321,9 +321,9 @@ class MainActivity : AppCompatActivity() {
         if (!AutologService.isRunning(this)) {
             // 再起動の直後に Tasker がこの画面を開くと、BootReceiver が常駐を
             // 始めるより先に来ることがある（BOOT_COMPLETED は受け手へ順に配られ、
-            // どちらが先かは決まらない）。ここで何もしないと、マイクを掴む機会が消え、
-            // 後から背景で始まった常駐はマイクを持てない。
-            // 前に出ているいまなら掴めるので、ここから始める。
+            // どちらが先かは決まらない）。ここで何もしないと、マイクを使い始める機会が無くなり、
+            // 後からバックグラウンドで始まった常駐はマイクを使えない。
+            // 前に出ているいまなら使えるので、ここから始める。
             // 利用者が収集を止めていれば始めない（startIfEnabled）。
             AutologService.startIfEnabled(this)
             return
@@ -339,9 +339,9 @@ class MainActivity : AppCompatActivity() {
      *
      * **選べる値は端末ごとに、さらに背面と前面でも違う。** だから決め打ちの一覧を
      * 持たず、カメラへ問い合わせる（Tasker 側では、この一覧に無い値を入れると
-     * 黙って効かないという落とし穴になっていた）。
+     * エラーも出ずに反映されないという問題があった）。
      *
-     * 初めて開いたときは、既定の大きさに最も近いものを選んでおく。
+     * 初めて開いたときは、デフォルトの大きさに最も近いものを選んでおく。
      * そのカメラが無ければ使えないことを出して、選べないようにする。
      *
      * 返すのは並べた順の一覧。保存するときに選択位置から引くのに使う。
@@ -396,8 +396,8 @@ class MainActivity : AppCompatActivity() {
     /**
      * 手動録音を始めるか止める。画面の一番上のボタン。
      *
-     * マイクは常駐が掴んでいるものを使う。まだ掴めていなければ、画面が前に出ている
-     * いまのうちに常駐へ掴ませてから始める（[AutologService.startRecording]）。
+     * マイクは常駐サービスが使っているものを使う。まだ使用中にできていなければ、画面が前に出ている
+     * いまのうちに常駐サービスに使用中にさせてから始める（[AutologService.startRecording]）。
      */
     private fun toggleRecording() {
         if (ManualRecording.isActive) {
@@ -434,7 +434,7 @@ class MainActivity : AppCompatActivity() {
     /**
      * 画面の上下がシステムバーに隠れないようにする。
      *
-     * targetSdk 35 以降は端から端まで描画するのが既定になるため、
+     * targetSdk 35 以降は画面の端まで描画するのがデフォルトになるため、
      * 余白を固定値にすると上部がステータスバーやアプリバーの下に潜る。
      * 実際の余白は端末とその時の表示状態で変わるので、
      * WindowInsets から受け取った値をそのまま padding にする。
@@ -475,9 +475,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatus() {
-        // ここで落ちると画面ごと死ぬ。表示のためだけの処理なので、
+        // ここで例外が出ると画面ごと終了する。表示のためだけの処理なので、
         // 失敗しても画面は開いたままにする。
-        // 権限を変えて戻ってきた直後にも通る道なので、特に落とせない。
+        // 権限を変えて戻ってきた直後にも通る道なので、特に失敗させられない。
         statusView.text = runCatching { buildStatusText() }
             .getOrElse { getString(R.string.status_unavailable, it.message.toString()) }
     }
@@ -494,7 +494,7 @@ class MainActivity : AppCompatActivity() {
         // 開きっぱなしにすると onResume のたびに接続が増える。
         val gpsPoints = GpsPointStore(this).use { it.count() }
         return buildString {
-            // 件数と権限は1つの塊として桁を揃える（間に空行を挟んでも揃って見えるように）。
+            // 件数と権限は1つのまとまりとして桁を揃える（間に空行を挟んでも揃って見えるように）。
             val counts = listOf(
                 getString(R.string.status_label_pending) to
                     getString(R.string.status_value_pending, pending),
@@ -533,7 +533,7 @@ class MainActivity : AppCompatActivity() {
             alignedRows(collecting).forEach { appendLine(it) }
             appendLine()
 
-            // 置き場は config.env で動かせる。どこへ書いているかを見えるようにする
+            // 保存先は config.env で変えられる。どこへ書いているかを見えるようにする
             // （同期スクリプトの glob と揃っているかは、ここを見て確かめる）。
             // GPX は形式の名前なので訳さない。
             val dirs = listOf(
@@ -546,7 +546,7 @@ class MainActivity : AppCompatActivity() {
             alignedRows(dirs).forEach { appendLine(it) }
             append(getString(R.string.status_import_by_termux))
 
-            // 落ちた記録があれば気づけるようにする。
+            // 異常終了の記録があれば気づけるようにする。
             val crashLog = java.io.File(SharedStorage.root, AutologApp.CRASH_LOG_NAME)
             if (crashLog.exists()) {
                 appendLine()
@@ -558,11 +558,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 「項目名: 値」の行を、値の頭が揃うように並べる。
+     * 「項目名: 値」の行を、値の先頭がそろうように並べる。
      *
      * 項目名の後ろのコロンを含めた表示幅を数え、いちばん長いものより1桁右に値を置く。
      * 全角（漢字・かな・ハングル・全角記号）は等幅表示で2桁ぶんとして数える。
-     * 日本語では、strings.xml へ移す前に手で揃えていた桁と同じになる。
+     * 日本語では、strings.xml へ移す前に手動で揃えていた桁と同じになる。
      */
     private fun alignedRows(rows: List<Pair<String, String>>): List<String> {
         val width = rows.maxOfOrNull { displayWidth(it.first) + 1 } ?: 0
@@ -707,15 +707,15 @@ class MainActivity : AppCompatActivity() {
     /**
      * 音声が実際に録れているか。
      *
-     * 再起動のあとはマイクを掴めず、設定はオンなのに録れていない状態になる。
-     * それを黙って続けないよう、掴めているかと直近の結果をここに出す。
+     * 再起動のあとはマイクを使い始められず、設定はオンなのに録れていない状態になる。
+     * それを何も知らせずに続けないよう、使用中にできているかと直近の結果をここに出す。
      */
     private fun audioStatus(): String {
         if (!AutologService.isMicrophoneForegroundActive()) {
             return getString(R.string.status_paused)
         }
         if (!config.recordAudio) {
-            // 定期録音はオフで、外部からの録音操作のためにマイクを掴んでいる。
+            // 定期録音はオフで、外部からの録音操作のためにマイクを使用中にしている。
             return getString(R.string.audio_status_standby)
         }
         val failure = AudioCollector.lastFailure
@@ -730,8 +730,8 @@ class MainActivity : AppCompatActivity() {
     /**
      * 写真が実際に撮れているか。
      *
-     * 音声と同じで、再起動のあとはカメラを掴めず、設定はオンなのに撮れていない
-     * 状態になる。それを黙って続けないよう、掴めているかと直近の結果を出す。
+     * 音声と同じで、再起動のあとはカメラを使い始められず、設定はオンなのに撮れていない
+     * 状態になる。それを何も知らせずに続けないよう、使用中にできているかと直近の結果を出す。
      */
     private fun photoStatus(): String {
         if (!AutologService.isCameraForegroundActive()) {
@@ -741,7 +741,7 @@ class MainActivity : AppCompatActivity() {
             return getString(R.string.photo_status_capturing, clock(CameraCapture.capturingSince))
         }
         if (!config.captureUnlockPhoto) {
-            // ロック解除時の撮影はオフで、外部からの撮影のためにカメラを掴んでいる。
+            // ロック解除時の撮影はオフで、外部からの撮影のためにカメラを使用中にしている。
             return getString(R.string.photo_status_standby)
         }
         val failure = CameraCapture.lastFailure
@@ -844,7 +844,7 @@ class MainActivity : AppCompatActivity() {
         /** 書き出し結果を見せておく時間。 */
         private const val STATUS_MESSAGE_MS = 3000L
 
-        /** 画面に出す、落ちた記録の末尾の文字数。 */
+        /** 画面に出す、異常終了の記録の末尾の文字数。 */
         private const val CRASH_EXCERPT_CHARS = 1200
     }
 }

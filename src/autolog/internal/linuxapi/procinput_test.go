@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// procInputFixture は実機の /proc/bus/input/devices を写したもの。
+// procInputFixture は実機の /proc/bus/input/devices をコピーしたもの。
 // キーボード・マウス・タッチパッド・電源ボタン・Video Bus を含む。
 const procInputFixture = `I: Bus=0019 Vendor=0000 Product=0001 Version=0000
 N: Name="Power Button"
@@ -81,14 +81,14 @@ func TestParseProcBusInputDevices(t *testing.T) {
 
 	// 電源ボタンと Video Bus も EV_KEY を持つ。これを開くと、ふたを閉じただけ・
 	// 電源ボタンに触れただけで「操作した」ことになり、使っていない時間に
-	// アプリ利用の TimeIs が生える。
+	// アプリ利用の TimeIs が記録される。
 	for _, name := range []string{"Power Button", "Video Bus"} {
 		device, ok := byName[name]
 		if !ok {
 			t.Fatalf("%q が読めていない", name)
 		}
 		if device.Interesting() {
-			t.Errorf("%q を入力機器として扱っている（偽の操作の元になる）", name)
+			t.Errorf("%q を入力機器として扱っている（実際には無い操作が記録される原因になる）", name)
 		}
 	}
 
@@ -148,7 +148,7 @@ B: KEY=402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe
 
 func TestClassifyKeyBitmapReadsBothWordWidths(t *testing.T) {
 	// 1語のビット数はカーネルの long の幅で決まり、桁数からは求められない
-	// （%lx で書かれるので先頭の 0 が落ちる）。32bit のユーザー空間が
+	// （%lx で書かれるので先頭の 0 が消える）。32bit のユーザー空間が
 	// 64bit のカーネルの上で動くこともある。両方で読んで足し合わせる。
 	if _, pointer := classifyKeyBitmap("70000 0 0 0 0"); !pointer {
 		t.Error("64bit カーネルのマウスをポインタとして読めていない")

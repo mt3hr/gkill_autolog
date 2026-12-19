@@ -38,7 +38,7 @@ type Result struct {
 
 // Save は画像を WebP として保存し、mtime を撮影時刻へ合わせる。
 //
-// dir は置き場（例: $AUTOLOG_HOME/screenshots）。日付では分けない。
+// dir は保存先（例: $AUTOLOG_HOME/screenshots）。日付では分けない。
 // 撮り逃した時間の画像を後から補完してはならないため、
 // 同じ名前のファイルが既にある場合は上書きせずエラーにする。
 func Save(img *image.RGBA, dir, fileName string, capturedAt time.Time) (*Result, error) {
@@ -53,7 +53,7 @@ func Save(img *image.RGBA, dir, fileName string, capturedAt time.Time) (*Result,
 		return nil, fmt.Errorf("failed to check %s: %w", path, err)
 	}
 
-	// 書き込み途中のファイルを gkill の IDF 走査に拾われないよう、
+	// 書き込み途中のファイルを gkill の IDF のスキャンに取り込まれないよう、
 	// 一時ファイルへ書いてから置き換える。
 	tempPath := path + ".tmp"
 	file, err := os.Create(tempPath)

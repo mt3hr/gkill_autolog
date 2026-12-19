@@ -13,14 +13,14 @@ import (
 )
 
 // screenshotSettle は書き終わったとみなすまでの時間。撮影は一時ファイルへ書いてから名前を変え、
-// その後で mtime を撮影時刻へ合わせる（shot.go）。その間のファイルを運ばない。
+// その後で mtime を撮影時刻へ合わせる（shot.go）。その間のファイルを転送しない。
 const screenshotSettle = time.Minute
 
 // MoveScreenshots は撮りためたスクリーンショット（srcDir の *.webp）を、gkill が読むフォルダ dstDir の
-// 「YYYY-MM」の下へ運ぶ。運んだ件数を返す。
+// 「YYYY-MM」の下へ転送する。転送した件数を返す。
 //
 // mtime は撮影時刻のまま保つ。gkill の IDF は mtime を記録時刻にするので、変わると別の時刻の記録になる。
-// 同じ名前のファイルが既にあり、大きさも同じなら運び終えたものとして元を消す（途中で止まった後の再実行）。
+// 同じ名前のファイルが既にあり、大きさも同じなら転送し終えたものとして元を消す（途中で止まった後の再実行）。
 func MoveScreenshots(srcDir string, dstDir string, now time.Time) (int, error) {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -68,7 +68,7 @@ func moveFile(src string, dst string, info os.FileInfo) error {
 	if err := os.Rename(src, dst); err == nil {
 		return nil
 	}
-	// ドライブをまたぐと名前の変更では運べない。写してから消す。
+	// ドライブをまたぐと名前の変更では移せない。コピーしてから消す。
 	if err := copyFile(src, dst+".tmp"); err != nil {
 		_ = os.Remove(dst + ".tmp")
 		return err
@@ -101,8 +101,8 @@ func copyFile(src string, dst string) error {
 	return out.Close()
 }
 
-// ImportScreenshots はスクリーンショットを運び、gkill に登録する（gkill_server idf）。
-// 運んだものが無くても idf は呼ぶ（前回の登録が途中で止まっていたら、ここで済ませる）。
+// ImportScreenshots はスクリーンショットを転送し、gkill に登録する（gkill_server idf）。
+// 転送したものが無くても idf は呼ぶ（前回の登録が途中で止まっていたら、ここで済ませる）。
 func (s *Server) ImportScreenshots(ctx context.Context, srcDir string, dstDir string, now time.Time) (int, error) {
 	if dstDir == "" {
 		return 0, i18n.Error("LOCAL_SCREENSHOT_DST_MISSING")

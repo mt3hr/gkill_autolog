@@ -75,7 +75,7 @@ test("crypto.randomUUID の無い平文 http ページでも再生を記録で�
   }
 
   const finished = sentMessages.filter((message) => message.finished);
-  assert.equal(finished.length, 1, "再生が記録されていない (playId の生成で落ちている)");
+  assert.equal(finished.length, 1, "再生が記録されていない (playId の生成で失敗している)");
   assert.ok(finished[0].playId, "playId が空");
   assert.equal(finished[0].service, "web");
   assert.equal(finished[0].url, "http://media.local/video/1");

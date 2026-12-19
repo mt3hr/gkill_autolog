@@ -282,11 +282,11 @@ func TestEventsFromDifferentOffsetsAreOrderedCorrectly(t *testing.T) {
 	want := []string{"local-earlier", "utc-later"}
 	for i, id := range want {
 		if got[i].EventID != id {
-			t.Errorf("[%d] = %s, want %s (オフセット違いで順序が壊れている)", i, got[i].EventID, id)
+			t.Errorf("[%d] = %s, want %s (オフセット違いで順序がおかしい)", i, got[i].EventID, id)
 		}
 	}
 
-	// 範囲指定もオフセットをまたいで正しく効くこと。
+	// 範囲指定もオフセットをまたいで正しく働くこと。
 	inRange, err := store.Range(ctx, RangeQuery{From: local.Add(30 * time.Second).UTC()})
 	if err != nil {
 		t.Fatalf("Range: %v", err)
@@ -389,8 +389,8 @@ func TestOpenStateIntervalRoundTrip(t *testing.T) {
 
 func TestOpenStateIntervalEndRoundTrip(t *testing.T) {
 	// end_time は後付けマイグレーションで足した列で、merge は End == nil の
-	// 持ち越しをアプリ利用・メディア再生の続きとして扱わず黙って読み飛ばす。
-	// この往復が壊れると末尾の持ち越しが静かに消えるので、
+	// 持ち越しをアプリ利用・メディア再生の続きとして扱わずエラーも出さずに読み飛ばす。
+	// この保存と復元に失敗すると末尾の持ち越しがエラーも出ずに消えるので、
 	// End の値と nil の両方が正確に保存復元されることを固定する。
 	store := openTestStore(t)
 	ctx := context.Background()
@@ -430,7 +430,7 @@ func TestOpenStateIntervalEndRoundTrip(t *testing.T) {
 		t.Fatalf("1件目 = %+v, want %s", got, app.Key)
 	}
 	if opens[0].End == nil {
-		t.Fatal("End が nil に化けた (merge が接続区間とみなして読み飛ばし、末尾の持ち越しが消える)")
+		t.Fatal("End が nil に変わった (merge が接続区間とみなして読み飛ばし、末尾の持ち越しが消える)")
 	}
 	if !opens[0].End.Equal(end) {
 		t.Errorf("End = %s, want %s", opens[0].End, end)
@@ -448,8 +448,8 @@ func TestOpenStateIntervalEndRoundTrip(t *testing.T) {
 
 func TestNotificationSeenRoundTrip(t *testing.T) {
 	// 同内容の再通知を1件にまとめる判定は取り込み1回のなかで完結せず、
-	// 直近の記録時刻を raw.db へ持ち越して行う。往復が壊れると
-	// 窓の切れ目をまたいだ再通知が毎回 Kyou になる。
+	// 直近の記録時刻を raw.db へ持ち越して行う。保存と復元に失敗すると
+	// 処理範囲の境目をまたいだ再通知が毎回 Kyou になる。
 	store := openTestStore(t)
 	ctx := context.Background()
 
@@ -481,7 +481,7 @@ func TestNotificationSeenRoundTrip(t *testing.T) {
 		t.Errorf("2件目 = %+v, want %+v", got, line)
 	}
 
-	// 保存は全件置換。前回保存分は、窓の内側でも渡さなければ消える。
+	// 保存は全件置換。前回保存分は、判定の期間内でも渡さなければ消える。
 	// normalize が毎回「持ち越すべき全件」を渡す前提のため、
 	// 差分追記に変わると古い判定材料が残り続けて挙動が変わる。
 	if err := store.SaveNotificationSeen(ctx, []NotificationSeen{line}, expire); err != nil {
@@ -497,8 +497,8 @@ func TestNotificationSeenRoundTrip(t *testing.T) {
 }
 
 func TestNotificationSeenExpiresBeforeBoundary(t *testing.T) {
-	// expireBefore は重複判定の窓の外を刈り込む。境界を誤ると、
-	// 窓の内側の記録を捨てて再通知がすり抜けるか、表が増え続ける。
+	// expireBefore は重複判定の期間より古い記録を削除する。境界を誤ると、
+	// 判定の期間内の記録を捨てて再通知が重複して残るか、表が増え続ける。
 	// 「より前」だけを捨て、ちょうど・後は残ることを固定する。
 	store := openTestStore(t)
 	ctx := context.Background()
@@ -553,14 +553,14 @@ func TestPutBatchMarksBackfillForLateEvents(t *testing.T) {
 	late := mustEvent(t, "late-1", Device("Phone"), EventAppUsage,
 		cursor.Add(-30*time.Minute), timePtrOf(cursor.Add(time.Hour)), AppUsagePayload{AppLabel: "YouTube Music"})
 	if _, err := store.PutBatch(ctx, []*Event{late}); err != nil {
-		t.Fatalf("PutBatch(遅着): %v", err)
+		t.Fatalf("PutBatch(遅れて届いたイベント): %v", err)
 	}
 	mark, ok, err := store.GetCursor(ctx, CursorBackfill)
 	if err != nil {
 		t.Fatalf("GetCursor(backfill): %v", err)
 	}
 	if !ok {
-		t.Fatal("遅着イベントを入れたのにマークが無い")
+		t.Fatal("遅れて届いたイベントを入れたのにマークが無い")
 	}
 	if !mark.Equal(cursor.Add(-30 * time.Minute)) {
 		t.Errorf("マーク = %s, want %s", mark, cursor.Add(-30*time.Minute))
@@ -580,7 +580,7 @@ func TestPutBatchMarksBackfillForLateEvents(t *testing.T) {
 		t.Errorf("マーク = %s, want %s (より過去へ下がるべき)", mark, cursor.Add(-2*time.Hour))
 	}
 
-	// 既存マークより新しい遅着ではマークが動かない。
+	// 遅れて届いたイベントが既存マークより新しければマークが動かない。
 	between := mustEvent(t, "late-3", Device("Phone"), EventNotification,
 		cursor.Add(-time.Hour), nil, NotificationPayload{AppLabel: "Gmail", Title: "別の件名"})
 	if _, err := store.PutBatch(ctx, []*Event{between}); err != nil {
@@ -591,7 +591,7 @@ func TestPutBatchMarksBackfillForLateEvents(t *testing.T) {
 		t.Fatalf("GetCursor(backfill): %v", err)
 	}
 	if !mark.Equal(cursor.Add(-2 * time.Hour)) {
-		t.Errorf("マーク = %s, want %s (新しい遅着で上がってはならない)", mark, cursor.Add(-2*time.Hour))
+		t.Errorf("マーク = %s, want %s (遅れて届いた新しめのイベントで進んではならない)", mark, cursor.Add(-2*time.Hour))
 	}
 }
 
@@ -653,7 +653,7 @@ func TestClearBackfillMark(t *testing.T) {
 		t.Fatalf("GetCursor(backfill): %v", err)
 	}
 
-	// 値が違えば消えない。取り込み中に新しい遅着が来た場合、次回へ引き継ぐため。
+	// 値が違えば消えない。取り込み中に新しくイベントが遅れて届いた場合、次回へ引き継ぐため。
 	if err := store.ClearBackfillMark(ctx, mark.Add(time.Minute)); err != nil {
 		t.Fatalf("ClearBackfillMark(不一致): %v", err)
 	}
@@ -685,7 +685,7 @@ func TestAdvanceCursorCheckedMarksInsertionsDuringImport(t *testing.T) {
 			t.Fatalf("SetCursor: %v", err)
 		}
 
-		// import が読む範囲を確定した (Range を呼んだ) 時点の印。
+		// import が読む範囲を確定した (Range を呼んだ) 時点の目印。
 		ranged, err := store.MaxRowID(ctx)
 		if err != nil {
 			t.Fatalf("MaxRowID: %v", err)
@@ -725,16 +725,16 @@ func TestAdvanceCursorCheckedMarksInsertionsDuringImport(t *testing.T) {
 		}
 	})
 
-	t.Run("消費したマークを消しつつ新しい遅着を残す", func(t *testing.T) {
+	t.Run("消費したマークを消しつつ新しく遅れて届いたイベントを残す", func(t *testing.T) {
 		store := openTestStore(t)
 		if err := store.SetCursor(ctx, CursorNormalize, oldCursor); err != nil {
 			t.Fatalf("SetCursor: %v", err)
 		}
-		// 前回の取り込み後に届いていた遅着。今回の import はこのマークまで遡って読む。
+		// 前回の取り込み後に遅れて届いたイベント。今回の import はこのマークまで遡って読む。
 		consumed := mustEvent(t, "late-consumed", Device("Phone"), EventNotification,
 			oldCursor.Add(-time.Hour), nil, NotificationPayload{AppLabel: "Gmail", Title: "件名"})
 		if _, err := store.PutBatch(ctx, []*Event{consumed}); err != nil {
-			t.Fatalf("PutBatch(事前の遅着): %v", err)
+			t.Fatalf("PutBatch(事前に遅れて届いたイベント): %v", err)
 		}
 		usedMark, _, err := store.GetCursor(ctx, CursorBackfill)
 		if err != nil {
@@ -778,7 +778,7 @@ func TestAdvanceCursorCheckedMarksInsertionsDuringImport(t *testing.T) {
 		consumed := mustEvent(t, "late-consumed", Device("Phone"), EventNotification,
 			oldCursor.Add(-time.Hour), nil, NotificationPayload{AppLabel: "Gmail", Title: "件名"})
 		if _, err := store.PutBatch(ctx, []*Event{consumed}); err != nil {
-			t.Fatalf("PutBatch(事前の遅着): %v", err)
+			t.Fatalf("PutBatch(事前に遅れて届いたイベント): %v", err)
 		}
 		usedMark, _, err := store.GetCursor(ctx, CursorBackfill)
 		if err != nil {
@@ -789,7 +789,7 @@ func TestAdvanceCursorCheckedMarksInsertionsDuringImport(t *testing.T) {
 		if err != nil {
 			t.Fatalf("MaxRowID: %v", err)
 		}
-		// 取り込み中に、さらに過去の遅着が届いてマークが下がる。
+		// 取り込み中に、さらに過去のイベントが遅れて届いてマークが下がる。
 		older := mustEvent(t, "late-older", Device("Phone"), EventNotification,
 			oldCursor.Add(-2*time.Hour), nil, NotificationPayload{AppLabel: "Gmail", Title: "別の件名"})
 		if _, err := store.PutBatch(ctx, []*Event{older}); err != nil {
@@ -820,7 +820,7 @@ func TestAdvanceCursorCheckedMarksInsertionsDuringImport(t *testing.T) {
 		consumed := mustEvent(t, "late-consumed", Device("Phone"), EventNotification,
 			oldCursor.Add(-time.Hour), nil, NotificationPayload{AppLabel: "Gmail", Title: "件名"})
 		if _, err := store.PutBatch(ctx, []*Event{consumed}); err != nil {
-			t.Fatalf("PutBatch(事前の遅着): %v", err)
+			t.Fatalf("PutBatch(事前に遅れて届いたイベント): %v", err)
 		}
 		usedMark, _, err := store.GetCursor(ctx, CursorBackfill)
 		if err != nil {

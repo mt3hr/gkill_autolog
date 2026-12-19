@@ -3,8 +3,8 @@
 # autolog.env を環境変数として読み込んでから autolog collect を起動する。
 # タスクスケジューラ (register_tasks.ps1) はこれ経由で collect を起動する。
 #
-# collect を素で起動すると autolog.env が効かず、端末名や撮影間隔などの
-# 設定が既定値のまま動いてしまう（取り込み側の run_import.ps1 と非対称だった）。
+# collect を直接起動すると autolog.env が読まれず、端末名や撮影間隔などの
+# 設定がデフォルト値のまま動いてしまう（取り込み側の run_import.ps1 と非対称だった）。
 #
 # collect は常駐するので、このスクリプトも起動している間は返らない。
 # 出力は $AUTOLOG_HOME\logs\collect_YYYYMMDD.log へ残す。
@@ -18,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_gkill_api.ps1')
 
-# param の既定値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
+# param のデフォルト値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
 # param ブロック内の $PSScriptRoot が空になるため（タスクスケジューラがこの起動方法）。
 if (-not $EnvFile) { $EnvFile = Join-Path $PSScriptRoot 'autolog.env' }
 
@@ -26,7 +26,7 @@ if (-not $EnvFile) { $EnvFile = Join-Path $PSScriptRoot 'autolog.env' }
 
 if (Test-Path $EnvFile) {
     # 必ず UTF-8 として読む。Get-Content に任せると 5.1 が Shift_JIS として読み、
-    # 日本語コメントの直後の行が黙って読み落とされる。
+    # 日本語コメントの直後の行がエラーも出ずに読み落とされる。
     $settings = Read-GkillEnvFile $EnvFile
     foreach ($key in $settings.Keys) {
         # 実環境変数が既にあればそちらを優先する (Go 側 config.Load と同じ順)。
@@ -76,7 +76,7 @@ Write-Log "=== 常駐収集を開始 ($autolog) ==="
 
 # autolog の出力を取り込む前に2つ手当てをする。どちらも 5.1 だけで起きる。
 #
-#   1. 出力は UTF-8。既定のコードページのままだと日本語が化ける。
+#   1. 出力は UTF-8。デフォルトのコードページのままだと日本語が化ける。
 #   2. $ErrorActionPreference が Stop のまま native コマンドを 2>&1 すると、
 #      stderr の各行が終了エラー扱いになる。collect は進捗ログを stderr へ出す。
 $previousOutputEncoding = [Console]::OutputEncoding

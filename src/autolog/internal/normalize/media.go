@@ -30,7 +30,7 @@ import (
 //
 // 残す条件は要件で決まっているので、判定を外へ出さない。
 //
-// 2つ目の戻り値は URLog にした URL。browserViews が同じURLの閲覧区間を落とすのに使う。
+// 2つ目の戻り値は URLog にした URL。browserViews が同じURLの閲覧区間を除外するのに使う。
 // 3つ目の戻り値は次回へ持ち越す末尾の区間。
 func mediaPlays(device rawlog.Device, events []*rawlog.Event, opts Options, carried []rawlog.OpenStateInterval) ([]Proposal, map[string]struct{}, []rawlog.OpenStateInterval, error) {
 	var (
@@ -46,7 +46,7 @@ func mediaPlays(device rawlog.Device, events []*rawlog.Event, opts Options, carr
 		}
 
 		// 判定は実再生時間で行う（要件 §8.1）。
-		// 区間の長さでは代用できない。一時停止を挟むと壁時計は伸びるが、
+		// 区間の長さでは代用できない。一時停止を挟むと実際の経過時間は伸びるが、
 		// 実際に再生したのは数秒ということがある。
 		if payload.PlayedSeconds < MinPlayedSeconds {
 			continue
@@ -54,7 +54,7 @@ func mediaPlays(device rawlog.Device, events []*rawlog.Event, opts Options, carr
 
 		// URL を確定できた再生は URLog にする。
 		// 利用者が列挙した除外パターンには従う。対象が全サイトに広がったため、
-		// 落としたいものを url_denylist.txt で抑えられる必要がある。
+		// 除外したいものを url_denylist.txt で抑えられる必要がある。
 		if url := strings.TrimSpace(payload.URL); url != "" && !opts.DenyList.Matches(url) {
 			proposals = append(proposals, Proposal{
 				ID:             makeID(KindURLog, SourceMedia, device, []string{event.EventID}),
@@ -103,7 +103,7 @@ func mediaPlays(device rawlog.Device, events []*rawlog.Event, opts Options, carr
 	return proposals, urlogURLs, pending, nil
 }
 
-// mediaMergeKey は「同じ再生の続きか」を判定する鍵を返す。
+// mediaMergeKey は「同じ再生の続きか」を判定するキーを返す。
 //
 // タイトルでは判定できない。自動再生で次の動画・次の曲へ進む間隔は数秒しか
 // 空かないため、題名がたまたま同じだと別のコンテンツどうしが1本にまとまる。
@@ -111,7 +111,7 @@ func mediaPlays(device rawlog.Device, events []*rawlog.Event, opts Options, carr
 //
 // 動画IDかURLを確認できていればそれを使う。どちらも無いのは Android の
 // MediaSession のようにタイトルしか返さない収集元で、そこは従来どおり
-// タイトルで結合する。1曲の再生が細切れに届くのを束ねるためにこの結合がある。
+// タイトルで結合する。1曲の再生が細切れに届くのをまとめるためにこの結合がある。
 func mediaMergeKey(payload rawlog.MediaPlayPayload, title string) string {
 	if payload.VideoID != "" {
 		return "video_id:" + payload.VideoID
@@ -125,7 +125,7 @@ func mediaMergeKey(payload rawlog.MediaPlayPayload, title string) string {
 // mediaEndTime は再生の終了時刻を返す。
 //
 // 収集側が区間として記録していればその終了時刻を使う。実際に画面を見ていた
-// 時間帯そのものなので、一時停止を挟んでいても壁時計として正しい。
+// 時間帯そのものなので、一時停止を挟んでいても実際の時刻として正しい。
 //
 // 終了時刻が無い場合だけ、実再生秒数を足して埋める。この値は一時停止を
 // 含まないため実際の終了より早くなるが、再生を始めた事実は残せる。

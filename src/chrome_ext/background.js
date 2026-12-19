@@ -8,7 +8,7 @@
 // MV3 の Service Worker はいつでも停止されるため、状態とキューは
 // すべて chrome.storage へ置き、メモリ上には持たない。
 
-// 編集前に読む: .claude/skills/autolog-chrome-ext/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-chrome-ext/SKILL.md（この領域で必ず守る条件の定義元）
 
 import { applyInstalledSettings, DEFAULT_ENDPOINT, KEY_QUEUE, KEY_SETTINGS } from "./shared.js";
 
@@ -18,34 +18,34 @@ const ALARM_NAME = "gkill-autolog-tick";
 const TICK_MINUTES = 0.5;
 const TICK_MS = TICK_MINUTES * 60 * 1000;
 
-// STALE_MS を超えて心拍が途切れていたら、Service Worker が止まっていたとみなす。
-// その場合は現在時刻ではなく最後の心拍時刻を閲覧終了時刻として使う。
+// STALE_MS を超えて定期処理が途切れていたら、Service Worker が止まっていたとみなす。
+// その場合は現在時刻ではなく最後の定期処理時刻を閲覧終了時刻として使う。
 const STALE_MS = TICK_MS * 3;
 
 // QUEUE_LIMIT はキューに保持する上限。送信できない状態が続いても
-// storage を食い潰さないように、古いものから捨てる。
+// storage を使い切らないように、古いものから捨てる。
 const QUEUE_LIMIT = 5000;
 
 // FLUSH_CHUNK は1回の送信に載せる件数の上限。
-// キューが上限まで育っても、受け口の本文上限 (8MB) に収まるように分けて送る。
+// キューが上限まで育っても、受信サーバーの本文上限 (8MB) に収まるように分けて送る。
 const FLUSH_CHUNK = 200;
 
 const KEY_VIEW = "currentView";
 const KEY_PENDING_PLAYS = "pendingPlays";
 const KEY_FINALIZED_PLAYS = "finalizedPlays";
 
-// FINALIZED_TTL_MS は確定済み再生の記録 (墓標) を覚えておく長さ。
-// 墓標は「同じ playId の報告が確定後も続いたとき」の差分計算にだけ要る。
-// 長い動画を見続ける1日は十分に覆い、無限には溜めない。
+// FINALIZED_TTL_MS は確定済み再生の記録 (finalizedPlays) を覚えておく長さ。
+// 確定済みの記録は「同じ playId の報告が確定後も続いたとき」の差分計算にだけ要る。
+// 長い動画を見続ける1日は十分に収まり、無制限には溜めない。
 const FINALIZED_TTL_MS = 24 * 60 * 60 * 1000;
 
-// ---------------------------------------------------------------- 直列化
+// ---------------------------------------------------------------- 処理を1つずつ順に実行する
 //
-// chrome.storage の読み書きは get → 変更 → set の3手で、原子的ではない。
+// chrome.storage の読み書きは get → 変更 → set の3つの手順で、原子的ではない。
 // イベントリスナ (タブ閉鎖・メッセージ・アラーム) は await の切れ目で交錯するため、
-// 2つの処理が同じスナップショットを読むと、後勝ちで片方の変更が黙って消える。
+// 2つの処理が同じスナップショットを読むと、後の書き込みだけが残り、片方の変更がエラーも出ずに消える。
 // 再生中のタブを閉じると閲覧の確定 (onRemoved) と再生の確定 (pagehide の報告) が
-// ほぼ同時に走るので、現実に踏む。
+// ほぼ同時に動くので、実際に起きる。
 //
 // Service Worker は単一インスタンスなので、状態を触る処理をメモリ上の
 // Promise チェーンで1列に並べれば足りる。SW が止まればチェーンごと消えるが、
@@ -87,25 +87,25 @@ async function enqueue(event) {
 }
 
 // flushing は flush の多重実行を防ぐ。キューが長いと1回の flush が
-// 次の心拍をまたぐことがある。Service Worker が止まれば flush も一緒に
+// 次の定期処理をまたぐことがある。Service Worker が止まれば flush も一緒に
 // 止まるので、メモリ上のフラグで足りる。
 let flushing = false;
 
 // flush はキューを先頭から分けて送る。
-// 送信できたものだけをキューから外すので、収集側が落ちていても失われない。
+// 送信できたものだけをキューから外すので、収集側が止まっていても失われない。
 //
-// 受け口はバッチに1件でも不正なイベントがあると全体を 400 で拒む。
+// 受信サーバーはバッチに1件でも不正なイベントがあると全体を 400 で拒否する。
 // そのまま同じバッチを再送し続けると、以後のイベントがすべて詰まる。
 // 4xx のときは件数を半分に絞って原因のイベントを追い込み、1件まで絞れたら
-// それを捨てて前へ進む。5xx とネットワークエラーは次の心拍で再試行する。
+// それを捨てて前へ進む。5xx とネットワークエラーは次の定期処理で再試行する。
 async function flush() {
   if (flushing) {
     return;
   }
   flushing = true;
   try {
-    // インストーラーが拡張のフォルダに書いた設定を、新しければ写す。
-    // 心拍ごとに読み直すので、受け口のポートを変えても Chrome の再起動なしで追従する。
+    // インストーラーが拡張のフォルダに書いた設定を、新しければコピーする。
+    // 定期処理ごとに読み直すので、受信ポートを変えても Chrome の再起動なしで反映される。
     // ロックの外で読む（withState は呼ばない）。settings は状態の処理が触らないキー。
     await applyInstalledSettings();
     const { endpoint, token } = await loadSettings();
@@ -133,7 +133,7 @@ async function flush() {
           body: JSON.stringify({ events: batch }),
         });
       } catch (error) {
-        // 収集プログラムが動いていないだけ。次の心拍で再試行する。
+        // 収集プログラムが動いていないだけ。次の定期処理で再試行する。
         console.debug("gkill autolog: 送信できなかった", error);
         return;
       }
@@ -149,8 +149,8 @@ async function flush() {
         return;
       }
       if (response.status === 400) {
-        // 受け口がイベントを拒んだ (不正なイベントが混ざっている)。
-        // イベントが原因と確定できるのは受け口の 400 だけ。
+        // 受信サーバーがイベントを拒否した (不正なイベントが混ざっている)。
+        // イベントが原因と確定できるのは受信サーバーの 400 だけ。
         if (batch.length === 1) {
           console.warn("gkill autolog: 受け付けられないイベントを捨てた",
             response.status, await response.text(), batch[0]);
@@ -181,7 +181,7 @@ async function flush() {
 // removeFromQueue は送り終えた（または捨てた）イベントをキューから外す。
 //
 // 件数ではなく event_id で外す。送信中に enqueue の上限切り捨てが走ると
-// 先頭の位置がずれ、件数で外すと未送信のイベントを巻き込んでしまう。
+// 先頭の位置がずれ、件数で外すと未送信のイベントまで外してしまう。
 //
 // flush はロックの外で走る (送信中に状態の処理を止めないため) ので、
 // キューの読み書きだけここでロックを取る。並行した enqueue を上書きで消さない。
@@ -234,14 +234,14 @@ async function closeView(now) {
   }
 
   // イベントを積んでから区間を消す。逆順だと、消してから積むまでの間に
-  // SW が落ちたとき区間ごと失われる。この順なら、積んだ直後に落ちても
-  // 次の closeView が同じ決定的 event_id を積み直すだけで、
-  // 受け口の (device, event_id) が1件に畳む。
+  // SW が止まったとき区間ごと失われる。この順なら、積んだ直後に止まっても
+  // 次の closeView が毎回同じ値になる event_id を積み直すだけで、
+  // 受信サーバーの (device, event_id) が1件にまとめる。
   await enqueue({
     schema_version: 1,
     // 同じ閲覧区間からは同じ id を作る。syncView は複数のイベント
-    // (タブ切替・URL遷移・心拍) から並行に呼ばれることがあり、
-    // 同じ区間を2回積んでも受け口の (device, event_id) で1件に畳まれる。
+    // (タブ切替・URL遷移・定期処理) から同時に呼ばれることがあり、
+    // 同じ区間を2回積んでも受信サーバーの (device, event_id) で1件にまとめられる。
     event_id: `browser_view:${view.tabId}:${view.startedAt}`,
     event_type: "browser_view",
     start_time: new Date(view.startedAt).toISOString(),
@@ -292,16 +292,16 @@ async function syncView() {
   }
 
   if (view && view.tabId === tab.id && view.url === tab.url) {
-    // 心拍が長く途絶えていたら、Service Worker ごと止まっていた (スリープなど)。
-    // 同じページが見えていても連続した閲覧ではないので、最後の心拍の時刻で
-    // 区間を閉じてから開き直す。ここで継続扱いにすると、眠っていた時間が
-    // 「閲覧中」として記録され、閉じたときの補修も心拍の上書きで効かなくなる。
+    // 定期処理が長く途絶えていたら、Service Worker ごと止まっていた (スリープなど)。
+    // 同じページが見えていても連続した閲覧ではないので、最後の定期処理の時刻で
+    // 区間を閉じてから開き直す。ここで継続扱いにすると、スリープしていた時間が
+    // 「閲覧中」として記録され、閉じたときの補修も定期処理の上書きで無意味になる。
     if (now - view.heartbeatAt > STALE_MS) {
       await closeView(now);
       await openView(tab, now);
       return;
     }
-    // 同じページを見続けている。タイトルは後から確定することがあるので拾い直す。
+    // 同じページを見続けている。タイトルは後から確定することがあるので取得し直す。
     await chrome.storage.local.set({
       [KEY_VIEW]: { ...view, title: tab.title || view.title, heartbeatAt: now },
     });
@@ -326,7 +326,7 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 // Service Worker が起きるたびの保険。アラームが何かの拍子に消えていると
-// 心拍が止まり、閲覧の終了もキューの送信も行われなくなる。
+// 定期処理が止まり、閲覧の終了もキューの送信も行われなくなる。
 chrome.alarms.get(ALARM_NAME).then((alarm) => {
   if (!alarm) {
     chrome.alarms.create(ALARM_NAME, { periodInMinutes: TICK_MINUTES });
@@ -341,7 +341,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     await syncView();
     await finalizePlays(Date.now());
   });
-  // flush はロックの外。キューが長いと送信が心拍をまたぐことがあり、
+  // flush はロックの外。キューが長いと送信が定期処理をまたぐことがあり、
   // その間も閲覧・再生の記録を止めない。キューの取り外しは removeFromQueue が
   // 自分でロックを取る。
   await flush();
@@ -352,7 +352,7 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  // URL の遷移とタイトルの確定の両方を拾う。
+  // URL の遷移とタイトルの確定の両方を受け取る。
   if (changeInfo.url || changeInfo.title) {
     withState(syncView);
   }
@@ -376,7 +376,7 @@ chrome.windows.onFocusChanged.addListener(() => {
 // content_media.js は再生中 10 秒ごとに途中経過を送ってくる。
 // タブが突然閉じられて最後の報告が届かなくても、直前の報告までは残る。
 //
-// 報告は playId ごとに上書きし、更新が途切れたものを心拍のたびに確定させる。
+// 報告は playId ごとに上書きし、更新が途切れたものを定期処理のたびに確定させる。
 // 1回の再生につき1件の media_play になる（要件 §8.1）。
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || message.type !== "media_progress") {
@@ -416,9 +416,9 @@ async function recordProgress(message) {
   const previous = pending[message.playId];
 
   // content script の playedSeconds は累計で、確定後もリセットされない
-  // (スリープ復帰などで報告が途絶えて心拍が確定させても、ページ側は続きを数える)。
+  // (スリープ復帰などで報告が途絶えて定期処理が確定させても、ページ側は続きを数える)。
   // 確定済みの分を引かずにそのまま積むと、同じ再生時間が二重に記録される。
-  // 確定した時点の値を墓標として覚えておき、以後の報告は差分に組み替える。
+  // 確定した時点の値を確定済みの記録として覚えておき、以後の報告は差分に組み替える。
   let playedSeconds = message.playedSeconds;
   let startedAt = message.startedAt;
   const tombstone = finalized[message.playId];
@@ -426,9 +426,9 @@ async function recordProgress(message) {
     playedSeconds = message.playedSeconds - tombstone.playedSeconds;
     if (playedSeconds <= 0) {
       // 確定済みの内容の再送。新しい再生は進んでいない。
-      // 墓標の時刻だけ更新する。掃除 (FINALIZED_TTL_MS) を「最後に報告を
+      // 確定済みの記録の時刻だけ更新する。掃除 (FINALIZED_TTL_MS) を「最後に報告を
       // 見てから」で数えないと、タブを開いたまま TTL を超えて一時停止した
-      // 再生が再開したとき墓標が消えていて、累計の全量が新しい再生として
+      // 再生が再開したとき確定済みの記録が消えていて、累計の全量が新しい再生として
       // 二重計上されてしまう。
       tombstone.finalizedAt = Date.now();
       await chrome.storage.local.set({ [KEY_FINALIZED_PLAYS]: finalized });
@@ -443,7 +443,7 @@ async function recordProgress(message) {
     service: message.service,
     url: message.url || "",
     videoId: message.videoId,
-    // 確定済みのタイトルを空で潰さない。
+    // 確定済みのタイトルを空で上書きしない。
     // MediaSession がまだ返さない間の報告が後から届くことがある。
     title: message.title || (previous ? previous.title : "") || "",
     artist: message.artist || (previous ? previous.artist : "") || "",
@@ -461,8 +461,8 @@ async function recordProgress(message) {
 
 // finalizePlays は報告が途切れた再生を media_play イベントとして確定させる。
 //
-// 確定した再生は墓標 (finalizedPlays) に累計値を残す。同じ playId の報告が
-// 確定後も続いた場合、recordProgress が墓標との差分だけを続きの再生として扱う。
+// 確定した再生は確定済みの記録 (finalizedPlays) に累計値を残す。同じ playId の報告が
+// 確定後も続いた場合、recordProgress が確定済みの記録との差分だけを続きの再生として扱う。
 // これが無いと、スリープ復帰などで一度確定した再生が再開されたとき、
 // 累計の実再生秒数を持つ2本目のイベントができて二重計上になる。
 async function finalizePlays(now) {
@@ -470,7 +470,7 @@ async function finalizePlays(now) {
   const pending = stored[KEY_PENDING_PLAYS] || {};
   const finalized = stored[KEY_FINALIZED_PLAYS] || {};
 
-  // 使い終わった墓標を掃除する。差分計算に要るのは、その playId の報告を
+  // 使い終わった確定済みの記録を掃除する。差分計算に要るのは、その playId の報告を
   // 最後に見てからしばらくの間だけ (再送のたびに finalizedAt を更新している)。
   for (const [playId, tombstone] of Object.entries(finalized)) {
     if (now - tombstone.finalizedAt > FINALIZED_TTL_MS) {
@@ -488,14 +488,14 @@ async function finalizePlays(now) {
       continue;
     }
     if (!(play.endedAt > play.startedAt)) {
-      // 時計の巻き戻り等。終了が開始より前のイベントは受け口が拒むため作らない。
+      // 時計の巻き戻り等。終了が開始より前のイベントは受信サーバーが拒否するため作らない。
       continue;
     }
     await enqueue({
       schema_version: 1,
-      // 同じ再生の確定からは同じ id を作る。finalizePlays は心拍と報告受信の
-      // 両方から並行に呼ばれることがあり、同じ確定を2回積んでも受け口の
-      // (device, event_id) で1件に畳まれる。確定後に同じ再生が続いた場合は
+      // 同じ再生の確定からは同じ id を作る。finalizePlays は定期処理と報告受信の
+      // 両方から同時に呼ばれることがあり、同じ確定を2回積んでも受信サーバーの
+      // (device, event_id) で1件にまとめられる。確定後に同じ再生が続いた場合は
       // 差分の区間 (開始が前回の終了) になるので別 id になる。
       event_id: `media_play:${playId}:${play.startedAt}:${Math.round(play.endedAt / 1000)}`,
       event_type: "media_play",
@@ -504,10 +504,10 @@ async function finalizePlays(now) {
       captured_at: new Date(now).toISOString(),
       payload: {
         service: play.service,
-        // URL を確定できなかった再生は項目ごと落とす。normalize は
+        // URL を確定できなかった再生は項目ごと省く。normalize は
         // URL 無しの再生を TimeIs だけにする（要件 §8.1）。
         url: play.url || undefined,
-        // 動画IDは YouTube 系でしか取れない。無いときは項目ごと落とす。
+        // 動画IDは YouTube 系でしか取れない。無いときは項目ごと省く。
         video_id: play.videoId || undefined,
         title: play.title,
         artist: play.artist,
@@ -517,7 +517,7 @@ async function finalizePlays(now) {
       },
     });
 
-    // 墓標は content script の累計値の座標で持つ。
+    // 確定済みの記録は content script の累計値を基準にした値で持つ。
     // 差分に組み替えた再生 (2本目以降) の確定では、前回の累計へ差分を足す。
     const previousTotal = finalized[playId] ? finalized[playId].playedSeconds : 0;
     finalized[playId] = {

@@ -20,8 +20,8 @@ import (
 func appUsages(device rawlog.Device, events []*rawlog.Event, opts Options, carried []rawlog.OpenStateInterval) ([]Proposal, []rawlog.OpenStateInterval, error) {
 	// 同じアプリの同じ区間が複数回届くことがある。
 	// UsageStatsManager は前面のままのアプリがあると読み出し位置が戻るため、
-	// 収集側が同じ区間を再送しうる。収集側でも決定的な event_id で防いでいるが、
-	// 過去に集めた分にも効くようここでも落とす。
+	// 収集側が同じ区間を再送しうる。収集側でも毎回同じになる event_id で防いでいるが、
+	// 過去に集めた分にも適用されるようここでも除外する。
 	type usageKey struct {
 		label string
 		start int64

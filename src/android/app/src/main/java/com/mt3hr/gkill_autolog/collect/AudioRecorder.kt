@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog.collect
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.content.Context
 import android.media.MediaRecorder
@@ -17,29 +17,29 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * アプリでただ1つの、マイクの持ち主。
+ * アプリでただ1つの、マイクを扱うクラス。
  *
  * 定期録音（[AudioCollector]）と手動録音（[com.mt3hr.gkill_autolog.ManualRecording]）は
  * どちらもここを通して録る。**MediaRecorder を2つ同時に開いてマイクを取り合わない**ため。
- * 同じアプリから2本同時に録れるかは端末と OS の版で違い、片方が無音になったり
+ * 同じアプリから2本同時に録れるかは端末と OS のバージョンで違い、片方が無音になったり
  * 開始に失敗したりする。どちらに転んでも、録れたつもりの音が残らない。
  *
  * 録音スレッドを1本だけ持ち、開始・停止・時間切れ・書き出しを全部その上で順に行う。
  * 「定期を止めてから手動を始める」が、積んだ順に必ず起きるのはこのため。
  *
- * プロセスで1つにしてあるのは、常駐が作り直されても排他を効かせるため。
- * 録音スレッドは畳まない。待っているだけのスレッドは電池を使わない。
+ * プロセスで1つにしてあるのは、常駐が作り直されても排他を働かせるため。
+ * 録音スレッドは終了しない。待っているだけのスレッドは電池を使わない。
  *
  * **常駐サービスの ioExecutor は使わない。** あちらは単一スレッドで、
- * スクリーンショット・Chrome 履歴・GPX・生ログの書き出しが全部載っている。
+ * スクリーンショット・Chrome 履歴・GPX・生ログの書き出しがすべてここで動いている。
  * 数分の録音でそこを塞ぐと、収集が丸ごと止まる。
  *
- * 録った音は共有ストレージへ置くだけ。そこから先へ運ぶのは
+ * 録った音は共有ストレージへ置くだけ。そこから先へ転送するのは
  * 同期スクリプト (gkill_server dvnf) の役目で、AutoAudio_<端末>_<日付> にまとめられる。
  */
 object AudioRecorder {
 
-    /** 何の録音か。ファイル名の末尾の目印になる。 */
+    /** 何の録音か。ファイル名の末尾に付ける識別子になる。 */
     enum class Kind(val suffix: String) {
         /** 定期録音。<端末名>_<区切りの時刻>.m4a */
         PERIODIC(""),
@@ -52,7 +52,7 @@ object AudioRecorder {
     class Result(
         val kind: Kind,
         val startedAt: Long,
-        /** 置き場へ出せたか。 */
+        /** 保存先へ出せたか。 */
         val saved: Boolean,
         /** 決めた長さに達して終わったか。手動録音はこれを見て次の区切りへ進む。 */
         val timeUp: Boolean,
@@ -65,7 +65,7 @@ object AudioRecorder {
     /**
      * いま録っている種類。録っていなければ null。
      *
-     * 書くのは録音スレッドだけ。主スレッドからも読むので @Volatile を付ける。
+     * 書くのは録音スレッドだけ。メインスレッドからも読むので @Volatile を付ける。
      */
     @Volatile
     var currentKind: Kind? = null
@@ -120,7 +120,7 @@ object AudioRecorder {
     /**
      * 録音を止めて、録れた分を確定させる。[kind] を渡したときはその種類の録音だけ。
      *
-     * 主スレッド（サービスの onDestroy など）から呼ばれる。ここで待つと ANR になるので、
+     * メインスレッド（サービスの onDestroy など）から呼ばれる。ここで待つと ANR になるので、
      * 停止は録音スレッドへ積むだけにして戻る。
      */
     fun stop(kind: Kind? = null) {
@@ -147,10 +147,10 @@ object AudioRecorder {
     }
 
     /**
-     * 前のプロセスが録っている途中で落ちたときの残りを消す。
+     * 前のプロセスが録っている途中で終了したときの残りを消す。
      *
      * MPEG_4 は止めるときに完成するので、止められなかった録りかけは再生できない。
-     * 残すとキャッシュを食い続ける（手動録音なら1つで十数 MB になる）。
+     * 残すとキャッシュを使い続ける（手動録音なら1つで十数 MB になる）。
      * このプロセスで最初に録音スレッドを立てた時点では、まだ何も録っていない。
      */
     private fun removeLeftovers(context: Context) {
@@ -165,7 +165,7 @@ object AudioRecorder {
      * 録り始める。**必ず録音スレッドから呼ぶこと。**
      *
      * MediaRecorder は**作ったときの Looper** へコールバックを配る。
-     * 主スレッドで作ると、時間切れの通知も stop も主スレッドに来てしまう。
+     * メインスレッドで作ると、時間切れの通知も stop もメインスレッドに来てしまう。
      */
     private fun begin(
         context: Context,
@@ -188,8 +188,8 @@ object AudioRecorder {
 
         // 録るのはアプリのキャッシュ。共有ストレージへ直に録らないのは2つ理由がある。
         // MPEG_4 は停止するときに moov atom を先頭へ書き戻すのでシークできる先が要ること、
-        // 録音中ずっと育ちかけのファイルが置き場に見えて、同期スクリプトに
-        // 録りかけを掴まれること。
+        // 録音中ずっと書きかけのファイルが保存先に見えて、同期スクリプトに
+        // 録りかけを転送されること。
         //
         // 名前は録音ごとに変える。消し損ねた前の録りかけと混ざらないようにするため。
         val working = File(
@@ -199,7 +199,7 @@ object AudioRecorder {
         working.delete()
 
         // prepare や start が投げたときに release できるよう、try の外で持つ。
-        // 掴んだままにすると、マイクが塞がって次の録音も失敗し続ける。
+        // 使用中のままにすると、マイクが使えず次の録音も失敗し続ける。
         @Suppress("DEPRECATION")
         val target = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaRecorder(context)
@@ -215,7 +215,7 @@ object AudioRecorder {
             target.setAudioChannels(CHANNELS)
             target.setAudioSamplingRate(SAMPLE_RATE_HZ)
             target.setAudioEncodingBitRate(BIT_RATE)
-            // 自前のタイマーが主で、これは保険。両方来ても finish が1回に畳む。
+            // 自前のタイマーが主で、これは保険。両方来ても finish が1回にまとめる。
             target.setMaxDuration(durationMs.toInt())
             target.setOnInfoListener { _, what, _ ->
                 if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
@@ -259,15 +259,15 @@ object AudioRecorder {
     /**
      * 録り終えて、共有ストレージへ出す。
      *
-     * 時間切れの通知と自前のタイマー、停止の指示のどれからでも来るので、1回に畳む。
-     * 別の録音に移ったあとで古い知らせが来ても、[current] と違えば何もしない。
+     * 時間切れの通知と自前のタイマー、停止の指示のどれからでも来るので、1回にまとめる。
+     * 別の録音に移ったあとで古い通知が来ても、[current] と違えば何もしない。
      */
     private fun finish(session: Session, timeUp: Boolean) {
         if (current !== session) return
         current = null
         currentKind = null
 
-        // 残っているタイマー（保険と本命のうち、来なかったほう）を落とす。
+        // 残っているタイマー（保険と本命のうち、来なかったほう）を取り消す。
         // 全部を消してはいけない。同じスレッドに積まれた次の録音の開始まで消える。
         session.timer?.let { handler?.removeCallbacks(it) }
 
@@ -281,7 +281,7 @@ object AudioRecorder {
             recorder?.stop()
             true
         } catch (e: Exception) {
-            // 録音が極端に短いとここへ来る。このとき出力は壊れている。
+            // 録音が極端に短いとここへ来る。このとき出力は正しく再生できない。
             Log.w(TAG, "録音を止められなかった。この分は捨てる: ${e.message}")
             false
         }
@@ -294,7 +294,7 @@ object AudioRecorder {
         }
 
         if (amplitude == 0) {
-            // 静かな部屋も、塞がれたマイクも、同じ無音になる。区別できないので、
+            // 静かな部屋も、ふさがれたマイクも、同じ無音になる。区別できないので、
             // 気づけるように残すだけにして、ファイルは捨てない。
             Log.w(TAG, "録音の全体が無音だった。マイクが塞がれている可能性がある")
         }
@@ -343,7 +343,7 @@ object AudioRecorder {
 
             val (destination, temporary) = destinationFor(session)
             return try {
-                // キャッシュは /data、置き場は /sdcard で別のマウントなので、
+                // キャッシュは /data、保存先は /sdcard で別のマウントなので、
                 // renameTo では移せない。中身をコピーする。
                 working.inputStream().use { input ->
                     temporary.outputStream().use { output ->
@@ -354,7 +354,7 @@ object AudioRecorder {
 
                 // IDF は mtime を RelatedTime にする。録音の開始時刻に合わせておかないと、
                 // 取り込んだ日時で記録されてしまう。rename より先に合わせておけば、
-                // 現れた瞬間から正しい mtime を持ち、運ばれるのと競合しない。
+                // 現れた瞬間から正しい mtime を持ち、転送されるのと競合しない。
                 if (!temporary.setLastModified(session.startedAt)) {
                     Log.w(TAG, "録音時刻を mtime に反映できなかった: ${temporary.name}")
                 }
@@ -375,12 +375,12 @@ object AudioRecorder {
     }
 
     /**
-     * 置き場での名前（最終名と一時名）を決める。**既にある名前は避ける。**
+     * 保存先での名前（最終名と一時名）を決める。**既にある名前は避ける。**
      *
-     * renameTo は行き先が既にあると**黙って上書きする。** 手動録音は同じ秒のうちに
+     * renameTo は行き先が既にあると**警告なしに上書きする。** 手動録音は同じ秒のうちに
      * 止めて始め直せるし、時計が巻き戻れば定期録音の区切りの時刻も重なる。
-     * 重なった先がまだ同期スクリプトに運ばれていない録音なら、それが消える。
-     * 生ログの書き出し（JsonlExporter.writeBatch）と同じく、既存の名前を避けて採番する。
+     * 重なった先がまだ同期スクリプトに転送されていない録音なら、それが消える。
+     * 生ログの書き出し（JsonlExporter.writeBatch）と同じく、既存の名前を避けて番号を付ける。
      *
      * 例: <端末名>_2026-08-23_12-00-00.m4a、重なったら <端末名>_2026-08-23_12-00-00-2.m4a
      */
@@ -403,7 +403,7 @@ object AudioRecorder {
     private const val THREAD_NAME = "AutologAudio"
     private const val MINUTE_MS = 60 * 1000L
 
-    /** 録り終えるまでの置き場の名前。うしろに種類と開始時刻が付く。 */
+    /** 録り終えるまでの保存先の名前。うしろに種類と開始時刻が付く。 */
     private const val WORKING_PREFIX = "audio_recording_"
 
     /**

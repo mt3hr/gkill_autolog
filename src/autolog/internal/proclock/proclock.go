@@ -1,11 +1,11 @@
 // Package proclock はプロセスの多重起動を防ぐファイルロックを提供する。
 //
 // collect と import はどちらも多重起動すると実害がある。
-//   - collect: 2個目が recoverUnfinishedSession で偽の recovered lock を書き、
+//   - collect: 2個目が recoverUnfinishedSession で実際には無い recovered lock を書き、
 //     collector_start / collector_stop で稼働中の利用セッションを分断する
-//   - import: Kyou の ID は提案から決定的に導くので単純な二重登録には
+//   - import: Kyou の ID は書き込み候補から毎回同じ値になるように導くので単純な二重登録には
 //     ならないが、収集と並行すると2つの実行が読む範囲・持ち越しがずれて
-//     別 ID の提案が組み上がりうる。ほかにも台帳スナップショットの不整合や、
+//     別 ID の書き込み候補が組み上がりうる。ほかにも書き込み履歴スナップショットの不整合や、
 //     URLog のサーバ取得・ログイン枠 (IP ごとに 15 分で 10 回) の浪費がある
 //
 // OS のファイルロック (Windows: LockFileEx / それ以外: flock) を使う。
@@ -32,7 +32,7 @@ type busyError struct{}
 
 func (busyError) Error() string { return i18n.M("PROCLOCK_BUSY") }
 
-// Handle は取得済みのロック。Release で手放す。
+// Handle は取得済みのロック。Release で解放する。
 type Handle struct {
 	file *os.File
 }
@@ -64,7 +64,7 @@ func Acquire(path string) (*Handle, error) {
 	return &Handle{file: file}, nil
 }
 
-// Release はロックを手放す。
+// Release はロックを解放する。
 // プロセス終了でも OS が解放するので、呼び忘れても次の起動は妨げない。
 func (h *Handle) Release() error {
 	if h == nil || h.file == nil {

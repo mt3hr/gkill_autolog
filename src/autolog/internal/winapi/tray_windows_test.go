@@ -47,6 +47,6 @@ func TestPickICOImage(t *testing.T) {
 		}
 	}
 	if _, _, err := pickICOImage([]byte("not an icon"), 16); err == nil {
-		t.Error("壊れた .ico を受け付けた")
+		t.Error("不正な .ico を受け付けた")
 	}
 }

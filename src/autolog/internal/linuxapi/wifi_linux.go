@@ -35,7 +35,7 @@ var ssidCommandCandidates = [][]string{
 // WifiSource は接続中の SSID を観測する。
 //
 // 手段は起動時に一度だけ選ぶ。ポーリングのたびに選び直すと、
-// 一時的に落ちているだけの手段を捨ててしまう。
+// 一時的に使えないだけの手段を捨ててしまう。
 type WifiSource struct {
 	backend string
 	command []string
@@ -43,7 +43,7 @@ type WifiSource struct {
 
 // NewWifiSource は SSID の観測手段を選ぶ。command が空なら自動で探す。
 func NewWifiSource(command string) (*WifiSource, error) {
-	// 明示的に設定されたコマンドが最優先。標準の手段で取れない環境の逃げ道。
+	// 明示的に設定されたコマンドが最優先。標準の手段で取れない環境のための代わりの手段。
 	if argv := strings.Fields(command); len(argv) > 0 {
 		return &WifiSource{backend: "command:" + argv[0], command: argv}, nil
 	}
@@ -82,7 +82,7 @@ func (s *WifiSource) Backend() string { return s.backend }
 // 2つ目の戻り値が false かつエラーが nil のときは、取得できたうえで
 // つながっていないことが分かった状態。エラーを返したときは
 // 状態が分からない。両者を混ぜると、つながったままなのに
-// 偽の切断イベントが生ログに残る。
+// 実際には無い切断イベントが生ログに残る。
 //
 // 有線 LAN は対象外（要件 §9.1）。無線の機器だけを見る。
 // BSSID は読まない。
@@ -268,7 +268,7 @@ func wpaSupplicantSSID() (string, bool, error) {
 	return "", false, nil
 }
 
-// wrapWlanError は権限で断られた応答を winapi と同じ形のエラーへ写す。
+// wrapWlanError は権限で断られた応答を winapi と同じ形のエラーに変換する。
 func wrapWlanError(err error) error {
 	var dbusErr dbus.Error
 	if errors.As(err, &dbusErr) {

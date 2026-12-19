@@ -95,7 +95,7 @@ func TestSessionCollectorRecordsObservedChanges(t *testing.T) {
 	watcher.events <- testSessionKind("unlock")
 	watcher.events <- testSessionKind("suspend")
 	watcher.events <- testSessionKind("resume")
-	// 知らない種別は捨てる。取り込み側が知らないものを記録しない。
+	// 未定義の種別は捨てる。取り込み側が対応していないものを記録しない。
 	watcher.events <- testSessionKind("screen_dimmed")
 
 	select {
@@ -130,7 +130,7 @@ func TestSessionCollectorRecordsObservedChanges(t *testing.T) {
 
 func TestMapSessionAction(t *testing.T) {
 	// 収集側の種別と生ログの記録種別の対応表。
-	// 収集側が増やした種別を、取り込み側が知らないまま記録しないこと。
+	// 収集側が増やした種別を、取り込み側が対応していないまま記録しないこと。
 	tests := []struct {
 		in     testSessionKind
 		want   rawlog.SessionAction

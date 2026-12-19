@@ -38,10 +38,10 @@ func (s *BluetoothSource) Backend() string { return "bluez" }
 
 // Connected は接続中の機器名を返す。比較を安定させるため名前順に並べる。
 //
-// 機器名の先頭の `LE_` は落とさない。同じ機器がクラシックと Low Energy の
+// 機器名の先頭の `LE_` は取り除かない。同じ機器がクラシックと Low Energy の
 // 両方でつながったときにまとめるのは normalize の役目
 // （internal/normalize/state.go の bluetoothDeviceName）で、
-// ここで落とすと両側で二重に処理される。
+// ここで取り除くと両側で二重に処理される。
 func (s *BluetoothSource) Connected() ([]string, error) {
 	conn, err := systemBus.get()
 	if err != nil {

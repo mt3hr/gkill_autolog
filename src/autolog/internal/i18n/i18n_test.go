@@ -5,20 +5,20 @@ import (
 	"testing"
 )
 
-// 訳が7言語そろっていること（キーの集合・空値・差し込み）。
+// 訳が7言語そろっていること（キーの集合・空値・プレースホルダ）。
 func TestCatalogIsComplete(t *testing.T) {
 	if err := CheckCatalog(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// 訳の一式の検査が、欠け・空・差し込みの違いを見つけること。
+// 訳全体の検査が、欠け・空・プレースホルダの違いを見つけること。
 func TestCheckCatalogFindsProblems(t *testing.T) {
 	if !samePlaceholders("{path}: {err}", "{err} ({path})") {
-		t.Error("並びの違う同じ差し込みを違うと判定した")
+		t.Error("並び順だけ違うプレースホルダを違うと判定した")
 	}
 	if samePlaceholders("{path}: {err}", "{path}") {
-		t.Error("差し込みの欠けを見逃した")
+		t.Error("プレースホルダの欠けを見逃した")
 	}
 }
 
@@ -64,7 +64,7 @@ func TestDetectOSLanguage(t *testing.T) {
 		{"android で getprop が空なら環境変数", "android", map[string]string{"LANG": "es_ES.UTF-8"}, nil, list(), "es"},
 		{"linux は LC_ALL を LANG より先に見る", "linux", map[string]string{"LC_ALL": "de_DE.UTF-8", "LANG": "ja_JP.UTF-8"}, nil, nil, "de"},
 		{"C と POSIX は指定なしとして飛ばす", "linux", map[string]string{"LC_ALL": "C", "LC_MESSAGES": "POSIX", "LANG": "C.UTF-8", "LANGUAGE": "zh_CN:en"}, nil, nil, "zh"},
-		{"対応外の言語は英語に倒し、弱い指定は見ない", "linux", map[string]string{"LC_ALL": "pt_BR.UTF-8", "LANG": "ja_JP.UTF-8"}, nil, nil, "en"},
+		{"対応外の言語は英語にし、優先度の低い指定は見ない", "linux", map[string]string{"LC_ALL": "pt_BR.UTF-8", "LANG": "ja_JP.UTF-8"}, nil, nil, "en"},
 		{"何も無ければ英語", "linux", nil, nil, nil, "en"},
 	}
 	for _, c := range cases {
@@ -106,7 +106,7 @@ func TestResolveAndLanguage(t *testing.T) {
 	}
 }
 
-// 訳が無い言語は英語、キーが無ければキーそのもの（画面を空にしない）。差し込みは {name}。
+// 訳が無い言語は英語、キーが無ければキーそのもの（画面を空にしない）。プレースホルダは {name}。
 func TestTFallbackAndPlaceholders(t *testing.T) {
 	if got := T("xx", "TRAY_IMPORT_NOW"); got != T("en", "TRAY_IMPORT_NOW") {
 		t.Errorf("未知の言語 = %q, want 英語", got)
@@ -115,22 +115,22 @@ func TestTFallbackAndPlaceholders(t *testing.T) {
 		t.Errorf("無いキー = %q", got)
 	}
 	if got := T("ja", "TRAY_STATUS_DEVICE", "device", "TestPC"); got != "端末名: TestPC" {
-		t.Errorf("差し込み = %q", got)
+		t.Errorf("埋め込んだ結果 = %q", got)
 	}
-	// 差し込む値に {…} があっても、もう一度は展開しない。
+	// 埋め込む値に {…} があっても、もう一度は展開しない。
 	if got := T("en", "TRAY_STATUS_DEVICE", "device", "{device}"); got != "Device: {device}" {
 		t.Errorf("値の中の {…} = %q", got)
 	}
 }
 
-// Error は差し込んだ誤りを errors.Is で辿れるようにする（fmt.Errorf の %w と同じ）。
+// Error は埋め込んだエラーを errors.Is で辿れるようにする（fmt.Errorf の %w と同じ）。
 func TestErrorWrapsErrors(t *testing.T) {
 	restore := SetOSLanguageForTesting("ja")
 	defer restore()
 	cause := errors.New("cause")
 	err := Error("CONFIG_FILE_READ_FAILED", "path", "settings.env", "err", cause)
 	if !errors.Is(err, cause) {
-		t.Error("errors.Is で元の誤りを辿れない")
+		t.Error("errors.Is で元のエラーを辿れない")
 	}
 	if got, want := err.Error(), "設定ファイルを読めない settings.env: cause"; got != want {
 		t.Errorf("本文 = %q, want %q", got, want)

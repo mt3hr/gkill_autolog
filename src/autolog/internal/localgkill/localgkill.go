@@ -2,13 +2,13 @@
 //
 // 使うのは gkill に既にあるものだけ。gkill の DB を直接は読み書きしない。
 //   - 起動中の gkill の HTTP API（管理者で入る）: 利用者を作る・パスワードを決める・rep を足す（api.go・link.go）
-//   - gkill_server の既存のサブコマンド: 管理者のパスワードを決め直す reset_password と、
+//   - gkill_server の既存のサブコマンド: 管理者のパスワードを再設定する reset_password と、
 //     スクリーンショットを登録する idf（このファイル・screenshots.go）
 //
 // 管理者のパスワードはインストールのときに1回だけ使い、保存しない。
 package localgkill
 
-// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"bufio"
@@ -31,7 +31,7 @@ const callTimeout = 5 * time.Minute
 type Server struct {
 	// Path は gkill_server.exe の場所。
 	Path string
-	// Home は gkill のホーム。空なら gkill_server の既定のホーム。
+	// Home は gkill のホーム。空なら gkill_server のデフォルトのホーム。
 	Home string
 
 	// run はテストで差し替える。nil なら実際に起動する。
@@ -65,11 +65,11 @@ func (s *Server) Call(ctx context.Context, subcommand string, args ...string) ([
 	return out, nil
 }
 
-// ResetPassword は利用者 user のパスワードを無効にし、決め直すためのトークンを返す（gkill_server reset_password）。
+// ResetPassword は利用者 user のパスワードを無効にし、再設定するためのトークンを返す（gkill_server reset_password）。
 //
 // 管理者のパスワードを誰も知らない（gkill のクイックインストールは乱数にして捨てる）ときに、
 // 管理者へ入るための唯一の出口。gkill が出す「/set_new_password?user_id=…&reset_token=…」の行から読む。
-// これを呼ぶと、そのパスワードは set_new_password で決め直すまで使えなくなる。
+// これを呼ぶと、そのパスワードは set_new_password で再設定するまで使えなくなる。
 func (s *Server) ResetPassword(ctx context.Context, user string) (string, error) {
 	out, err := s.Call(ctx, "reset_password", user)
 	if err != nil {
@@ -118,7 +118,7 @@ func nonEmptyLines(out []byte) []string {
 	return lines
 }
 
-// runHidden は窓を出さずに起動し、標準出力を返す。失敗したら標準エラーの末尾を添える。
+// runHidden はコンソール画面を出さずに起動し、標準出力を返す。失敗したら標準エラーの末尾を添える。
 func runHidden(ctx context.Context, path string, args []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
 	hideWindow(cmd)
@@ -128,7 +128,7 @@ func runHidden(ctx context.Context, path string, args []string) ([]byte, error) 
 	if err := cmd.Run(); err != nil {
 		tail := strings.TrimSpace(lastLines(stderr.String(), 5))
 		if tail == "" {
-			// gkill のサブコマンドは誤りを標準出力へ書くものがある（idf）。
+			// gkill のサブコマンドはエラーを標準出力へ書くものがある（idf）。
 			tail = strings.TrimSpace(lastLines(stdout.String(), 5))
 		}
 		if tail != "" {

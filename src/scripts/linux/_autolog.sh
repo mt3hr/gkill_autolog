@@ -18,7 +18,7 @@ autolog_root() {
 # ここで上書きすると、環境変数で運用している構成だけ挙動が変わってしまう。
 #
 # 値はそのまま渡す。クォートの解釈はしない（Windows 側の Read-GkillEnvFile と同じ）。
-# 設定ファイルは Windows と共有しうるので、BOM と CRLF を落としてから読む。
+# 設定ファイルは Windows と共有しうるので、BOM と CRLF を取り除いてから読む。
 autolog_load_env() {
     env_file=$1
     if [ ! -f "$env_file" ]; then
@@ -26,7 +26,7 @@ autolog_load_env() {
         return 0
     fi
 
-    # 先頭の BOM と行末の CR を落とす。残すと最初の変数名と全部の値が壊れる。
+    # 先頭の BOM と行末の CR を取り除く。残すと最初の変数名と全部の値が正しく読めない。
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
             ''|'#'*) continue ;;
@@ -38,7 +38,7 @@ autolog_load_env() {
         key=$(printf '%s' "$key" | tr -d ' \t')
 
         # 変数名として使える形だけを受け付ける。
-        # 壊れた行をそのまま eval へ渡さないための歯止め。
+        # 不正な行をそのまま eval へ渡さないための確認。
         case "$key" in
             ''|*[!A-Za-z0-9_]*) continue ;;
             [0-9]*) continue ;;
@@ -53,7 +53,7 @@ $(sed -e '1s/^\xef\xbb\xbf//' -e 's/\r$//' "$env_file")
 EOF
 }
 
-# autolog_home は生ログとログの置き場を返す。
+# autolog_home は生ログとログの保存先を返す。
 autolog_home() {
     if [ -n "${AUTOLOG_HOME:-}" ]; then
         printf '%s' "$AUTOLOG_HOME"

@@ -1,4 +1,4 @@
-// Package gkillclient は gkill の HTTP API を直接叩く。
+// Package gkillclient は gkill の HTTP API を直接呼ぶ。
 //
 // 以前は gkill Write MCP サーバ (Node) を子プロセスで起動して stdio JSON-RPC で
 // 話していたが、Android では Node を動かせないため純 Go の HTTP クライアントへ置き換えた。
@@ -9,7 +9,7 @@
 // 実際にどの端末で記録されたのかが Kyou に残らず、やむなくタグで代替していた。
 package gkillclient
 
-// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"bytes"
@@ -48,7 +48,7 @@ const (
 // errorBodyLimit はエラー時に読み取るレスポンス本文の上限。
 //
 // HTTPS のサーバへ HTTP で繋いだときのように、JSON ではない応答が返ることがある。
-// 原因が分かる程度には見せたいが、丸ごとログへ流し込みたくはない。
+// 原因が分かる程度には見せたいが、丸ごとログへ出したくはない。
 const errorBodyLimit = 512
 
 // Options は Client の設定。
@@ -58,7 +58,7 @@ type Options struct {
 	// User と PasswordSHA256 はログインに使う。パスワードは sha256 の16進表記。
 	User           string
 	PasswordSHA256 string
-	// Device は書き込む Kyou の create_device に入る既定値。
+	// Device は書き込む Kyou の create_device に入るデフォルト値。
 	// 各 Add の入力で個別に指定されていればそちらが優先される。
 	Device rawlog.Device
 	// Locale は API へ渡すロケール（gkill が返す error_message の言語）。空なら ja。
@@ -88,9 +88,9 @@ type Client struct {
 	sessionID string
 	// loginErr は直近のログイン失敗。
 	//
-	// 一度失敗したらこの実行中は再試行しない。提案ごとに再ログインすると、
-	// ログイン試行の回数制限 (IP ごとに 15 分で 10 回) をさらに使い潰し、
-	// 復帰を遅らせるだけになる。書けなかった分は台帳へ記録されないので、
+	// 一度失敗したらこの実行中は再試行しない。書き込み候補ごとに再ログインすると、
+	// ログイン試行の回数制限 (IP ごとに 15 分で 10 回) をさらに使い切り、
+	// 復帰を遅らせるだけになる。書けなかった分は書き込み履歴へ記録されないので、
 	// 次回の取り込みでやり直される。
 	loginErr error
 }
@@ -270,7 +270,7 @@ func (c *Client) callOnce(ctx context.Context, path string, build func(sessionID
 }
 
 // maxResponseBodyLimit は応答本文を読む上限。
-// autolog が叩くのは追加系とrep名一覧だけなので、実用上は当たらない。
+// autolog が呼ぶのは追加系とrep名一覧だけなので、実用上は当たらない。
 const maxResponseBodyLimit = 8 * 1024 * 1024
 
 // post は JSON を POST してレスポンスを out へ読む。
@@ -297,7 +297,7 @@ func (c *Client) post(ctx context.Context, path string, body any, out any) error
 	// 今までどおり本文の errors 配列にしか入っていない。ここで打ち切ると
 	// 呼び出し側の call() が *APIError を受け取れず、
 	// **セッション切れの再ログイン(isAuthError)も、回数制限の案内(isRateLimited)も
-	// 一切効かなくなる**。取り込みがその端末ぶん丸ごと止まる。
+	// 一切働かなくなる**。取り込みがその端末の分すべてが止まる。
 	rawBody, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBodyLimit))
 	if err != nil {
 		return i18n.Error("GKILL_RESPONSE_READ_FAILED", "path", path, "status", response.StatusCode, "err", err)
@@ -328,8 +328,8 @@ func (c *Client) deviceOf(device rawlog.Device) string {
 
 // newMeta は Kyou 共通のメタ情報を作る。
 //
-// id が空ならランダムに採番する。呼び出し側 (writer) は提案から決めた
-// 決定的な id を渡してくる。gkill の各表は ID に一意制約が無い追記型で、
+// id が空ならランダムな値を発行する。呼び出し側 (writer) は書き込み候補から決めた
+// 毎回同じになる id を渡してくる。gkill の各表は ID に一意制約が無い追記型で、
 // 読み出しは UPDATE_TIME の最新版を採用するため、同じ id の再追加は
 // 「最新版で上書き」になる。書き込み成功の応答を受け取れずに再試行しても、
 // 同じ Kyou がもう1つ増えることはない。
@@ -360,8 +360,8 @@ func (c *Client) newMeta(dataType string, device rawlog.Device, id string) meta 
 // meta は gkill の各エンティティが共通で持つ項目。
 //
 // gkill 本体の reps.TimeIs などをそのまま使えるとよいが、
-// 取り込むと gkill サーバの依存関係を丸ごと抱えることになるため、
-// 必要な項目だけをここに写している。
+// 取り込むと gkill サーバの依存関係をすべて含めることになるため、
+// 必要な項目だけをここにコピーしている。
 type meta struct {
 	IsDeleted    bool      `json:"is_deleted"`
 	ID           string    `json:"id"`
@@ -379,8 +379,8 @@ type meta struct {
 
 // TimeIs は追加する時間区間。
 type TimeIs struct {
-	// ID は Kyou の識別子。空ならランダムに採番する。
-	// 再試行を冪等にするため、呼び出し側が決定的な値を渡すのが望ましい。
+	// ID は Kyou の識別子。空ならランダムな値を発行する。
+	// 再試行しても二重にならないようにするため、呼び出し側が毎回同じになる値を渡すのが望ましい。
 	ID        string
 	Device    rawlog.Device
 	Title     string
@@ -390,7 +390,7 @@ type TimeIs struct {
 
 // URLog は追加するブックマーク。
 type URLog struct {
-	// ID は Kyou の識別子。空ならランダムに採番する。
+	// ID は Kyou の識別子。空ならランダムな値を発行する。
 	ID          string
 	Device      rawlog.Device
 	URL         string
@@ -400,7 +400,7 @@ type URLog struct {
 
 // Kmemo は追加するテキスト。
 type Kmemo struct {
-	// ID は Kyou の識別子。空ならランダムに採番する。
+	// ID は Kyou の識別子。空ならランダムな値を発行する。
 	ID          string
 	Device      rawlog.Device
 	Content     string
@@ -409,7 +409,7 @@ type Kmemo struct {
 
 // Tag は追加するタグ。
 type Tag struct {
-	// ID はタグ行の識別子。空ならランダムに採番する。
+	// ID はタグ行の識別子。空ならランダムな値を発行する。
 	ID     string
 	Device rawlog.Device
 	// TargetID はタグを付ける Kyou の ID。

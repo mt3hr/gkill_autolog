@@ -70,7 +70,7 @@ func kmemoProposal(id string, eventIDs []string) normalize.Proposal {
 
 // カーソルの引き戻しで確定済み区間の断片が別 id で再構成されても、
 // 元イベントがすべて書き込み済みなら書き込まないこと。
-// 一部だけが書き込み済みの区間 (遅着イベントによる延長) も、
+// 一部だけが書き込み済みの区間 (遅れて届いたイベントによる延長) も、
 // 区間系の収集元では重複登録になるため書き込まないこと。
 func TestWriteAllSkipsFragmentsOfWrittenProposals(t *testing.T) {
 	ledgerDB, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
@@ -93,7 +93,7 @@ func TestWriteAllSkipsFragmentsOfWrittenProposals(t *testing.T) {
 		t.Fatalf("1回目の書き込み = %d, want 1", stats.Written)
 	}
 
-	// 2回目: 部分再読による断片(a2 だけ)と、遅着イベントで延びた区間(a2+a3)。
+	// 2回目: 部分再読による断片(a2 だけ)と、遅れて届いたイベントで延びた区間(a2+a3)。
 	// どちらも書くと p-full と同じ時間帯の TimeIs が重複するため書かない。
 	stats, err = writer.WriteAll(ctx, []normalize.Proposal{
 		timeIsProposal("p-fragment", []string{"a2"}),
@@ -103,7 +103,7 @@ func TestWriteAllSkipsFragmentsOfWrittenProposals(t *testing.T) {
 		t.Fatalf("WriteAll(2回目): %v", err)
 	}
 	if stats.Skipped != 1 {
-		t.Errorf("台帳で除外 = %d, want 1 (断片は書かない)", stats.Skipped)
+		t.Errorf("書き込み履歴で除外 = %d, want 1 (断片は書かない)", stats.Skipped)
 	}
 	if stats.Overlapped != 1 {
 		t.Errorf("重なりで除外 = %d, want 1 (延長は書かない)", stats.Overlapped)
@@ -112,7 +112,7 @@ func TestWriteAllSkipsFragmentsOfWrittenProposals(t *testing.T) {
 		t.Errorf("書き込み = %d, want 0", stats.Written)
 	}
 
-	// まったく別のイベントからの提案は通る。
+	// まったく別のイベントからの書き込み候補は通る。
 	stats, err = writer.WriteAll(ctx, []normalize.Proposal{
 		timeIsProposal("p-new", []string{"b1", "b2"}),
 	})
@@ -120,7 +120,7 @@ func TestWriteAllSkipsFragmentsOfWrittenProposals(t *testing.T) {
 		t.Fatalf("WriteAll(3回目): %v", err)
 	}
 	if stats.Written != 1 {
-		t.Errorf("書き込み = %d, want 1 (新しい観測だけの提案は書く)", stats.Written)
+		t.Errorf("書き込み = %d, want 1 (新しい観測だけの書き込み候補は書く)", stats.Written)
 	}
 
 	// API 呼び出しは 2 回 (1回目の p-full と 3回目の p-new)。タグ付けを除いて数える。
@@ -137,7 +137,7 @@ func TestWriteAllSkipsFragmentsOfWrittenProposals(t *testing.T) {
 
 // 一部重複の扱いは収集元で異なること。
 //   - 接続系: 観測の切れ目マーカーを複数区間が共有するので、一部重複でも書く
-//   - 通知 (Kmemo): 同じ通知の更新列が正当に重なるので、一部重複でも書く
+//   - 通知 (Kmemo): 同じ通知の更新の並びが重なるのは正しいので、一部重複でも書く
 func TestWriteAllPartialOverlapPolicies(t *testing.T) {
 	ledgerDB, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
 	if err != nil {
@@ -169,7 +169,7 @@ func TestWriteAllPartialOverlapPolicies(t *testing.T) {
 		t.Errorf("Wi-Fi B: written=%d overlapped=%d, want 1/0 (marker の共有は正常)", stats.Written, stats.Overlapped)
 	}
 
-	// 通知: 更新列の前半が書かれたあと、続きの更新を含む提案も書けること。
+	// 通知: 更新の並びの前半が書かれたあと、続きの更新を含む書き込み候補も書けること。
 	stats, err = writer.WriteAll(ctx, []normalize.Proposal{
 		kmemoProposal("p-notif-first", []string{"n1", "n2"}),
 	})
@@ -190,8 +190,8 @@ func TestWriteAllPartialOverlapPolicies(t *testing.T) {
 	}
 }
 
-// 書き込みは成功したのに台帳へ記録する前に落ちた、という再試行でも、
-// 同じ提案からは同じ Kyou ID が送られること。gkill の表は ID に一意制約の
+// 書き込みは成功したのに書き込み履歴へ記録する前に異常終了した、という再試行でも、
+// 同じ書き込み候補からは同じ Kyou ID が送られること。gkill の表は ID に一意制約の
 // 無い追記型で、読み出しは UPDATE_TIME の最新版を採用するため、
 // 同じ ID の再追加は上書きになり Kyou は増えない。
 func TestKyouIDIsDeterministicAcrossRetries(t *testing.T) {
@@ -221,7 +221,7 @@ func TestKyouIDIsDeterministicAcrossRetries(t *testing.T) {
 	proposal := timeIsProposal("p-retry", []string{"e1"})
 
 	for range 2 {
-		// 台帳を毎回新しくして「記録できないまま再試行した」状況を作る。
+		// 書き込み履歴を毎回新しくして「記録できないまま再試行した」状況を作る。
 		ledgerDB, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
 		if err != nil {
 			t.Fatalf("ledger.Open: %v", err)
@@ -237,7 +237,7 @@ func TestKyouIDIsDeterministicAcrossRetries(t *testing.T) {
 		t.Fatalf("add_timeis の回数 = %d, want 2", len(ids))
 	}
 	if ids[0] == "" || ids[0] != ids[1] {
-		t.Errorf("Kyou ID が決定的でない: %q vs %q", ids[0], ids[1])
+		t.Errorf("Kyou ID が毎回同じ値にならない: %q vs %q", ids[0], ids[1])
 	}
 	if _, err := uuid.Parse(ids[0]); err != nil {
 		t.Errorf("Kyou ID が UUID の形式でない: %q (%v)", ids[0], err)

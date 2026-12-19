@@ -18,7 +18,7 @@ func newScreenshotCmd() *cobra.Command {
 		Use:   "screenshot",
 		Short: "スクリーンショットを1枚撮影して保存する",
 		Long: "スクリーンショットを1枚撮影して保存する。\n" +
-			"通常は autolog collect が設定した間隔 (既定は毎時00分) で自動で撮るため、これは動作確認用。\n" +
+			"通常は autolog collect が設定した間隔 (デフォルトは毎時00分) で自動で撮るため、これは動作確認用。\n" +
 			"タスクスケジューラから定期実行させる構成にする場合は collect に --no-screenshot を付ける。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()
@@ -51,7 +51,7 @@ func newScreenshotCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&at, "at", "",
-		"撮影時刻として記録する日時 (2006-01-02T15:04:05)。既定は現在時刻。"+
+		"撮影時刻として記録する日時 (2006-01-02T15:04:05)。デフォルトは現在時刻。"+
 			"動作確認用。実運用で過去や未来の時刻を指定しない（撮り逃した時間の補完はしない約束）")
 	return cmd
 }

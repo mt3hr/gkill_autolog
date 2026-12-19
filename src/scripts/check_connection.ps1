@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_gkill_api.ps1')
 
-# param の既定値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
+# param のデフォルト値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
 # param ブロック内の $PSScriptRoot が空になるため（タスクスケジューラがこの起動方法）。
 if (-not $EnvFile) { $EnvFile = Join-Path $PSScriptRoot 'autolog.env' }
 
@@ -110,7 +110,7 @@ foreach ($device in $devices) {
         if (Test-GkillRateLimited $check) {
             Write-Host ''
             Write-Host 'ログイン試行の回数制限に当たりました (IP ごとに15分で10回、成功も数えられます)。'
-            Write-Host '残りの端末の確認を中止します。続けると取り込みの分まで使い潰します。'
+            Write-Host '残りの端末の確認を中止します。続けると取り込みに必要なログイン回数まで使い切ります。'
             Write-Host '15分ほど待ってからやり直してください。'
             exit 1
         }

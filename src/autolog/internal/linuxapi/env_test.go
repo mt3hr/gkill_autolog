@@ -48,7 +48,7 @@ func TestEnvironmentDetectsCompositor(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := environmentFrom(fakeEnv(tt.vars)).Compositor; got != tt.want {
-				t.Errorf("合成器 = %q, want %q", got, tt.want)
+				t.Errorf("コンポジター = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -58,7 +58,7 @@ func TestEnvironmentWaylandBeatsXWayland(t *testing.T) {
 	// Wayland では XWayland のために DISPLAY が入っていることが多い。
 	// DISPLAY があるからと X11 の経路を選ぶと、ネイティブの Wayland
 	// クライアントが前面のとき _NET_ACTIVE_WINDOW が古い値を返し続け、
-	// 「ずっと同じアプリを使っていた」という偽の記録になる。
+	// 「ずっと同じアプリを使っていた」という誤った記録になる。
 	env := environmentFrom(fakeEnv(map[string]string{
 		"XDG_SESSION_TYPE": "wayland",
 		"WAYLAND_DISPLAY":  "wayland-0",

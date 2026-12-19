@@ -13,14 +13,14 @@ import (
 type fakeSchtasks struct {
 	calls    []string
 	existing map[string]bool
-	// legacy は手で登録した古いタスク（powershell.exe を起動する）。名前は existing にも入れる
+	// legacy は手動で登録した古いタスク（powershell.exe を起動する）。名前は existing にも入れる
 	legacy map[string]bool
 }
 
 func (f *fakeSchtasks) run(_ context.Context, name string, args ...string) ([]byte, error) {
 	call := name + " " + strings.Join(args, " ")
 	if args[0] == "/Create" {
-		// XML の一時ファイル名は毎回変わるので落とす
+		// XML の一時ファイル名は毎回変わるので取り除く
 		call = name + " /Create /TN " + args[2]
 		f.existing[args[2]] = true
 	}
@@ -163,7 +163,7 @@ func TestUnregisterIsIdempotent(t *testing.T) {
 	}
 }
 
-// 既定の接頭辞では手で登録した古い取り込みのタスクと名前が重なる。autolog が登録したものでなければ止めも消しもしない。
+// デフォルトのプレフィックスでは手動で登録した古い取り込みのタスクと名前が重なる。autolog が登録したものでなければ止めも消しもしない。
 func TestUnregisterLeavesLegacyTask(t *testing.T) {
 	f := &fakeSchtasks{existing: map[string]bool{}, legacy: map[string]bool{}}
 	c := newTestController(t, f)
@@ -174,13 +174,13 @@ func TestUnregisterLeavesLegacyTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !f.existing[c.ImportTask()] {
-		t.Errorf("手で登録した取り込みのタスクを消した: %v", f.calls)
+		t.Errorf("手動で登録した取り込みのタスクを消した: %v", f.calls)
 	}
 	if f.existing[c.TrayTask()] {
 		t.Errorf("autolog のタスクを消していない: %v", f.calls)
 	}
 	if slices.Contains(f.calls, "schtasks /End /TN "+c.ImportTask()) {
-		t.Errorf("手で登録した取り込みを止めた: %v", f.calls)
+		t.Errorf("手動で登録した取り込みを止めた: %v", f.calls)
 	}
 }
 

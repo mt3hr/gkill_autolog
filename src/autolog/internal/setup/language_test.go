@@ -76,7 +76,7 @@ func TestApplyWithoutLanguageDoesNotWrite(t *testing.T) {
 	}
 }
 
-// 画面に出す誤りはインストーラーの言語で出す。
+// 画面に出すエラーはインストーラーの言語で出す。
 func TestApplyErrorsUseInstallerLanguage(t *testing.T) {
 	e := newFakeEnv(t)
 	err := applyWithLanguage(t, e, "target=remote\ndest=existing_user\ndevice=NewPC\nlanguage=en\n")
@@ -84,9 +84,9 @@ func TestApplyErrorsUseInstallerLanguage(t *testing.T) {
 		t.Fatal("URL が空なのに通った")
 	}
 	if want := i18n.T("en", "SETUP_BASE_URL_EMPTY"); err.Error() != want {
-		t.Errorf("誤り = %q, want %q", err.Error(), want)
+		t.Errorf("エラー = %q, want %q", err.Error(), want)
 	}
 	if strings.ContainsAny(err.Error(), "つなぐ") {
-		t.Errorf("英語のインストーラーで日本語の誤りを出した: %q", err.Error())
+		t.Errorf("英語のインストーラーで日本語のエラーを出した: %q", err.Error())
 	}
 }

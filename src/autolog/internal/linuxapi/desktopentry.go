@@ -12,7 +12,7 @@ import (
 // desktopNameCache は .desktop から引いた表示名を覚えておく。
 //
 // 前面ウィンドウの取得は1秒ごとに走る。そのたびにディレクトリを
-// 走査し直すと重い。**引けなかったことも覚える**（winapi の
+// 調べ直すと重い。**見つからなかったことも覚える**（winapi の
 // FileDescription のキャッシュと同じ形）。
 type desktopNameCache struct {
 	mu      sync.Mutex
@@ -64,7 +64,7 @@ type desktopKeys struct {
 
 // parseDesktopEntry は .desktop の [Desktop Entry] を読む。
 //
-// キーはローカライズの接尾辞を含めたまま返す（例: "Name[ja]"）。
+// キーはローカライズ用の末尾の文字列を含めたまま返す（例: "Name[ja]"）。
 // 他のグループ（[Desktop Action ...]）は読まない。
 func parseDesktopEntry(r io.Reader) map[string]string {
 	entry := map[string]string{}
@@ -92,13 +92,13 @@ func parseDesktopEntry(r io.Reader) map[string]string {
 	return entry
 }
 
-// localeCandidates は言語の指定から Name の接尾辞の候補を優先順に返す。
+// localeCandidates は言語の指定から Name の末尾に付く文字列の候補を優先順に返す。
 //
 // Desktop Entry の仕様どおり lang_COUNTRY@MODIFIER → lang_COUNTRY →
 // lang@MODIFIER → lang の順。文字符号 (.UTF-8) は候補に使わない。
 func localeCandidates(lang string) []string {
 	lang = strings.TrimSpace(lang)
-	// 文字符号を落とす。
+	// 文字コードの指定を取り除く。
 	if index := strings.Index(lang, "."); index >= 0 {
 		if at := strings.Index(lang[index:], "@"); at >= 0 {
 			lang = lang[:index] + lang[index+at:]
@@ -268,7 +268,7 @@ func listDesktopFiles(dirs []string) []string {
 
 // desktopDirs は .desktop を探す場所を返す。
 //
-// XDG の仕様どおり環境変数から導く。Flatpak や Snap の置き場も
+// XDG の仕様どおり環境変数から導く。Flatpak や Snap の保存先も
 // XDG_DATA_DIRS へ入るので、個別に決め打ちしない。
 func desktopDirs() []string {
 	var dirs []string

@@ -45,7 +45,7 @@ func NewX11InputHook(display string) (*X11InputHook, error) {
 // Backend は選ばれた手段の名前を返す。
 func (h *X11InputHook) Backend() string { return "x11-poll" }
 
-// Events は観測した入力の種別を流す。Run が終わるときに閉じる。
+// Events は観測した入力の種別を送る。Run が終わるときに閉じる。
 func (h *X11InputHook) Events() <-chan InputKind { return h.events }
 
 // Run は入力の観測を回す。ctx が終わるまで返らない。
@@ -103,7 +103,7 @@ func (h *X11InputHook) poll() ([32]byte, uint16, bool) {
 	return keys, pointer.Mask, true
 }
 
-// emit は観測した種別を流す。詰まっていたら捨てる。
+// emit は観測した種別を送る。詰まっていたら捨てる。
 func (h *X11InputHook) emit(kind InputKind) {
 	select {
 	case h.events <- kind:

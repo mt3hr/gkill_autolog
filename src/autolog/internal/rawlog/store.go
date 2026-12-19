@@ -1,6 +1,6 @@
 package rawlog
 
-// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 // 処理カーソルの名前。
 const (
 	// CursorNormalize は normalize が処理し終えた位置。
-	// この時刻より前のイベントは Kyou 提案へ変換済みとみなす。
+	// この時刻より前のイベントは Kyou の書き込み候補へ変換済みとみなす。
 	CursorNormalize = "normalize"
 
 	// CursorBackfill は「カーソルより過去の start_time を持つイベントが
@@ -175,7 +175,7 @@ ON CONFLICT(device, event_id) DO NOTHING
 `
 
 // Put は1件のイベントを追記する。
-// (device, event_id) が既に存在する場合は何もしない（Android や Chrome 拡張の再送を冪等にするため）。
+// (device, event_id) が既に存在する場合は何もしない（Android や Chrome 拡張の再送で二重にしないため）。
 // 追加されたときだけ true を返す。
 func (s *Store) Put(ctx context.Context, e *Event) (bool, error) {
 	inserted, err := s.PutBatch(ctx, []*Event{e})
@@ -197,9 +197,9 @@ func (s *Store) PutBatch(ctx context.Context, events []*Event) (int, error) {
 
 // PutBatchFinal は停止時の最終書き出し用。ロック待ちを wait まで縮めた接続で書く。
 //
-// コンソールのクローズやログオフでは Windows が既定5秒でプロセスを殺す。
+// コンソールのクローズやログオフでは Windows がデフォルトの5秒でプロセスを強制終了する。
 // 通常のロック待ち (defaultBusyTimeout = 10秒) をそのまま待つと、import の
-// トランザクションが raw.db を掴んでいるだけで1件も書けずに死ぬ。
+// トランザクションが raw.db をロックしているだけで1件も書けずに終了する。
 // modernc のドライバは busy_timeout の待ちの間 context のキャンセルを見ない
 // (実測) ので、期限は ctx ではなく接続の busy_timeout で付ける。
 func (s *Store) PutBatchFinal(ctx context.Context, events []*Event, wait time.Duration) (int, error) {
@@ -212,7 +212,7 @@ func (s *Store) PutBatchFinal(ctx context.Context, events []*Event, wait time.Du
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA busy_timeout=%d", wait.Milliseconds())); err != nil {
 		return 0, fmt.Errorf("failed to shorten busy timeout: %w", err)
 	}
-	// 接続はプールへ戻るので、縮めた busy_timeout を既定へ戻しておく。
+	// 接続はプールへ戻るので、縮めた busy_timeout をデフォルトへ戻しておく。
 	defer func() {
 		_, _ = conn.ExecContext(context.WithoutCancel(ctx),
 			fmt.Sprintf("PRAGMA busy_timeout=%d", defaultBusyTimeout.Milliseconds()))
@@ -329,7 +329,7 @@ func lowerBackfillMark(ctx context.Context, tx *sql.Tx, earliest time.Time) erro
 
 // ClearBackfillMark は低水位マークを消す。
 //
-// マークの値が ifValue のときだけ消す。import が読んだ後に別の遅着イベントが
+// マークの値が ifValue のときだけ消す。import が読んだ後に別のイベントが遅れて届いて
 // マークを更新していたら、そのまま残して次回の取り込みに引き継ぐ。
 func (s *Store) ClearBackfillMark(ctx context.Context, ifValue time.Time) error {
 	_, err := s.db.ExecContext(ctx,
@@ -343,8 +343,8 @@ func (s *Store) ClearBackfillMark(ctx context.Context, ifValue time.Time) error 
 
 // MaxRowID は raw_event の現在の最大 rowid を返す。行が無ければ 0。
 //
-// import が「読む範囲をここで確定した」という印に使う。Range を呼ぶ前に
-// 取ること。後に取ると、読み取りと印の間に挿入されたイベントが
+// import が「読む範囲をここで確定した」という目印に使う。Range を呼ぶ前に
+// 取ること。後に取ると、読み取りと目印の間に挿入されたイベントが
 // 「読んだ範囲の中」扱いになり、AdvanceCursorChecked の検査から漏れる。
 func (s *Store) MaxRowID(ctx context.Context) (int64, error) {
 	var maxID int64
@@ -369,7 +369,7 @@ func (s *Store) MaxRowID(ctx context.Context) (int64, error) {
 // 低水位マークを下げてからカーソルを進める。次回の取り込みが読み直す。
 //
 // clearMark は今回の取り込みが読み直しに使った低水位マークの値 (無ければゼロ値)。
-// マークがその値のままなら消す。別々の文で消すと「遅着イベントを見つけて
+// マークがその値のままなら消す。別々の文で消すと「遅れて届いたイベントを見つけて
 // マークを残す」と「消費済みマークを消す」が打ち消し合いうるので、
 // 削除→下げ→前進の順をこのトランザクションの中で確定させる。
 func (s *Store) AdvanceCursorChecked(ctx context.Context, name string, cursor time.Time, afterRowID int64, clearMark time.Time) error {
@@ -761,7 +761,7 @@ func (s *Store) LoadNotificationSeen(ctx context.Context) ([]NotificationSeen, e
 
 // SaveNotificationSeen は通知の記録時刻を保存する。以前の内容は入れ替える。
 //
-// expireBefore より古い行は捨てる。重複判定の窓を過ぎた内容はもう使わないので、
+// expireBefore より古い行は捨てる。重複判定の期間を過ぎた内容はもう使わないので、
 // これを渡さないと表が増え続ける。
 func (s *Store) SaveNotificationSeen(ctx context.Context, seen []NotificationSeen, expireBefore time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)

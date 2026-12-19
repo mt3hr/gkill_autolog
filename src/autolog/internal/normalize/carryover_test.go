@@ -9,13 +9,13 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// runNormalizeSliced は同じ生ログを何回かに分けて処理し、出た提案をまとめて返す。
+// runNormalizeSliced は同じ生ログを何回かに分けて処理し、出た書き込み候補をまとめて返す。
 //
-// 実際の取り込み（cmd_import）と同じ手順を踏む。
+// 実際の取り込み（cmd_import）と同じ手順で行う。
 //   - 読む範囲は「前回の SafeCursor 〜 今回の Cutoff」
 //   - 持ち越しは Result から次回の Options へ渡す
-//   - 台帳と同じ二重の重複排除を行う。提案IDの一致に加え、
-//     元イベントがすべて書き込み済みの提案（確定済み区間の断片）も落とす
+//   - 書き込み履歴と同じ二重の重複排除を行う。書き込み候補の ID の一致に加え、
+//     元イベントがすべて書き込み済みの書き込み候補（確定済み区間の断片）も除外する
 //     （ledger.CoveredCount の covered == total 相当）。カーソルの引き戻しで同じイベントを
 //     読み直すことがあり、それ自体は正しい動きだからである。
 func runNormalizeSliced(t *testing.T, events []*rawlog.Event, opts Options, cutoffs []time.Duration) []Proposal {
@@ -87,7 +87,7 @@ func runNormalizeSliced(t *testing.T, events []*rawlog.Event, opts Options, cuto
 	return merged
 }
 
-// sortProposals は比較できるよう提案を並べる。
+// sortProposals は比較できるよう書き込み候補を並べる。
 func sortProposals(proposals []Proposal) {
 	slices.SortFunc(proposals, func(a, b Proposal) int {
 		at, bt := a.Time(), b.Time()
@@ -98,7 +98,7 @@ func sortProposals(proposals []Proposal) {
 	})
 }
 
-// describeProposals は突き合わせの失敗時に読める形へ直す。
+// describeProposals は比較の失敗時に読める形へ直す。
 func describeProposals(proposals []Proposal) []string {
 	lines := make([]string, 0, len(proposals))
 	for _, p := range proposals {
@@ -117,7 +117,7 @@ func describeProposals(proposals []Proposal) []string {
 	return lines
 }
 
-// assertSameProposals は2つの提案の並びが一致することを確かめる。
+// assertSameProposals は2つの書き込み候補の並びが一致することを確かめる。
 func assertSameProposals(t *testing.T, got []Proposal, want []Proposal) {
 	t.Helper()
 
@@ -125,12 +125,12 @@ func assertSameProposals(t *testing.T, got []Proposal, want []Proposal) {
 	if slices.Equal(gotLines, wantLines) {
 		return
 	}
-	t.Errorf("提案が一致しない\n刻んで処理 (%d件):\n  %s\n1回で処理 (%d件):\n  %s",
+	t.Errorf("書き込み候補が一致しない\n分けて処理 (%d件):\n  %s\n1回で処理 (%d件):\n  %s",
 		len(gotLines), strings.Join(gotLines, "\n  "),
 		len(wantLines), strings.Join(wantLines, "\n  "))
 }
 
-// splitConsistencyEvents は窓の切れ目をまたぐ生ログを作る。
+// splitConsistencyEvents は処理範囲の境目をまたぐ生ログを作る。
 //
 // どれも「切れ目で分けて処理すると結果が変わる」経路を通る。
 func splitConsistencyEvents(t *testing.T) []*rawlog.Event {
@@ -151,7 +151,7 @@ func splitConsistencyEvents(t *testing.T) []*rawlog.Event {
 		mediaEvent(t, "m3", 0, 40, "https://www.youtube.com/watch?v=abc"),
 		mediaEvent(t, "m4", 50*sec, 40, "https://www.youtube.com/watch?v=abc"),
 
-		// 通知: 同じ内容が2分後に再通知される。重複排除の窓は5分。
+		// 通知: 同じ内容が2分後に再通知される。重複排除の期間は5分。
 		androidEvent(t, "n1", rawlog.EventNotification, 10*sec, nil,
 			rawlog.NotificationPayload{AppLabel: "Gmail", PackageName: "com.google.android.gm", Title: "件名", Body: "本文"}),
 		androidEvent(t, "n2", rawlog.EventNotification, 130*sec, nil,
@@ -166,8 +166,8 @@ func splitConsistencyEvents(t *testing.T) []*rawlog.Event {
 }
 
 func TestSplitConsistency(t *testing.T) {
-	// 取り込みを何回に分けて走らせても、同じ生ログからは同じ提案が出ること。
-	// 実行間隔は運用で変わる（手で叩くこともある）ので、
+	// 取り込みを何回に分けて実行しても、同じ生ログからは同じ書き込み候補が出ること。
+	// 実行間隔は運用で変わる（手動で呼ぶこともある）ので、
 	// 結果が間隔に依存すると「同じ入力からは同じ結果」という約束が守れない。
 	events := splitConsistencyEvents(t)
 	final := 10 * min
@@ -187,7 +187,7 @@ func TestSplitConsistency(t *testing.T) {
 
 	want := runNormalize(t, events, final).Proposals
 	if len(want) == 0 {
-		t.Fatal("1回で処理したときの提案が0件。テストの前提が壊れている")
+		t.Fatal("1回で処理したときの書き込み候補が0件。テストの前提が成り立っていない")
 	}
 
 	for _, tt := range tests {
@@ -201,7 +201,7 @@ func TestSplitConsistency(t *testing.T) {
 func TestCursorRegressionDoesNotDuplicateSettledInterval(t *testing.T) {
 	// 閉じないセッションがカーソルを引き戻すと、確定済みのアプリ利用区間の
 	// イベント列が途中から読み直される。断片の event_id 集合から別 id の
-	// 提案が出ても、台帳相当の重複排除（イベント包含）で落ちること。
+	// 書き込み候補が出ても、書き込み履歴相当の重複排除（イベントとの重なり判定）で除外されること。
 	events := []*rawlog.Event{
 		// 30秒の途切れを挟んで1本に結合され、cutoff=10分で確定する。
 		androidEvent(t, "a1", rawlog.EventAppUsage, 0, durationPtr(40*sec),
@@ -236,7 +236,7 @@ func TestWindowInterruptionMergesAcrossBatches(t *testing.T) {
 }
 
 func TestAppUsageMergesAcrossBatches(t *testing.T) {
-	// 窓の切れ目でアプリ利用が細切れにならないこと。
+	// 処理範囲の境目でアプリ利用が細切れにならないこと。
 	// 40秒と40秒が結合して1分を超え、1本の TimeIs になる。
 	events := []*rawlog.Event{
 		androidEvent(t, "a1", rawlog.EventAppUsage, 0, durationPtr(40*sec),
@@ -322,7 +322,7 @@ func TestPendingIntervalIsSettledOnceMergeWindowPassed(t *testing.T) {
 }
 
 func TestNotificationDedupeAcrossBatches(t *testing.T) {
-	// 同内容の再通知は、窓の切れ目をまたいでも1件にまとめる。
+	// 同内容の再通知は、処理範囲の境目をまたいでも1件にまとめる。
 	events := []*rawlog.Event{
 		androidEvent(t, "n1", rawlog.EventNotification, 0, nil,
 			rawlog.NotificationPayload{AppLabel: "Gmail", PackageName: "com.google.android.gm", Title: "件名", Body: "本文"}),
@@ -337,7 +337,7 @@ func TestNotificationDedupeAcrossBatches(t *testing.T) {
 }
 
 func TestNotificationRecordsAgainAfterDedupeWindow(t *testing.T) {
-	// 重複排除の窓を過ぎた再通知は改めて記録する。
+	// 重複排除の期間を過ぎた再通知は改めて記録する。
 	// 捨てたものを起点にすると、鳴り続ける通知が永久に残らなくなる。
 	events := []*rawlog.Event{
 		androidEvent(t, "n1", rawlog.EventNotification, 0, nil,
@@ -371,7 +371,7 @@ func TestNotificationDenyList(t *testing.T) {
 		{name: "正規表現で除外", packageName: "com.example.app", appLabel: "サンプル", want: 0},
 		{name: "チャンネルIDで除外", packageName: "com.android.chrome", appLabel: "Chrome", channelID: "downloads", want: 0},
 		{name: "同じアプリの別チャンネルは残す", packageName: "com.android.chrome", appLabel: "Chrome", channelID: "sites", want: 1},
-		{name: "チャンネルIDが空でも落とさない", packageName: "com.google.android.gm", appLabel: "Gmail", want: 1},
+		{name: "チャンネルIDが空でも除外しない", packageName: "com.google.android.gm", appLabel: "Gmail", want: 1},
 		{name: "当たらなければ残す", packageName: "com.google.android.gm", appLabel: "Gmail", channelID: "mail", want: 1},
 	}
 
@@ -399,7 +399,7 @@ func TestNotificationDenyListIgnoresEmptyChannelID(t *testing.T) {
 	// チャンネルIDができる前に集めた生ログでは空になる。
 	// 空文字に当たる正規表現を書かれても、過去の分がまとめて消えてはいけない。
 	// ^$ は空文字にだけ当たる。パッケージ名もアプリ名も空ではないので、
-	// チャンネルIDを照合していなければ通知は残る。
+	// チャンネルIDを調べていなければ通知は残る。
 	list, err := ParseDenyList(strings.NewReader("re:^$\n"))
 	if err != nil {
 		t.Fatalf("ParseDenyList: %v", err)
@@ -421,7 +421,7 @@ func TestNotificationDenyListIgnoresEmptyChannelID(t *testing.T) {
 }
 
 func TestNotificationDenyListEmptyKeepsAll(t *testing.T) {
-	// 除外リストが無いときは何も落とさない。
+	// 除外リストが無いときは何も除外しない。
 	events := []*rawlog.Event{
 		androidEvent(t, "n1", rawlog.EventNotification, 0, nil, rawlog.NotificationPayload{
 			AppLabel: "Termux:API", PackageName: "com.termux.api", Title: "件名", Body: "本文",
@@ -435,7 +435,7 @@ func TestNotificationDenyListEmptyKeepsAll(t *testing.T) {
 }
 
 func TestDefaultNotificationDenyListExcludesAutomation(t *testing.T) {
-	// 既定の除外リストで自動化ツールの通知が落ちること。
+	// デフォルトの除外リストで自動化ツールの通知が除外されること。
 	list, err := ParseDenyList(strings.NewReader(DefaultNotificationDenyList))
 	if err != nil {
 		t.Fatalf("ParseDenyList: %v", err)
@@ -443,34 +443,34 @@ func TestDefaultNotificationDenyListExcludesAutomation(t *testing.T) {
 
 	for _, packageName := range []string{"com.termux.api", "net.dinglisch.android.taskerm"} {
 		if !list.Matches(packageName) {
-			t.Errorf("%s が既定の除外リストに当たらない", packageName)
+			t.Errorf("%s がデフォルトの除外リストに当たらない", packageName)
 		}
 	}
-	// コメントアウトしてある行は効かない。
+	// コメントアウトしてある行は無効。
 	if list.Matches("com.google.android.gms") {
 		t.Error("コメント行が有効になっている")
 	}
 }
 
 func TestDefaultNotificationDenyListExcludesDownloads(t *testing.T) {
-	// 既定の除外リストでダウンロードの通知が落ちること。
+	// デフォルトの除外リストでダウンロードの通知が除外されること。
 	list, err := ParseDenyList(strings.NewReader(DefaultNotificationDenyList))
 	if err != nil {
 		t.Fatalf("ParseDenyList: %v", err)
 	}
 
-	// ダウンロード専用のアプリはパッケージ名で落ちる。UI 側のパッケージも巻き取る。
+	// ダウンロード専用のアプリはパッケージ名で除外される。UI 側のパッケージも対象になる。
 	for _, value := range []string{
 		"com.android.providers.downloads",
 		"com.android.providers.downloads.ui",
 	} {
 		if !list.Matches(value) {
-			t.Errorf("%s が既定の除外リストに当たらない", value)
+			t.Errorf("%s がデフォルトの除外リストに当たらない", value)
 		}
 	}
-	// 他の通知も出すアプリはチャンネルIDで落とす。
+	// 他の通知も出すアプリはチャンネルIDで除外する。
 	// Chrome は進行中が downloads、完了が completed_downloads。
-	// 実際に届くのは完了の方なので、こちらが落ちないと意味がない。
+	// 実際に届くのは完了の方なので、こちらが除外されないと意味がない。
 	for _, channelID := range []string{
 		"downloads",
 		"Downloads",
@@ -478,10 +478,10 @@ func TestDefaultNotificationDenyListExcludesDownloads(t *testing.T) {
 		"Completed_Downloads",
 	} {
 		if !list.Matches(channelID) {
-			t.Errorf("チャンネルID %s が既定の除外リストに当たらない", channelID)
+			t.Errorf("チャンネルID %s がデフォルトの除外リストに当たらない", channelID)
 		}
 	}
-	// Chrome そのものは落とさない。ダウンロード以外の通知は残す。
+	// Chrome そのものは除外しない。ダウンロード以外の通知は残す。
 	// browser / media は Chrome の他のチャンネルID。
 	for _, value := range []string{
 		"com.android.chrome",
@@ -491,10 +491,10 @@ func TestDefaultNotificationDenyListExcludesDownloads(t *testing.T) {
 		"media",
 	} {
 		if list.Matches(value) {
-			t.Errorf("%s まで既定の除外リストに当たっている", value)
+			t.Errorf("%s までデフォルトの除外リストに当たっている", value)
 		}
 	}
-	// コメントアウトしてある行は効かない。
+	// コメントアウトしてある行は無効。
 	for _, value := range []string{
 		"com.google.android.documentsui",
 		"SBROWSER_DOWNLOADS_NOTIFICATION_CHANNEL",
@@ -625,7 +625,7 @@ func TestConnectionRereadInsideSettledIntervalMakesNoNewInterval(t *testing.T) {
 
 func TestMakeIDIgnoresDuplicateEventIDs(t *testing.T) {
 	// 読み直しで同じイベントIDが2回入っても識別子は変わらない。
-	// 変わると、同じ区間が別の提案として二重に書き込まれる。
+	// 変わると、同じ区間が別の書き込み候補として二重に書き込まれる。
 	once := makeID(KindTimeIs, SourceWindow, rawlog.Device("Phone"), []string{"e1", "e2"})
 	twice := makeID(KindTimeIs, SourceWindow, rawlog.Device("Phone"), []string{"e1", "e2", "e1"})
 	if once != twice {
@@ -635,10 +635,10 @@ func TestMakeIDIgnoresDuplicateEventIDs(t *testing.T) {
 
 func TestNotificationUpdateSplitAtCutoffStaysTwoRecords(t *testing.T) {
 	// 同一通知キーの更新まとめ (NotificationUpdateWindow) は、バッチの
-	// 切れ目 (cutoff) を跨いでは効かない。まとめの途中状態は持ち越さない
-	// 作りなので、更新列が cutoff を跨ぐと前半と後半で1件ずつになる。
+	// 切れ目 (cutoff) をまたぐと働かない。まとめの途中状態は持ち越さない
+	// 作りなので、更新の並びが cutoff をまたぐと前半と後半で1件ずつになる。
 	// 1回で処理すれば最終状態の1件になる。この差は仕様として許容する
-	// (cutoff は通常午前4時で、跨ぐ更新列は稀。まとめの途中状態まで
+	// (cutoff は通常午前4時で、またぐ更新の並びはまれ。まとめの途中状態まで
 	// 持ち越す複雑さに見合わない)。requirements.md §13 に明記してある。
 	events := []*rawlog.Event{
 		notificationEvent(t, "n1", 0, "same-key", "1件の新着", "最初の本文", false),
@@ -670,9 +670,9 @@ func TestNotificationUpdateSplitAtCutoffStaysTwoRecords(t *testing.T) {
 
 func TestMakeIDDistinguishesDevices(t *testing.T) {
 	// 生ログの一意性は (端末, event_id)。Android の event_id はタイムスタンプ
-	// 由来の決定的な値なので、複数端末の構成でたまたま一致しうる。
-	// イベントIDだけで識別子を作ると、台帳の突合で後から来た端末の分が
-	// 「書き込み済み」として黙って落ちる。
+	// 由来の毎回同じになる値なので、複数端末の構成でたまたま一致しうる。
+	// イベントIDだけで識別子を作ると、書き込み履歴との比較で後から来た端末の分が
+	// 「書き込み済み」としてエラーも出ずに除外される。
 	phone := makeID(KindTimeIs, SourceWindow, rawlog.Device("Phone"), []string{"e1", "e2"})
 	tablet := makeID(KindTimeIs, SourceWindow, rawlog.Device("Tablet"), []string{"e1", "e2"})
 	if phone == tablet {
@@ -681,8 +681,8 @@ func TestMakeIDDistinguishesDevices(t *testing.T) {
 }
 
 func TestCarryStateOfSilentDeviceSurvives(t *testing.T) {
-	// イベントが1件も届かなかった端末の持ち越しを落とさないこと。
-	// 端末ごとに処理する作りなので、拾い直さないと静かにしていた端末の
+	// イベントが1件も届かなかった端末の持ち越しを失わないこと。
+	// 端末ごとに処理する作りなので、処理対象に加えないと、イベントが来なかった端末の
 	// 接続区間が消える。
 	events := []*rawlog.Event{
 		event(t, "l1", rawlog.EventInput, 0, nil,
@@ -713,10 +713,10 @@ func TestCarryStateOfSilentDeviceSurvives(t *testing.T) {
 
 func TestPullbackDoesNotAbsorbWrittenIntervalsIntoCarriedTail(t *testing.T) {
 	// カーソルの引き戻し (低水位マーク・書き込み失敗) では、書き込み済みの
-	// 区間と持ち越しの末尾を同じバッチで読み直す。このとき両者が1つの提案へ
-	// 結合されると「一部だけ書き込み済み」の提案になり、Writer の一部重複
+	// 区間と持ち越しの末尾を同じバッチで読み直す。このとき両者が1つの書き込み候補へ
+	// 結合されると「一部だけ書き込み済み」の書き込み候補になり、Writer の一部重複
 	// ポリシーで丸ごと破棄されて、未書き込みの持ち越し末尾が恒久に失われる。
-	// 読み直した区間は元と同じ提案に戻り、末尾は独立の提案になること。
+	// 読み直した区間は元と同じ書き込み候補に戻り、末尾は独立の書き込み候補になること。
 
 	early := androidEvent(t, "app-written", rawlog.EventAppUsage, 0, durationPtr(10*min),
 		rawlog.AppUsagePayload{AppLabel: "Chrome", PackageName: "com.android.chrome"})
@@ -759,7 +759,7 @@ func TestPullbackDoesNotAbsorbWrittenIntervalsIntoCarriedTail(t *testing.T) {
 			}
 		}
 		if covered != 0 && covered != len(ids) {
-			t.Errorf("書き込み済みと未書き込みが混ざった提案ができた (Writer が破棄して末尾が失われる): %v", ids)
+			t.Errorf("書き込み済みと未書き込みが混ざった書き込み候補ができた (Writer が破棄して末尾が失われる): %v", ids)
 		}
 		if p.ID == writtenID {
 			sawWritten = true
@@ -769,9 +769,9 @@ func TestPullbackDoesNotAbsorbWrittenIntervalsIntoCarriedTail(t *testing.T) {
 		}
 	}
 	if !sawWritten {
-		t.Error("読み直した区間が元と同じ提案に戻っていない (台帳で除外できない)")
+		t.Error("読み直した区間が元と同じ書き込み候補に戻っていない (書き込み履歴で除外できない)")
 	}
 	if !sawTail {
-		t.Error("持ち越し末尾が独立の提案として確定していない")
+		t.Error("持ち越し末尾が独立の書き込み候補として確定していない")
 	}
 }

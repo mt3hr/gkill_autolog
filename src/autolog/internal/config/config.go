@@ -48,9 +48,9 @@ const (
 
 	// Linux の収集手段に関する設定。
 	//
-	// どれも既定は空で、空なら環境から手段を導く（何が動いているか、
+	// どれもデフォルトは空で、空なら環境から手段を導く（何が動いているか、
 	// PATH に何があるか）。特定のデスクトップ環境の決め打ちは置かない。
-	// 標準の手段で取れない環境のための逃げ道として用意する。
+	// 標準の手段で取れない環境のための代わりの手段として用意する。
 
 	// EnvLinuxWindowCommand は前面ウィンドウを JSON で出すコマンド。
 	// GNOME・KDE の Wayland にはウィンドウを取る標準の手段が無い。
@@ -67,8 +67,8 @@ const (
 	// {} が無ければ標準出力から読む。
 	EnvLinuxScreenshotCommand = "AUTOLOG_LINUX_SCREENSHOT_COMMAND"
 
-	// EnvAutoUserPrefix は端末別ユーザー名の接頭辞。
-	// 実際のユーザー名は 接頭辞 + 端末名（例: 接頭辞が myuser_auto_ なら myuser_auto_Laptop）。
+	// EnvAutoUserPrefix は端末別ユーザー名のプレフィックス。
+	// 実際のユーザー名は プレフィックス + 端末名（例: プレフィックスが myuser_auto_ なら myuser_auto_Laptop）。
 	EnvAutoUserPrefix = "GKILL_AUTO_USER_PREFIX"
 	// EnvAutoPasswordSHA256 は端末別ユーザー共通のパスワード。
 	EnvAutoPasswordSHA256 = "GKILL_AUTO_PASSWORD_SHA256"
@@ -79,18 +79,18 @@ const (
 	// EnvGkillLocalServer は同じ PC の gkill_server.exe の場所（スクリーンショットを idf で登録するときに使う）。
 	EnvGkillLocalServer = "GKILL_LOCAL_SERVER"
 	// EnvGkillLocalHome は同じ PC の gkill のホーム（gkill_server の --gkill_home_dir に渡す）。
-	// 空なら gkill_server の既定のホーム。
+	// 空なら gkill_server のデフォルトのホーム。
 	EnvGkillLocalHome = "GKILL_LOCAL_HOME"
 	// EnvGkillLocalScreenshotDir は同じ PC の gkill が読むスクリーンショットのフォルダ。
-	// インストーラーが端末別の利用者を整えたときに書く（既定の利用者の rep「AutoScreenshot_<端末名>」が指す）。
-	// 取り込みのあと、撮りためたものをここへ運んで gkill_server idf で登録する。空なら運ばない。
+	// インストーラーが端末別の利用者を整えたときに書く（デフォルトの利用者の rep「AutoScreenshot_<端末名>」が指す）。
+	// 取り込みのあと、撮りためたものをここへ転送して gkill_server idf で登録する。空なら転送しない。
 	EnvGkillLocalScreenshotDir = "GKILL_LOCAL_SCREENSHOT_DIR"
 	// EnvGkillMainUser は端末別の利用者の記録を読み取り専用で見せる利用者（インストーラーが書く。取り込みは使わない）。
 	EnvGkillMainUser = "GKILL_MAIN_USER"
 
 	// 集める対象。off / false / 0 / no で止める。書いていなければ集める。
-	// 更新しただけで今まで集めていたものが黙って止まらないよう、既定は「集める」にする
-	// （Android の記録種別の既定値と同じ約束）。「端末の利用」は止められないので、キーを置かない。
+	// 更新しただけで今まで集めていたものがエラーも出ずに止まらないよう、デフォルトは「集める」にする
+	// （Android の記録種別のデフォルト値と同じ約束）。「端末の利用」は止められないので、キーを置かない。
 	EnvCollectApp        = "AUTOLOG_COLLECT_APP"
 	EnvCollectWifi       = "AUTOLOG_COLLECT_WIFI"
 	EnvCollectBluetooth  = "AUTOLOG_COLLECT_BLUETOOTH"
@@ -104,7 +104,7 @@ const (
 
 	// EnvLanguage は表示と記録の言語（ja / en / zh / ko / es / fr / de）。
 	// 書いていない・対応外の値なら OS の言語に合わせ、OS の言語が7言語のどれでもなければ英語にする。
-	// トレイ・status・import の要約・誤りの文言と、gkill へ書く記録の値（既定のタイトル・通知の見出し）に効く。
+	// トレイ・status・import の要約・エラーの文言と、gkill へ書く記録の値（デフォルトのタイトル・通知の見出し）に使う。
 	// 記録は書く時点の言語で書き、書いた後の記録は書き換えない。
 	// インストーラーは選ばれた言語を、このキーが無いときだけ書く（setup apply --language）。
 	EnvLanguage = "AUTOLOG_LANGUAGE"
@@ -139,7 +139,7 @@ type CollectTargets struct {
 // 環境変数が優先で、このファイルは未設定の項目だけを埋める。
 const ConfigFileName = "config.env"
 
-// 既定値。
+// デフォルト値。
 const (
 	DefaultIngestAddr   = "127.0.0.1:19921"
 	DefaultGkillBaseURL = "https://127.0.0.1:9999"
@@ -148,10 +148,10 @@ const (
 	// 収集アプリ (com.mt3hr.gkill_autolog) と autolog (Termux) は別のアプリなので、
 	// 互いのアプリ専用領域は見えない。共有ストレージだけが接点になる。
 	//
-	// ここに置くのは受け渡しに要るものだけで、raw.db と台帳は置かない。
-	// 共有ストレージは FUSE で、複数プロセスから SQLite を開くとロックが効かないため。
+	// ここに置くのは受け渡しに要るものだけで、raw.db と書き込み履歴は置かない。
+	// 共有ストレージは FUSE で、複数プロセスから SQLite を開くとロックが働かないため。
 	DefaultAndroidSharedDir = "/sdcard/gkill_autolog"
-	// DefaultScreenshotInterval はスクリーンショットの撮影間隔の既定値。
+	// DefaultScreenshotInterval はスクリーンショットの撮影間隔のデフォルト値。
 	// 元は毎時00分の固定だったので、設定しなければそのときと同じ動きになる。
 	DefaultScreenshotInterval = time.Hour
 	// MinScreenshotInterval, MaxScreenshotInterval は撮影間隔の下限と上限。
@@ -165,7 +165,7 @@ const (
 
 // Config は実行時設定。
 type Config struct {
-	// Home は生ログ・台帳・ログの置き場所。
+	// Home は生ログ・書き込み履歴・ログの保存場所。
 	Home string
 	// SharedDir は収集アプリとの受け渡しに使うディレクトリ。Android でのみ使う。
 	// 空なら受け渡しは不要（Windows は収集も取り込みも同じプロセス群で完結する）。
@@ -176,8 +176,8 @@ type Config struct {
 	IngestAddr string
 	// IngestToken は Chrome 拡張との共有トークン。
 	IngestToken string
-	// ScreenshotDir はスクリーンショットの置き場。日付では分けない。
-	// ここから先へ運ぶのは同期スクリプトの dvnf move の役目。
+	// ScreenshotDir はスクリーンショットの保存先。日付では分けない。
+	// ここから先へ転送するのは同期スクリプトの dvnf move の役目。
 	ScreenshotDir string
 	// ScreenshotInterval は定期撮影の間隔。
 	// 撮影時刻はこの間隔で丸めるので、1h なら毎時00分になる。
@@ -193,10 +193,10 @@ type Config struct {
 	// 空ならこの端末の分だけを受け付ける。この端末は常に含まれる。
 	AllowedDevices []rawlog.Device
 
-	// UsageTitle は端末利用 TimeIs のタイトル。空なら normalize の既定値。
+	// UsageTitle は端末利用 TimeIs のタイトル。空なら normalize のデフォルト値。
 	UsageTitle string
 
-	// AutoUserPrefix は端末別ユーザー名の接頭辞。
+	// AutoUserPrefix は端末別ユーザー名のプレフィックス。
 	// 空なら端末別ユーザーを使わず、GkillUser へまとめて書き込む。
 	AutoUserPrefix string
 	// AutoPasswordSHA256 は端末別ユーザー共通のパスワード。
@@ -212,7 +212,7 @@ type Config struct {
 	// Collect は集めない対象。
 	Collect CollectTargets
 
-	// ImportTime は定期の取り込みの時刻（HH:MM）。空ならタスクの既定。
+	// ImportTime は定期の取り込みの時刻（HH:MM）。空ならタスクのデフォルト。
 	ImportTime string
 
 	// Language は設定に書かれた言語（i18n.NormalizeLanguage 済み）。空なら OS の言語に合わせる。
@@ -225,7 +225,7 @@ type Config struct {
 
 // LinuxConfig は Linux の収集手段に関する設定。
 //
-// 空が既定で、空なら環境から手段を導く。
+// 空がデフォルトで、空なら環境から手段を導く。
 type LinuxConfig struct {
 	// WindowCommand は前面ウィンドウを JSON で出すコマンド。
 	WindowCommand string
@@ -248,8 +248,8 @@ func (c *Config) UseAutoUsers() bool {
 
 // resolveAuthMode は gkill への入り方を決める。
 //
-// GKILL_AUTH を書いていない設定（インストーラーより前に手で入れた環境）は、
-// 今までどおり「端末別ユーザーの接頭辞と共通パスワードがあれば auto_users、無ければ password」と読む。
+// GKILL_AUTH を書いていない設定（インストーラーより前に手動で入れた環境）は、
+// 今までどおり「端末別ユーザーのプレフィックスと共通パスワードがあれば auto_users、無ければ password」と読む。
 func resolveAuthMode(explicit string, autoUserPrefix string, autoPassword string) (AuthMode, error) {
 	switch mode := AuthMode(strings.ToLower(strings.TrimSpace(explicit))); mode {
 	case AuthPassword, AuthAutoUsers:
@@ -294,7 +294,7 @@ func (c *Config) GkillPasswordFor(device rawlog.Device) string {
 }
 
 // ImportsScreenshotsLocally は、取り込みのあとにスクリーンショットも同じ PC の gkill へ取り込むかを返す。
-// 別の PC の gkill へつなぐときは取り込まない（ファイルを運ぶ手段が無い）。運び先は
+// 別の PC の gkill へつなぐときは取り込まない（ファイルを転送する手段が無い）。転送先は
 // インストーラーが端末別の利用者を整えたときに決める（GKILL_LOCAL_SCREENSHOT_DIR）。
 func (c *Config) ImportsScreenshotsLocally() bool {
 	return c.GkillLocalServer != "" && c.GkillLocalScreenshotDir != "" && !c.Collect.SkipScreenshot
@@ -330,7 +330,7 @@ func Load() (*Config, error) {
 		}
 		return fileSettings[key]
 	}
-	// 利用者に見える文言の言語を、設定の誤りを出す前に決める（誤りもその言語で出す）。
+	// 利用者に見える文言の言語を、設定のエラーを出す前に決める（エラーもその言語で出す）。
 	i18n.SetLanguage(lookup(EnvLanguage))
 	return build(home, sharedDir, lookup)
 }
@@ -347,7 +347,7 @@ func FromSettings(home string, settings map[string]string) (*Config, error) {
 	return build(home, "", func(key string) string { return settings[key] })
 }
 
-// DefaultDeviceName は端末名の既定値（ホスト名から導いたもの）を返す。インストーラーの初期値に使う。
+// DefaultDeviceName は端末名のデフォルト値（ホスト名から導いたもの）を返す。インストーラーの初期値に使う。
 func DefaultDeviceName() string {
 	return defaultDeviceName()
 }
@@ -363,7 +363,7 @@ func build(home string, sharedDir string, lookup func(key string) string) (*Conf
 	device := rawlog.Device(lookupOr(EnvDevice, defaultDeviceName()))
 	if device == "" {
 		// 決め打ちの名前で続行しない。端末名は Kyou の create_device や
-		// ファイル名に刻まれ、間違ったまま集めた分は後から直せない。
+		// ファイル名に含まれ、間違ったまま集めた分は後から直せない。
 		return nil, i18n.Error("CONFIG_DEVICE_UNKNOWN", "key", EnvDevice)
 	}
 	if err := rawlog.ValidateDeviceName(device); err != nil {
@@ -377,7 +377,7 @@ func build(home string, sharedDir string, lookup func(key string) string) (*Conf
 
 	// 撮影先は日付で分けずフラットにする。
 	//
-	// 置き場から先へ運ぶのは同期スクリプトの `dvnf move` の役目で、
+	// 保存先から先へ転送するのは同期スクリプトの `dvnf move` の役目で、
 	// dvnf はディレクトリを渡すと移動先に入れ子で作ってしまう
 	// (gkill/dvnf/cmd/move.go の move が target/元ディレクトリ名 へ入れる)。
 	// ファイルを直接移動させたいので、ここでは日付ディレクトリを作らない。
@@ -433,7 +433,7 @@ func build(home string, sharedDir string, lookup func(key string) string) (*Conf
 	}, nil
 }
 
-// splitList はカンマ区切りの設定値を分ける。空の要素は落とす。
+// splitList はカンマ区切りの設定値を分ける。空の要素は除く。
 func splitList(value string) []string {
 	var items []string
 	for item := range strings.SplitSeq(value, ",") {
@@ -477,7 +477,7 @@ func loadConfigFile(path string) (map[string]string, error) {
 //
 // AUTOLOG_ALLOWED_DEVICES にカンマ区切りで書く。
 // 未設定ならこの機械の分だけを受け付ける。
-// 自分自身は常に含める（自機のイベントを弾かないため）。
+// 自分自身は常に含める（自機のイベントを除外しないため）。
 func resolveAllowedDevices(raw string, localDevice rawlog.Device) ([]rawlog.Device, error) {
 	var names []string
 	if raw != "" {
@@ -508,10 +508,10 @@ func resolveAllowedDevices(raw string, localDevice rawlog.Device) ([]rawlog.Devi
 	return devices, nil
 }
 
-// defaultDeviceName はこの機械の端末名の既定値を返す。
+// defaultDeviceName はこの機械の端末名のデフォルト値を返す。
 //
 // gkill の端末名と揃えるのが本来なので、AUTOLOG_DEVICE で明示するのが望ましい。
-// 未設定のときはホスト名を使う。端末名に使えない文字は落とす。
+// 未設定のときはホスト名を使う。端末名に使えない文字は取り除く。
 // 決め打ちの名前は置かない。ホスト名を使えなければ空を返し、
 // 呼び出し側が AUTOLOG_DEVICE の設定を求めてエラーにする。
 func defaultDeviceName() string {
@@ -549,13 +549,13 @@ func resolveSharedDir() string {
 // タスクスケジューラの XML には環境変数を書けないので、試験用のホームへ向けるにはフラグが要る。
 var homeOverride string
 
-// SetHomeOverride は --home の値を設定する。空なら何もしない（環境変数と既定で決める）。
+// SetHomeOverride は --home の値を設定する。空なら何もしない（環境変数とデフォルトで決める）。
 func SetHomeOverride(home string) {
 	homeOverride = strings.TrimSpace(home)
 }
 
 // ResolveHome は $AUTOLOG_HOME を決める。設定ファイルを読めないときにも、
-// ログの置き場を決めるために使う（config.Load と同じ順で決める）。
+// ログの保存先を決めるために使う（config.Load と同じ順で決める）。
 func ResolveHome() (string, error) {
 	return resolveHome()
 }
@@ -590,7 +590,7 @@ func isTruthy(v string) bool {
 // RawDBPath は生ログDBのパス。
 func (c *Config) RawDBPath() string { return filepath.Join(c.Home, "raw.db") }
 
-// LedgerDBPath は書き込み済み台帳DBのパス。
+// LedgerDBPath は書き込み履歴DBのパス。
 func (c *Config) LedgerDBPath() string { return filepath.Join(c.Home, "ledger.db") }
 
 // LogDir は実行ログの出力先。
@@ -609,9 +609,9 @@ func (c *Config) InboxDir() string {
 	return filepath.Join(c.SharedDir, "events")
 }
 
-// ScreenshotDirFor はスクリーンショットの置き場を返す。
+// ScreenshotDirFor はスクリーンショットの保存先を返す。
 //
-// 日付では分けない。運び出しは SyncDatas.ps1 の `dvnf move` が行い、
+// 日付では分けない。転送は SyncDatas.ps1 の `dvnf move` が行い、
 // dvnf 側が AutoScreenshot_<端末>_<YYYYMMDD> を作って日付ごとにまとめてくれる。
 // ここで日付ディレクトリを作ると移動先で入れ子になってしまう。
 func (c *Config) ScreenshotDirFor(_ time.Time) string {
@@ -644,7 +644,7 @@ func (c *Config) ResolveIngestToken() (string, error) {
 }
 
 // resolvePersistedToken はトークンファイルを読む。無ければ新しく作る。
-// 手で設定させると初回導入が煩雑になるため、既定では自動生成にする。
+// 手動で設定させると初回導入が煩雑になるため、デフォルトでは自動生成にする。
 func (c *Config) resolvePersistedToken(fileName string) (string, error) {
 	path := filepath.Join(c.Home, fileName)
 
@@ -699,8 +699,8 @@ func ParseDuration(value string, fallback time.Duration) time.Duration {
 
 // ClampScreenshotInterval は撮影間隔を扱える範囲へ丸める。
 //
-// 0 以下は「設定し忘れ」として既定値に戻す。
-// 極端に短い値で機械を使い潰さないよう上下限で押さえる。
+// 0 以下は「設定し忘れ」としてデフォルト値に戻す。
+// 極端に短い値で PC に負荷をかけすぎないよう上下限で押さえる。
 func ClampScreenshotInterval(interval time.Duration) time.Duration {
 	if interval <= 0 {
 		return DefaultScreenshotInterval

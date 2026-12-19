@@ -10,7 +10,7 @@ import java.util.UUID
  * 共通生ログの1件。
  *
  * スキーマは gkill_autolog の src/autolog/schema/event.schema.json と対応している。
- * 元のタイトル・URL・通知内容は加工前の生値で保持する。
+ * 元のタイトル・URL・通知内容は加工前の値で保持する。
  */
 data class Event(
     val eventId: String,
@@ -48,7 +48,7 @@ data class Event(
          * 瞬間イベントを作る。
          *
          * eventId を渡すと、同じ事実を作り直したときに同じIDになる。
-         * 受け口は (device, event_id) で重複を弾くので、
+         * 受信側は (device, event_id) で重複を除くので、
          * 同じ事実を二度送っても二重登録にならない。
          */
         fun instant(

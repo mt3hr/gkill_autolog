@@ -1,10 +1,10 @@
 ﻿# 端末別の自動ログ用ユーザーを作る。
 #
-#   <接頭辞><端末名>  例: myuser_auto_Laptop
+#   <プレフィックス><端末名>  例: myuser_auto_Laptop
 #
-# rep は初期化処理が作る既定の場所（$GKILL_HOME/datas/<user>/）のまま使う。
-# そこから先へ運ぶのは同期スクリプトの役目で、
-# アカウント名から端末名を取り出して dvnf copy --device で運ぶ。
+# rep は初期化処理が作るデフォルトの場所（$GKILL_HOME/datas/<user>/）のまま使う。
+# そこから先へ転送するのは同期スクリプトの役目で、
+# アカウント名から端末名を取り出して dvnf copy --device でコピーする。
 #
 # パスワードは画面に出さず、その場でハッシュへ変換して破棄する。
 # Windows PowerShell 5.1 と PowerShell 7 の両方で動く。
@@ -12,11 +12,11 @@
 [CmdletBinding()]
 param(
     # 接続先。省略時は他のスクリプトと同じく 実環境変数 → autolog.env の順で
-    # GKILL_BASE_URL を見る。既定値をここに置くと、別ポートで運用している構成で
+    # GKILL_BASE_URL を見る。デフォルト値をここに置くと、別ポートで運用している構成で
     # 確認スクリプトと違う相手へ管理者ログインを試みることになる。
     [string]$BaseUrl,
     # gkill の管理者アカウント名。ユーザーの追加には管理者が要る。
-    # 既定値は置かない（利用者名をコードに書かない）。
+    # デフォルト値は置かない（利用者名をコードに書かない）。
     [Parameter(Mandatory)][string]$AdminUser,
     [Parameter(Mandatory)][string]$UserPrefix,
     [Parameter(Mandatory)][string[]]$Devices,
@@ -38,7 +38,7 @@ $envFile = Join-Path $PSScriptRoot 'autolog.env'
 $settings = if (Test-Path $envFile) { Read-GkillEnvFile $envFile } else { @{} }
 if ($Insecure -or (Test-GkillInsecure $settings)) { Enable-GkillInsecureTls }
 
-# 既定値は param ではなく本体で解決する。5.1 は -File 起動のとき
+# デフォルト値は param ではなく本体で解決する。5.1 は -File 起動のとき
 # param ブロック内の $PSScriptRoot が空になる。
 if (-not $BaseUrl) { $BaseUrl = Get-GkillSetting $settings 'GKILL_BASE_URL' }
 if (-not $BaseUrl) { $BaseUrl = 'https://127.0.0.1:9999' }
@@ -65,7 +65,7 @@ if (-not (Test-GkillReachable $BaseUrl)) {
 }
 Write-Host "  gkill       : 応答あり ($BaseUrl)"
 
-# sqlite3 へ渡す値は ' を '' に畳み、名前に引用符が混ざってもクエリを壊さない。
+# sqlite3 へ渡す値は ' を '' に置き換え、名前に引用符が混ざってもクエリを壊さない。
 $adminUserSql = $AdminUser -replace "'", "''"
 $adminRow = (& sqlite3.exe $accountDb "SELECT IS_ADMIN FROM ACCOUNT WHERE USER_ID='$adminUserSql';" | Out-String).Trim()
 if ($adminRow -eq '') { throw "アカウント '$AdminUser' が存在しません。-AdminUser で指定してください" }
@@ -120,7 +120,7 @@ foreach ($item in $plan) {
     Write-Host "--- $user ---"
 
     if (-not $item.Exists) {
-        # do_initialize で既定の rep も一緒に作られる。場所は既定のまま。
+        # do_initialize でデフォルトの rep も一緒に作られる。場所はデフォルトのまま。
         $created = Invoke-GkillApi $BaseUrl '/api/add_user' @{
             session_id    = $admin.session_id
             do_initialize = $true
@@ -129,7 +129,7 @@ foreach ($item in $plan) {
         }
         $createError = Get-GkillError $created
         if ($createError) { throw "作成に失敗しました: $createError" }
-        Write-Host '  作成しました（既定の rep も生成）'
+        Write-Host '  作成しました（デフォルトの rep も生成）'
     } else {
         Write-Host '  既にあるので作成はとばします'
     }
@@ -179,7 +179,7 @@ Write-Host '=== 完了 ==='
 Write-Host ''
 Write-Host 'このあとの手順:'
 Write-Host '  1. autolog.env に GKILL_AUTO_USER_PREFIX と GKILL_AUTO_PASSWORD_SHA256 を入れる'
-Write-Host '  2. 同期スクリプト を流す（Auto*_<端末>_<日付>.db が Kyou に現れる）'
+Write-Host '  2. 同期スクリプト を実行する（Auto*_<端末>_<日付>.db が Kyou に現れる）'
 Write-Host '  3. 閲覧用ユーザーの設定にリポジトリを4本追加する（読み取り専用）'
 foreach ($pair in @(
         @('timeis', 'AutoTimeIs'), @('urlog', 'AutoURLog'),

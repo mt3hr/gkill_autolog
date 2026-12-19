@@ -32,7 +32,7 @@ func newCollectCmd() *cobra.Command {
 		Short: "常駐して操作ログを収集する",
 		Long: "常駐して端末の操作ログを収集する（Windows / Linux）。\n" +
 			"Ctrl-C・コンソールを閉じる・ログオフ・シャットダウン・autolog autostart stop で停止し、\n" +
-			"停止時にはセッション終了を生ログへ記録する。",
+			"停止時には端末の利用の終了をログへ記録する。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// フラグでの指定は設定より優先する。
 			// 一度だけ間隔を変えて試したいときに設定ファイルを書き換えずに済む。
@@ -81,9 +81,9 @@ func runCollect(cmd *cobra.Command, params collectParams) error {
 
 	// 収集の多重起動を防ぐ。raw.db に触る前に取ること。
 	// 2個目のインスタンスは、稼働中インスタンスの開きっぱなしセッションを
-	// 「前回の異常終了」と誤認して偽の recovered lock を書き、
+	// 「前回の異常終了」と誤認して実際には無い recovered lock を書き、
 	// さらに collector_start / collector_stop を書いてから
-	// Chrome の受け口のポート衝突で死ぬ。利用セッションが分断され、
+	// Chrome の受信ポートの衝突で終了する。利用セッションが分断され、
 	// 接続区間も観測の切れ目として閉じられてしまう。
 	lock, err := proclock.Acquire(filepath.Join(cfg.Home, "collect.lock"))
 	if errors.Is(err, proclock.ErrBusy) {
@@ -103,9 +103,9 @@ func runCollect(cmd *cobra.Command, params collectParams) error {
 		return err
 	}
 
-	// ログオン時のタスクから起動されると黒い窓が出たままになる。
-	// 窓を消すためにセッション0で動かすと画面が取れなくなるので、
-	// 対話セッションのまま窓だけ隠す。
+	// ログオン時のタスクから起動されると黒いコンソール画面が出たままになる。
+	// コンソール画面を消すためにセッション0で動かすと画面が取れなくなるので、
+	// 対話セッションのまま画面だけ隠す。
 	hideConsoleIfLaunchedByScheduler(logger)
 
 	store, err := rawlog.OpenStore(cfg.RawDBPath())
@@ -131,8 +131,8 @@ func runCollect(cmd *cobra.Command, params collectParams) error {
 	}
 
 	// Ctrl-C とコンソールを閉じたときは、シグナルで後片付けをしてから終わる。
-	// ログオフ・シャットダウンは、user32 を読み込んだプロセスにはコンソールの知らせが届かないので、
-	// セッションの監視の窓が受ける WM_ENDSESSION から止める（collect.Options.Stop）。
+	// ログオフ・シャットダウンは、user32 を読み込んだプロセスにはコンソールの通知が届かないので、
+	// セッションの監視用のウィンドウが受ける WM_ENDSESSION から止める（collect.Options.Stop）。
 	ctx, stopSignals := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	ctx, stop := context.WithCancel(ctx)
@@ -164,10 +164,10 @@ func runCollect(cmd *cobra.Command, params collectParams) error {
 			Tray: tray,
 		}, logger)
 		if errors.Is(err, collect.ErrUnsupportedPlatform) {
-			// 操作ログの収集はできないが、Chrome 拡張の受け口と定期撮影は
+			// 操作ログの収集はできないが、Chrome 拡張の受信サーバーと定期撮影は
 			// このプロセスの役目で、収集とは独立に動く。
-			// ここで errgroup を畳むと受け口ごと落ちる。
-			logger.Warn("この環境では操作ログを収集しない。Chrome の受け口と定期撮影は続ける",
+			// ここで errgroup を終えると受信サーバーも一緒に止まる。
+			logger.Warn("この環境では操作ログを収集しない。Chrome 拡張の受信サーバーと定期撮影は続ける",
 				"error", err)
 			<-groupCtx.Done()
 			return nil
@@ -195,7 +195,7 @@ func runCollect(cmd *cobra.Command, params collectParams) error {
 			}, logger)
 		})
 	} else {
-		logger.Info("Chrome の閲覧も再生も集めない設定のため、Chrome 拡張の受け口を開かない")
+		logger.Info("Chrome の閲覧も再生も集めない設定のため、Chrome 拡張の受信サーバーを起動しない")
 	}
 	return group.Wait()
 }

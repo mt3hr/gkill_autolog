@@ -27,7 +27,7 @@ type Capturer struct {
 //  2. X11（Wayland では使わない）
 //  3. PATH から見つけたコマンド（grim / spectacle / gnome-screenshot）
 //
-// xdg-desktop-portal は既定にしない。GNOME では毎回、KDE では初回に
+// xdg-desktop-portal はデフォルトにしない。GNOME では毎回、KDE では初回に
 // 許可のダイアログが出るため、1時間おきの無人の撮影には使えない。
 func NewCapturer(method, command string) (*Capturer, error) {
 	env := DetectEnvironment()
@@ -81,5 +81,5 @@ func (c *Capturer) Backend() string { return c.backend.Backend() }
 // Capture は全モニターを結合した1枚を返す。
 func (c *Capturer) Capture() (*image.RGBA, error) { return c.backend.Capture() }
 
-// Close は掴んだ接続を離す。
+// Close は使っている接続を閉じる。
 func (c *Capturer) Close() error { return c.backend.Close() }

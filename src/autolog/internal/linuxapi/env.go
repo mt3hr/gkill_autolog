@@ -17,7 +17,7 @@ type Environment struct {
 	Display string
 	// WaylandSocket は $WAYLAND_DISPLAY。
 	WaylandSocket string
-	// Compositor は環境変数から推した合成器の名前。sway / hyprland / gnome / kde / unknown。
+	// Compositor は環境変数から推測したコンポジター（画面を合成するプログラム）の名前。sway / hyprland / gnome / kde / unknown。
 	Compositor string
 	// SwaySocket は sway / i3 の IPC ソケット。
 	SwaySocket string
@@ -55,7 +55,7 @@ func environmentFrom(getenv func(string) string) Environment {
 	return env
 }
 
-// detectCompositor は合成器の名前を推す。
+// detectCompositor はコンポジターの名前を推測する。
 //
 // 取れた名前をそのまま返すだけで、名前から振る舞いを決め打ちしない。
 // 使いみちは「どの手段が使えるか」を選ぶことと、警告に載せて
@@ -101,7 +101,7 @@ func (e Environment) IsX11() bool {
 //
 // これが false のときに収集を始めてはいけない。何も観測できていないのに
 // collector_start と collector_stop だけが並び、人が使っていない時間に
-// 「端末利用」の TimeIs が生えてしまう。収集できないことより、
+// 「端末利用」の TimeIs が記録されてしまう。収集できないことより、
 // 事実でない記録が作られることのほうが害が大きい。
 func (e Environment) IsUserSession() bool {
 	if e.Display != "" || e.WaylandSocket != "" {

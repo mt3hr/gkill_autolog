@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog.collect
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.content.ComponentName
 import android.content.Context
@@ -37,7 +37,7 @@ import org.json.JSONObject
  * タイトルとアーティストは MediaSession から観測できた事実なので、
  * normalize が TimeIs にする（要件 §8.2）。
  *
- * 30秒未満を落とす判定は normalize が行う。
+ * 30秒未満を除外する判定は normalize が行う。
  */
 class MediaCollector(
     private val context: Context,
@@ -53,13 +53,13 @@ class MediaCollector(
     private val playing = mutableMapOf<String, PlayState>()
 
     /**
-     * 計測途中の再生の控え。
+     * 計測途中の再生の途中経過。
      *
      * 計測はメモリ上で行い、確定 (finish) まで EventStore へ書かないため、
-     * プロセスが突然死ぬと (クラッシュ・強制終了・システムによる kill)
+     * プロセスが突然終了すると (クラッシュ・強制終了・システムによる kill)
      * そこまでの再生時間が丸ごと消えていた。画面を消して聴く音楽は
-     * 1本が長く、失う量も大きい。tick のたびにここへ控えておき、
-     * 次の起動時に「控えの時点で終わった再生」として確定させる。
+     * 1本が長く、失う量も大きい。tick のたびにここへ保存しておき、
+     * 次の起動時に「保存した時点で終わった再生」として確定させる。
      */
     private val checkpoint =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -89,7 +89,7 @@ class MediaCollector(
         val manager = sessionManager ?: return
 
         if (!Config(context).collectMediaPlay) {
-            // 記録しない設定に変えた瞬間、計測中のものが宙に浮く。
+            // 記録しない設定に変えた瞬間、計測中のものが確定されずに残る。
             // 観測はそこで終わったので、開いたまま捨てずに確定させる。
             if (playing.isNotEmpty()) flush(now)
             return
@@ -128,10 +128,10 @@ class MediaCollector(
     }
 
     /**
-     * 前回のプロセスが計測途中で死んでいたら、控えの時点で終わった再生として確定させる。
+     * 前回のプロセスが計測途中で終了していたら、保存した時点で終わった再生として確定させる。
      *
-     * event_id を (開始時刻, パッケージ名) から決めるので、確定の途中でまた死んで
-     * 二度実行されても、(端末, event_id) の重複排除で1件に畳まれる。
+     * event_id を (開始時刻, パッケージ名) から決めるので、確定の途中でまた終了して
+     * 二度実行されても、(端末, event_id) の重複排除で1件にまとめられる。
      */
     private fun recoverFromCheckpoint() {
         val raw = checkpoint.getString(CHECKPOINT_KEY, null) ?: return
@@ -142,8 +142,8 @@ class MediaCollector(
                 val playedMillis = item.optLong("played_millis")
                 val title = item.optString("title")
                 val startedAt = item.optLong("started_at")
-                // 更新前の版が書いた控えには last_playing_at が無い。
-                // last_tick_at へ落とさないと endedAt <= startedAt で黙って捨てられ、
+                // 更新前のバージョンが書いた途中経過には last_playing_at が無い。
+                // last_tick_at を代わりに使わないと endedAt <= startedAt でエラーも出ずに捨てられ、
                 // 計測途中だった再生が失われる。
                 val endedAt = item.optLong("last_playing_at", item.optLong("last_tick_at"))
                 if (playedMillis <= 0 || title.isBlank() || endedAt <= startedAt) continue
@@ -169,12 +169,12 @@ class MediaCollector(
                 )
             }
         } catch (e: Exception) {
-            Log.w(TAG, "計測途中だった再生の控えを読めなかった", e)
+            Log.w(TAG, "計測途中だった再生の保存データを読めなかった", e)
         }
         checkpoint.edit().remove(CHECKPOINT_KEY).apply()
     }
 
-    /** 計測中の再生を控えに書く。何も計測していなければ控えを消す。 */
+    /** 計測中の再生を途中経過として保存する。何も計測していなければ保存したものを消す。 */
     private fun saveCheckpoint() {
         val snapshot = JSONObject()
         for ((packageName, state) in playing) {
@@ -248,7 +248,7 @@ class MediaCollector(
         state.lastTickAt = now
         state.wasPlaying = isPlaying
 
-        // 止まったまま結合の窓を超えたら、そこで区間を閉じる。
+        // 止まったまま結合の許容間隔を超えたら、そこで区間を閉じる。
         // 再開したぶんは新しい区間として数え直す。
         if (!isPlaying && now - state.lastPlayingAt > PAUSE_SPLIT_MS) {
             finish(controller.packageName, now)

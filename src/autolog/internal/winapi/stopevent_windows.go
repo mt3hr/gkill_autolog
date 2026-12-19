@@ -21,7 +21,7 @@ import (
 // stopEventPollInterval は ctx の終わりを見に行く間隔。
 const stopEventPollInterval = 500 * time.Millisecond
 
-// WatchStopEvent は名前付きイベントを作り、立ったら onStop を1度呼ぶ。ctx が終わったら見張りをやめる。
+// WatchStopEvent は名前付きイベントを作り、シグナル状態になったら onStop を1度呼ぶ。ctx が終わったら監視をやめる。
 func WatchStopEvent(ctx context.Context, name string, onStop func()) error {
 	namePtr, err := windows.UTF16PtrFromString(name)
 	if err != nil {

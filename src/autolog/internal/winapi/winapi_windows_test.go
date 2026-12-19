@@ -9,7 +9,7 @@ import (
 )
 
 // Win32 構造体はサイズが合っていないと API が失敗するか、
-// 最悪の場合は隣接メモリを壊す。定義がずれたらここで気づけるようにする。
+// 最悪の場合は隣のメモリを書き換えてしまう。定義がずれたらここで気づけるようにする。
 func TestStructSizesMatchWin32(t *testing.T) {
 	tests := []struct {
 		name string

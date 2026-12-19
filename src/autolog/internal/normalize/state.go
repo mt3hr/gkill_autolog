@@ -251,7 +251,7 @@ func connectionStates(device rawlog.Device, events []*rawlog.Event, opts Options
 	return proposals, stillOpen, nil
 }
 
-// mergeChangesWithEnds はキーのイベント列へ観測の切れ目を時刻順に差し込む。
+// mergeChangesWithEnds はキーのイベント列へ観測の切れ目を時刻順に挿入する。
 //
 // 同時刻では実イベントを先にする。切れ目は「その時点までの観測」を閉じるもので、
 // 同時刻に観測された変化はまだ観測の内側にあるため。
@@ -275,12 +275,12 @@ func mergeChangesWithEnds(changes []stateChange, ends []stateChange) []stateChan
 	return merged
 }
 
-// bluetoothDeviceName は機器名から先頭の `LE_` を落とす。
+// bluetoothDeviceName は機器名から先頭の `LE_` を取り除く。
 //
 // 1台のヘッドホンがクラシックと LE の両方でつながると、
 // Android は `Headphones` と `LE_Headphones` という別々の名前で通知してくる。
 // そのままだと同じ機器の TimeIs が2本並び、2台つけているように見える。
-// 接頭辞を落として同じキーにすれば、buildStateIntervals が
+// この先頭の文字を取り除いて同じキーにすれば、buildStateIntervals が
 // 「既に接続中」として吸収する。
 func bluetoothDeviceName(name string) string {
 	if trimmed, ok := strings.CutPrefix(name, "LE_"); ok {
@@ -331,7 +331,7 @@ func buildStateIntervals(changes []stateChange, mergeWindow time.Duration, carri
 			interval.eventIDs = slices.Clone(carriedInterval.eventIDs)
 			if interval.open {
 				// まだ開いたまま。こうすると開始イベントが
-				// 今回の窓の外にあっても正しく閉じられる。
+				// 今回の処理範囲の外にあっても正しく閉じられる。
 				current = &interval
 			} else {
 				// 切断は観測済みだが、結合幅の内側で終わっている。

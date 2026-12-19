@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog.store
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.content.ContentValues
 import android.content.Context
@@ -11,10 +11,10 @@ import android.database.sqlite.SQLiteOpenHelper
  * 記録した位置情報。日付ごとに GPX を作り直すために貯めておく。
  *
  * GPX は書くたびにその日の全点から作り直す（[com.mt3hr.gkill_autolog.export.GpxWriter]）。
- * 点をメモリだけで持つと、プロセスが落ちたときにその日のそれまでの分を失うので、
+ * 点をメモリだけで持つと、プロセスが終了したときにその日のそれまでの分を失うので、
  * ここへ残しておく。
  *
- * 置き場はアプリ専用領域。共有ストレージは FUSE でロックが効かないため置かない。
+ * 保存先はアプリ専用領域。共有ストレージは FUSE でロックが働かないため置かない。
  */
 class GpsPointStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
@@ -51,16 +51,16 @@ class GpsPointStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME,
     }
 
     /**
-     * その窓でいちばん精度の良い1点だけを残す。
+     * その期間でいちばん精度の良い1点だけを残す。
      *
      * localDate は GPX のファイル名になる日付 (YYYYMMDD)。
-     * windowStart 以上 windowEnd 未満が1つの窓で、窓には常に1点しか入らない。
+     * windowStart 以上 windowEnd 未満が1つの期間で、1つの期間には常に1点しか入らない。
      *
-     * 同じ窓に複数の provider から点が届く。以前は先に届いた点をそのまま採っていたので、
+     * 同じ期間に複数の provider から点が届く。以前は先に届いた点をそのまま採っていたので、
      * 誤差 1km 級のセル測位が、2秒後に届く誤差 10m の GPS 測位に勝っていた。
      * ここで精度を比べて、良いほうへ置き換える。
      *
-     * メモリに溜めずその場で DB を更新するのは、途中でプロセスが落ちても
+     * メモリに溜めずその場で DB を更新するのは、途中でプロセスが終了しても
      * そこまでの点を失わないようにするため。あとから良い点が来れば上書きされる。
      *
      * accuracy が null なのは精度が取れなかった点。順位はいちばん下に置くが、

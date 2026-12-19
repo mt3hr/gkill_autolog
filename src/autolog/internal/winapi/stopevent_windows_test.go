@@ -14,7 +14,7 @@ func TestStopEventSignals(t *testing.T) {
 	name := fmt.Sprintf(`Local\gkill_autolog_test_stop_%d`, os.Getpid())
 
 	if ok, err := SignalStopEvent(name); err != nil || ok {
-		t.Fatalf("見張る側がいないのに ok = %v, err = %v", ok, err)
+		t.Fatalf("監視する側がいないのに ok = %v, err = %v", ok, err)
 	}
 
 	stopped := make(chan struct{})

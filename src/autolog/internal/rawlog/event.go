@@ -20,7 +20,7 @@ const TimeLayout = "2006-01-02T15:04:05-07:00"
 // Device は収集元の端末。gkill の device 名と揃える。
 //
 // 値をここで列挙はしない。端末を増やすたびにコード修正と再ビルドが要ると窮屈なため、
-// どの端末を受け付けるかは受け口側の設定 (AUTOLOG_ALLOWED_DEVICES) で決める。
+// どの端末を受け付けるかは受信側の設定 (AUTOLOG_ALLOWED_DEVICES) で決める。
 // ここでは書式だけを検査する。
 type Device string
 
@@ -29,7 +29,7 @@ const maxDeviceNameLength = 64
 
 // ValidateDeviceName は端末名として使える書式かを返す。
 //
-// 端末名は Kyou の create_device に入り、端末別ユーザー名 (<接頭辞><端末名>) や
+// 端末名は Kyou の create_device に入り、端末別ユーザー名 (<プレフィックス><端末名>) や
 // スクリーンショットのディレクトリ名 AutoScreenshot_<端末>_<YYYYMMDD> の
 // 一部にもなる。そのため区切り文字のアンダースコアと空白は使えない。
 func ValidateDeviceName(device Device) error {

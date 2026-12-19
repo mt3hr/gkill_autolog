@@ -76,7 +76,7 @@ func NewInputHook(devices []string) (*InputHook, error) {
 // Backend は選ばれた手段の名前を返す。
 func (h *InputHook) Backend() string { return "evdev" }
 
-// Events は観測した入力の種別を流す。Run が終わるときに閉じる。
+// Events は観測した入力の種別を送る。Run が終わるときに閉じる。
 func (h *InputHook) Events() <-chan InputKind { return h.events }
 
 // Run は入力の観測を回す。ctx が終わるまで返らない。
@@ -157,10 +157,10 @@ func (h *InputHook) read(file *os.File) {
 	}
 }
 
-// emit は観測した種別を流す。
+// emit は観測した種別を送る。
 //
 // **詰まっていたら捨てる。** 読み取り自体は止めない。止めるとカーネル側の
-// バッファが溢れて SYN_DROPPED になり、以後のイベントの解釈が狂う。
+// バッファがあふれて SYN_DROPPED になり、以後のイベントの解釈を誤る。
 // 捨てるのは観測した側の都合で済ませる（winapi のフックと同じ約束）。
 func (h *InputHook) emit(kind InputKind) {
 	select {

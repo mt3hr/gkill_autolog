@@ -8,11 +8,11 @@
 // CGO は使わない。SQLite が純 Go の実装なので不要で、
 // Windows 上で NDK の clang を指定すると Windows のバイナリが出てしまう。
 //
-// 版は package.json の version を -ldflags -X main.version で埋める（autolog version）。
+// バージョンは package.json の version を -ldflags -X main.version で埋める（autolog version）。
 //
 // Windows 向けのときは、同じ cmd/autolog から2つ作る。
 //   - autolog.exe: コンソールの CLI（インストーラーと手動の操作が使う）
-//   - autologw.exe: -H windowsgui の窓なし（タスクとトレイが使う。黒い窓を出さない）
+//   - autologw.exe: -H windowsgui のウィンドウなし（タスクとトレイが使う。黒いコンソール画面を出さない）
 // どちらにも exe のアイコン（src/autolog/cmd/autolog/assets/autolog.ico）を埋める。
 // gkill と同じく rsrc で .syso を作り、ビルドが終わったら消す（リポジトリには置かない）。
 
@@ -47,7 +47,7 @@ function goBuild(extraLdflags, output) {
   console.log(`${target}: ${path.relative(repoRoot, output)}`);
 }
 
-// findRsrc は rsrc の場所を返す。PATH に無ければ go install の置き場を見る。
+// findRsrc は rsrc の場所を返す。PATH に無ければ go install の保存先を見る。
 function findRsrc() {
   const name = process.platform === "win32" ? "rsrc.exe" : "rsrc";
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {

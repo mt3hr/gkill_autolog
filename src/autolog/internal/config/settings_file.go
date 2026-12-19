@@ -11,7 +11,7 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
-// ReadSettingsFile は KEY=VALUE の設定ファイル（config.env・手で入れた環境の autolog.env）を読む。
+// ReadSettingsFile は KEY=VALUE の設定ファイル（config.env・手動で入れた環境の autolog.env）を読む。
 // ファイルが無ければ空を返す。
 func ReadSettingsFile(path string) (map[string]string, error) {
 	return loadConfigFile(path)
@@ -21,9 +21,9 @@ func ReadSettingsFile(path string) (map[string]string, error) {
 //
 //   - set のキーは、既にある行をその場で書き換え、無ければ末尾に足す
 //   - remove のキーの行は消す
-//   - 知らないキー・コメント・空行はそのまま残す（利用者が手で書いたものを消さない）
+//   - 未対応のキー・コメント・空行はそのまま残す（利用者が手動で書いたものを消さない）
 //   - BOM 付きの UTF-8 で書く（Windows PowerShell 5.1 から読んでも化けない。autolog-powershell の約束）
-//   - 一時ファイルへ書いてから置き換える（途中で落ちても壊れた設定を残さない）
+//   - 一時ファイルへ書いてから置き換える（途中で異常終了しても書きかけの設定を残さない）
 func UpdateSettingsFile(path string, set map[string]string, remove []string) error {
 	content, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -51,7 +51,7 @@ func UpdateSettingsFile(path string, set map[string]string, remove []string) err
 		}
 		if value, ok := set[key]; ok {
 			if written[key] {
-				// 同じキーが2行あれば後ろを落とす（読むときは後勝ちなので、残すと書いた値が負ける）
+				// 同じキーが2行あれば後ろを消す（読むときは後の行が使われるので、残すと書いた値が使われない）
 				continue
 			}
 			out = append(out, key+"="+value)

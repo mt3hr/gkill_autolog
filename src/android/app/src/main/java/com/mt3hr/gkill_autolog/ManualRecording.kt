@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -26,21 +26,21 @@ import java.util.concurrent.atomic.AtomicLong
  * 手動録音。設定画面のボタンと、外部アプリ（Tasker）からの [RecordingReceiver] で始めて止める。
  *
  * 録るのは [AudioRecorder]。ここは「録り続けるかどうか」と、
- * 利用者に見せる通知・トーストを受け持つ。置き場は定期録音と同じで、
+ * 利用者に見せる通知・トーストを受け持つ。保存先は定期録音と同じで、
  * ファイル名の末尾に `_manual` が付く。
  *
- * **マイクは常駐（[AutologService]）が掴んでいるものを使う。** マイク種別の前景サービスは
- * アプリが前に出ている間しか始められない。背景で届く Tasker の命令から
- * 掴み直すことはできないので、掴めていないときは始めずに理由を出す。
+ * **マイクは常駐（[AutologService]）が使っているものを使う。** マイク種別のフォアグラウンドサービスは
+ * アプリが前に出ている間しか始められない。バックグラウンドで届く Tasker の命令から
+ * 使い始め直すことはできないので、使用中にできていないときは始めずに理由を出す。
  *
  * **[CHUNK_MINUTES] 分ごとに区切って、別のファイルとして確定させる。**
- * MPEG_4 は止めるときに完成するので、録音中にプロセスが落ちると録りかけは丸ごと使えない。
+ * MPEG_4 は止めるときに完成するので、録音中にプロセスが終了すると録りかけは丸ごと使えない。
  * 止め忘れても、失うのは最後の区切りだけにする。区切りの継ぎ目には、
  * 止めて始め直すぶんの1秒に満たない欠けが出る。
  * 各区切りのファイル名と mtime は、その区切りを**実際に録り始めた時刻**にする（丸めない）。
  *
- * 状態の読み書きと各操作は主スレッドから行う（[RecordingReceiver]・画面・常駐はどれも主スレッド）。
- * 録音スレッドから来る結末だけは、主スレッドへ移してから状態を変える。
+ * 状態の読み書きと各操作はメインスレッドから行う（[RecordingReceiver]・画面・常駐はどれもメインスレッド）。
+ * 録音スレッドから来る結果だけは、メインスレッドへ移してから状態を変える。
  */
 object ManualRecording {
 
@@ -86,7 +86,7 @@ object ManualRecording {
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
-    /** 録音の状態が変わったときに主スレッドで呼ぶものを足す。画面が見えている間だけ付ける。 */
+    /** 録音の状態が変わったときにメインスレッドで呼ぶものを足す。画面が見えている間だけ付ける。 */
     fun addListener(listener: () -> Unit) {
         listeners.addIfAbsent(listener)
     }
@@ -95,7 +95,7 @@ object ManualRecording {
         listeners.remove(listener)
     }
 
-    /** 録音を始める。主スレッドから呼ぶ。 */
+    /** 録音を始める。メインスレッドから呼ぶ。 */
     fun start(context: Context, source: Source): Reply {
         val app = context.applicationContext
         val config = Config(app)
@@ -110,7 +110,7 @@ object ManualRecording {
             return refuse(app, R.string.recording_no_permission)
         }
         if (!AutologService.isMicrophoneForegroundActive()) {
-            // 再起動のあと、まだアプリが一度も前に出ていない。ここからは掴めない。
+            // 再起動のあと、まだアプリが一度も前に出ていない。ここからは使い始められない。
             return refuse(app, R.string.recording_no_microphone)
         }
         val device = config.device
@@ -133,7 +133,7 @@ object ManualRecording {
         return accept(app, R.string.recording_started)
     }
 
-    /** 録音を止める。録れた分は確定させて置き場へ出す。主スレッドから呼ぶ。 */
+    /** 録音を止める。録れた分は確定させて保存先へ出す。メインスレッドから呼ぶ。 */
     fun stop(context: Context, source: Source): Reply {
         val app = context.applicationContext
         if (source == Source.EXTERNAL && !Config(app).acceptExternalRecordingControl) {
@@ -145,12 +145,12 @@ object ManualRecording {
         return accept(app, R.string.recording_stopped)
     }
 
-    /** 録音中なら止め、止まっていれば始める。主スレッドから呼ぶ。 */
+    /** 録音中なら止め、止まっていれば始める。メインスレッドから呼ぶ。 */
     fun toggle(context: Context, source: Source): Reply =
         if (isActive) stop(context, source) else start(context, source)
 
     /**
-     * 常駐の都合で録音を打ち切る。マイクを手放したときと、収集を止めたとき。
+     * 常駐の都合で録音を打ち切る。マイクを解放したときと、収集を止めたとき。
      *
      * 観測はそこで終わったので、録れた分は捨てずに確定させる。
      */
@@ -172,7 +172,7 @@ object ManualRecording {
      * 区切りの結末。**録音スレッドから呼ばれる。**
      *
      * 区切りに達して保存できたなら、その場（録音スレッドの上）で次の区切りを始める。
-     * 主スレッドを経由すると、その間に定期録音の開始が割り込むことがある。
+     * メインスレッドを経由すると、その間に定期録音の開始が割り込むことがある。
      */
     private fun onChunkFinished(app: Context, id: Long, device: String, result: AudioRecorder.Result) {
         val ongoing = isActive && generation.get() == id
@@ -191,16 +191,16 @@ object ManualRecording {
         Log.w(TAG, reason)
         lastFailure = reason
         mainHandler.post {
-            // まだこの録音が続いているなら終える（新しい録音を巻き込まない）。
+            // まだこの録音が続いているなら終える（新しい録音は止めない）。
             if (isActive && generation.get() == id) end(app)
             toast(app, app.getString(R.string.recording_failed, reason))
             changed()
         }
     }
 
-    /** 録音を終える。録っている区切りを確定させ、通知を消す。主スレッドから呼ぶ。 */
+    /** 録音を終える。録っている区切りを確定させ、通知を消す。メインスレッドから呼ぶ。 */
     private fun end(app: Context) {
-        // 先に印を落とす。録音スレッドは区切りの結末でこれを見て、次の区切りへ進まない。
+        // 先にフラグを下ろす。録音スレッドは区切りの終わりでこれを見て、次の区切りへ進まない。
         isActive = false
         AudioRecorder.stop(AudioRecorder.Kind.MANUAL)
         cancelNotification(app)

@@ -19,13 +19,13 @@ import java.util.concurrent.TimeUnit
  * 直近のコミットは WAL 側にしか無いことがあるため、-wal と -shm も一緒にコピーする。
  *
  * 履歴には「いつ開いたか」しか無く、前面に表示していたかは分からない。
- * そのため [AppUsageCollector] が記録した Chrome の利用区間と突き合わせ、
+ * そのため [AppUsageCollector] が記録した Chrome の利用区間と照らし合わせ、
  * **Chrome を実際に使っていた時間帯の訪問だけ**を記録する（要件 §12）。
- * 突き合わせは取り込み時の normalize では行えないため、ここで browser_focused を立てる。
+ * 照らし合わせは取り込み時の normalize では行えないため、ここで browser_focused を立てる。
  *
  * event_id は訪問そのもの（visit_time と URL）から決める。プロセスが作り直されて
- * 同じ訪問を読み直しても同じ ID になり、(端末, event_id) の重複排除で弾かれる。
- * 読んだ位置も [Config] に永続化し、読み直し自体を減らす。
+ * 同じ訪問を読み直しても同じ ID になり、(端末, event_id) の重複排除で除外される。
+ * 読んだ位置も [Config] に保存し、読み直し自体を減らす。
  *
  * DB の構造が変わって読めなくなった場合は、何も記録せずに諦める。
  * 生ログは残っているので、修正後に取り込み直せる（要件 §12）。
@@ -42,7 +42,7 @@ class ChromeHistoryCollector(
      *
      * 進めるのは「記録するかどうかを判定できた」訪問まで。
      * まだ閉じていない Chrome 利用区間の中の訪問は判定できないので、
-     * ここより後に残して次回また突き合わせる。
+     * ここより後に残して次回また照らし合わせる。
      */
     private var lastVisitTime: Long = config.chromeHistoryLastVisitTime
 
@@ -50,15 +50,15 @@ class ChromeHistoryCollector(
      * Chrome を前面で使っていた区間を渡すと、その時間帯の訪問だけを記録する。
      * 区間が空なら何もしない。
      *
-     * su の実行と履歴DBのコピーを伴うので、主スレッドから呼んではならない。
+     * su の実行と履歴DBのコピーを伴うので、メインスレッドから呼んではならない。
      */
     fun collect(chromeForegroundRanges: List<LongRange>, now: Long = System.currentTimeMillis()) {
         if (chromeForegroundRanges.isEmpty()) return
         if (!isRootAvailable()) return
 
         if (lastVisitTime == 0L) {
-            // 初回はカーソルを「突き合わせる利用区間より前」まで戻すだけにする。
-            // 観測を始める前の古い履歴は、突き合わせる利用区間が存在しないので
+            // 初回はカーソルを「照らし合わせる利用区間より前」まで戻すだけにする。
+            // 観測を始める前の古い履歴は、照らし合わせる利用区間が存在しないので
             // どのみち1件も記録できない。カーソル 0 のまま読むと、記録できる
             // 訪問が現れるまで毎回**全履歴**をメモリへ読み込み続けてしまう。
             lastVisitTime = epochMillisToChromeTime(now - FIRST_RUN_LOOKBACK_MS)
@@ -120,7 +120,7 @@ class ChromeHistoryCollector(
     private fun copyHistoryDatabase(): File? {
         val destination = File(cacheDir, "chrome_history_copy.db")
         // 前回の残骸を消しておく。クラッシュで deleteCopies が走らなかった場合、
-        // 古いコピーが残っていると「cp が失敗したのに exists() が真」で
+        // 古いコピーが残っていると「cp が失敗したのに exists() が true」で
         // 古い履歴を読んでしまう。
         deleteCopies(destination)
         // 本体の cp が失敗したら失敗として返す。-wal / -shm は無い構成もあるので
@@ -154,7 +154,7 @@ class ChromeHistoryCollector(
             android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
         ).use { db ->
             // サブフレーム (広告 iframe 等) の自動読み込みと、Chrome が
-            // 「一覧に出さない」と印を付けた URL は閲覧ではないので除く。
+            // 「一覧に出さない」というフラグの付いた URL は閲覧ではないので除く。
             // transition の下位バイトが遷移の種類で、3 = AUTO_SUBFRAME。
             // 利用者がフレーム内で自分でクリックした遷移 (MANUAL_SUBFRAME) は残す。
             db.rawQuery(
@@ -222,7 +222,7 @@ class ChromeHistoryCollector(
     }
 
     companion object {
-        // ログタグは他の収集と同じ Autolog 接頭辞で揃える (logcat でまとめて絞るため)。
+        // ログタグは他の収集と同じ Autolog プレフィックスで揃える (logcat でまとめて絞るため)。
         private const val TAG = "AutologChrome"
         private const val HISTORY_DB_PATH =
             "/data/data/com.android.chrome/app_chrome/Default/History"
@@ -235,7 +235,7 @@ class ChromeHistoryCollector(
 
         /**
          * 初回にどこまで遡って読むか。
-         * 突き合わせる利用区間 (AppUsageCollector の直近の観測) を確実に覆う長さ。
+         * 照らし合わせる利用区間 (AppUsageCollector の直近の観測) を確実に含む長さ。
          */
         private const val FIRST_RUN_LOOKBACK_MS = 60 * 60 * 1000L
     }

@@ -1,14 +1,14 @@
-// Package normalize は生ログを Kyou の提案へ変換する。
+// Package normalize は生ログを Kyou の書き込み候補へ変換する。
 //
-// ここに入るのは決定的なルール処理だけで、LLM は通さない。
+// ここに入るのは決まったルール処理だけで、LLM は通さない。
 // セッション化・結合・閾値・集計をすべてコードで行い、
 // 何を残すかは閾値と除外リストだけで決める。
-// 同じ生ログからは、何度実行しても同じ提案が出る。
+// 同じ生ログからは、何度実行しても同じ書き込み候補が出る。
 //
 // 判定基準を1か所に集めるため、Chrome 拡張や収集プログラムの側では絞り込みをしない。
 package normalize
 
-// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"crypto/sha256"
@@ -21,7 +21,7 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// Kind は提案する Kyou の種類。
+// Kind は書き込む Kyou の種類。
 type Kind string
 
 const (
@@ -80,17 +80,17 @@ const (
 	// NotificationUpdateWindow は同一通知キーの更新をひとつの通知とみなす間隔。
 	//
 	// 「同一通知IDの更新は最終状態だけを記録する」（要件 §13）ためのまとめだが、
-	// Android は通知IDを使い回すので、無制限にまとめると処理する窓
-	// （通常1日、初回は7日）の中の別々の通知が最終状態だけに潰れ、
+	// Android は通知IDを使い回すので、無制限にまとめると処理する範囲
+	// （通常1日、初回は7日）の中の別々の通知が最終状態だけにまとまり、
 	// 結果が取り込みの間隔に依存してしまう。
 	// この間隔を超えて間が空いた更新は、同じキーでも別の通知として扱う。
 	NotificationUpdateWindow = 30 * time.Minute
 )
 
-// Proposal は gkill へ書き込む1件の提案。
+// Proposal は gkill へ書き込む1件の書き込み候補。
 type Proposal struct {
-	// ID は元になった生ログから決まる決定的な識別子。
-	// 同じ生ログから何度 normalize しても同じ値になるため、台帳での重複判定に使える。
+	// ID は元になった生ログから決まる毎回同じになる識別子。
+	// 同じ生ログから何度 normalize しても同じ値になるため、書き込み履歴での重複判定に使える。
 	ID string `json:"id"`
 
 	Kind   Kind          `json:"kind"`
@@ -136,24 +136,24 @@ type Options struct {
 	// DenyList は URLog にしない URL のパターン。nil なら除外しない。
 	DenyList *DenyList
 	// NotificationDenyList は Kmemo にしない通知のパターン。nil なら除外しない。
-	// パッケージ名・アプリ名・チャンネルIDを照合する。
+	// パッケージ名・アプリ名・チャンネルIDを調べる。
 	NotificationDenyList *DenyList
 	// OpenStates は前回までに持ち越された区間。
-	// 接続区間なら、開始イベントが今回の窓の外にあっても閉じられるようになる。
+	// 接続区間なら、開始イベントが今回の処理範囲の外にあっても閉じられるようになる。
 	// アプリ利用やメディア再生の末尾なら、今回のバッチの先頭と結合できるようになる。
 	OpenStates []rawlog.OpenStateInterval
 	// NotificationSeen は前回までに記録した通知の内容と時刻。
-	// これを渡すと、窓の切れ目をまたいでも同内容の再通知をまとめられる。
+	// これを渡すと、処理範囲の境目をまたいでも同内容の再通知をまとめられる。
 	NotificationSeen []rawlog.NotificationSeen
 	// UsageTitle は端末利用 TimeIs のタイトル。空なら DefaultUsageTitle。
 	//
 	// 端末ごとに呼び分けたい語（「Windows利用」など）は環境によって違うので、
 	// コードに埋め込まず設定で決める。
 	UsageTitle string
-	// Language は gkill へ書く記録の値（既定のタイトル・通知の本文の見出し）の言語。
+	// Language は gkill へ書く記録の値（デフォルトのタイトル・通知の本文の見出し）の言語。
 	// 空・対応外なら OS の言語（i18n.Resolve）。取り込みでは設定の AUTOLOG_LANGUAGE を渡す。
 	//
-	// 書く時点の言語で書く。書いた後の記録は書き換えない（台帳が持っている）。
+	// 書く時点の言語で書く。書いた後の記録は書き換えない（書き込み履歴が持っている）。
 	// 言語は ID・重複判定のキーに混ぜない（makeID・通知の内容ハッシュ）。混ぜると、
 	// 言語を変えただけで同じ観測が別の Kyou として二重に書かれる。
 	Language string
@@ -174,7 +174,7 @@ func (o Options) usageTitle() string {
 
 // Result は normalize の出力。
 type Result struct {
-	// Proposals は書き込み内容が確定した提案。
+	// Proposals は書き込み内容が確定した書き込み候補。
 	Proposals []Proposal
 	// URLCandidates は URLog にした閲覧区間の一覧。
 	// 対応する Proposal は Proposals にも入っているので、取り込みではこちらを使わない。
@@ -190,7 +190,7 @@ type Result struct {
 	SafeCursor time.Time
 }
 
-// Run は生ログを提案へ変換する。events は start_time 昇順で渡すこと。
+// Run は生ログを書き込み候補へ変換する。events は start_time 昇順で渡すこと。
 func Run(events []*rawlog.Event, opts Options) (*Result, error) {
 	result := &Result{SafeCursor: opts.Cutoff}
 
@@ -245,7 +245,7 @@ func Run(events []*rawlog.Event, opts Options) (*Result, error) {
 		// カーソルは引き戻さず、末尾の区間だけを Result で持ち越して次回にまとめる。
 		//
 		// 閲覧区間より先に処理する。同じURLを再生として URLog にしたかどうかを
-		// browserViews へ渡し、閲覧側の URLog を落とすため。
+		// browserViews へ渡し、閲覧側の URLog を除外するため。
 		mediaProposals, mediaURLs, mediaPending, err := mediaPlays(device, deviceEvents, opts, opts.OpenStates)
 		if err != nil {
 			return nil, err
@@ -302,7 +302,7 @@ func (r *Result) limitCursor(cursor time.Time) {
 	}
 }
 
-// Time は提案が指す代表時刻を返す（開始時刻 > 発生時刻）。
+// Time は書き込み候補が指す代表時刻を返す（開始時刻 > 発生時刻）。
 // 並べ替え・カーソルの引き戻し・タグの関連時刻がこれを使う。
 func (p Proposal) Time() time.Time {
 	switch {
@@ -315,7 +315,7 @@ func (p Proposal) Time() time.Time {
 	}
 }
 
-// makeID は元になった生ログのイベントIDから決定的な識別子を作る。
+// makeID は元になった生ログのイベントIDから毎回同じになる識別子を作る。
 //
 // 同じ生ログを再度 normalize しても同じ値になるので、
 // バッチが途中で失敗して再実行しても二重登録にならない。
@@ -325,10 +325,10 @@ func (p Proposal) Time() time.Time {
 // 重複を数えていると読み直しの有無で識別子が変わってしまう。
 //
 // 端末名も入れる。生ログの一意性は (端末, event_id) なので、別々の端末が
-// たまたま同じ event_id (タイムスタンプ由来の決定的な値) を作ると、
-// イベントIDだけでは別の観測の提案が同じ識別子になり、台帳の突合で
-// 後から来た端末の分が「書き込み済み」として黙って落ちてしまう。
-// この変更で既存の台帳と識別子が変わるが、書き込み済みの読み直しは
+// たまたま同じ event_id (タイムスタンプ由来の毎回同じになる値) を作ると、
+// イベントIDだけでは別の観測の書き込み候補が同じ識別子になり、書き込み履歴との比較で
+// 後から来た端末の分が「書き込み済み」としてエラーも出ずに除外されてしまう。
+// この変更で既存の書き込み履歴と識別子が変わるが、書き込み済みの読み直しは
 // イベント包含 (CoveredCount。こちらは端末込み) が除外するので安全。
 func makeID(kind Kind, source string, device rawlog.Device, eventIDs []string) string {
 	ids := slices.Clone(eventIDs)

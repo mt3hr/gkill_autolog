@@ -24,17 +24,17 @@ const denyListFileName = "url_denylist.txt"
 // notificationDenyListFileName は Kmemo にしない通知のパターンを書くファイル。
 const notificationDenyListFileName = "notification_denylist.txt"
 
-// loadDenyList は URL の除外リストを読む。無ければ既定の内容で作る。
+// loadDenyList は URL の除外リストを読む。無ければデフォルトの内容で作る。
 func loadDenyList(cfg *config.Config) (*normalize.DenyList, string, error) {
 	return loadDenyListFile(cfg, denyListFileName, normalize.DefaultDenyList)
 }
 
-// loadNotificationDenyList は通知の除外リストを読む。無ければ既定の内容で作る。
+// loadNotificationDenyList は通知の除外リストを読む。無ければデフォルトの内容で作る。
 func loadNotificationDenyList(cfg *config.Config) (*normalize.DenyList, string, error) {
 	return loadDenyListFile(cfg, notificationDenyListFileName, normalize.DefaultNotificationDenyList)
 }
 
-// loadDenyListFile は除外リストを読む。無ければ既定の内容で作る。
+// loadDenyListFile は除外リストを読む。無ければデフォルトの内容で作る。
 func loadDenyListFile(cfg *config.Config, fileName string, defaultContent string) (*normalize.DenyList, string, error) {
 	path := filepath.Join(cfg.Home, fileName)
 
@@ -55,7 +55,7 @@ func loadDenyListFile(cfg *config.Config, fileName string, defaultContent string
 	return list, path, nil
 }
 
-// resolveCutoff は処理の上限時刻を決める。既定は直近の午前4時。
+// resolveCutoff は処理の上限時刻を決める。デフォルトは直近の午前4時。
 func resolveCutoff(flag string) (time.Time, error) {
 	if flag != "" {
 		return rawlog.ParseTime(flag)
@@ -70,15 +70,15 @@ func resolveCutoff(flag string) (time.Time, error) {
 
 // resolveFrom は処理の開始位置を決める。
 //
-// 既定は前回のカーソル。カーソルが無ければ7日前まで遡る（要件 §17 の滞留許容に合わせる）。
+// デフォルトは前回のカーソル。カーソルが無ければ7日前まで遡る（要件 §17 の滞留許容に合わせる）。
 //
 // 低水位マーク (CursorBackfill) がカーソルより過去を指していれば、そこまで遡る。
 // 区間イベントは終わってから届くので、前回の取り込みがカーソルを進めた後に
 // カーソルより過去の start_time で生ログが入ることがある。マークまで遡らないと、
-// その分が二度と取り込まれない。読み直しの重複は台帳のイベント包含が防ぐ。
+// その分が二度と取り込まれない。読み直しの重複は書き込み履歴のイベントとの重なり判定が防ぐ。
 //
 // 2つ目の戻り値は消費した低水位マーク。取り込みが成功したら、呼び出し側が
-// AdvanceCursorChecked へ渡して消す（取り込み中に新しい遅着があれば値が変わり、消えずに残る）。
+// AdvanceCursorChecked へ渡して消す（取り込み中に新しい遅れて届いたイベントがあれば値が変わり、消えずに残る）。
 // マークが無いとき・--since 指定時はゼロ値を返す。
 func resolveFrom(ctx context.Context, store *rawlog.Store, flag string) (time.Time, time.Time, error) {
 	if flag != "" {
@@ -121,7 +121,7 @@ func writeJSONL[T any](path string, items []T) error {
 		}
 	}
 	// Close まで見届ける。ディスク満杯は Close で初めて返ることがあり、
-	// 握り潰すと欠けたファイルを「書き出した」と案内してしまう。
+	// 無視すると欠けたファイルを「書き出した」と案内してしまう。
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("failed to write %s: %w", path, err)
 	}

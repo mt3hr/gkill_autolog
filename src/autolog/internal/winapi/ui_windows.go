@@ -18,7 +18,7 @@ const (
 )
 
 // MessageBox はメッセージボックスを出し、閉じられるまで待つ。
-// 窓なしの exe（autologw.exe）から、手で起動した人へ誤りを知らせるために使う。
+// ウィンドウなしの exe（autologw.exe）から、手動で起動した人へエラーを知らせるために使う。
 func MessageBox(title string, text string, isError bool) {
 	titlePtr, err := windows.UTF16PtrFromString(title)
 	if err != nil {
@@ -36,7 +36,7 @@ func MessageBox(title string, text string, isError bool) {
 }
 
 // StdHandlesUsable は標準エラーが使えるかを返す。
-// 窓なしの exe（-H windowsgui）をタスクから起動すると、標準出力も標準エラーも無い。
+// ウィンドウなしの exe（-H windowsgui）をタスクから起動すると、標準出力も標準エラーも無い。
 func StdHandlesUsable() bool {
 	handle, err := windows.GetStdHandle(windows.STD_ERROR_HANDLE)
 	return err == nil && handle != 0 && handle != windows.InvalidHandle

@@ -18,8 +18,8 @@ const flushBatchSize = 64
 
 // finalFlushBusyWait は停止時の最後の書き出しに掛けるロック待ちの上限。
 //
-// コンソールのクローズやログオフでは、Windows が既定5秒でプロセスを殺す。
-// そのとき import のトランザクションが raw.db を掴んでいると、
+// コンソールのクローズやログオフでは、Windows がデフォルトの5秒でプロセスを強制終了する。
+// そのとき import のトランザクションが raw.db をロックしていると、
 // 通常のロック待ち (10秒) を待っているだけで期限切れになり、最後のイベント
 // (collector_stop や直前の入力) が1件も書けずに消える。
 // 5秒の枠内に収まる待ちにして、書ける状況なら確実に書く。
@@ -54,8 +54,8 @@ func (e *Emitter) Emit(eventType rawlog.EventType, startTime time.Time, endTime 
 		e.logger.Error("イベントを作れなかった", "event_type", eventType, "error", err)
 		return
 	}
-	// 不正なイベントをキューへ流さない。PutBatch はバッチ内に1件でも不正が
-	// あると全体を失敗させるので、ここで弾かないと他のイベントまで巻き込む。
+	// 不正なイベントをキューへ入れない。PutBatch はバッチ内に1件でも不正が
+	// あると全体を失敗させるので、ここで除かないと他のイベントまで一緒に失敗する。
 	if err := event.Validate(); err != nil {
 		e.logger.Error("イベントが不正なため捨てた", "event_type", eventType, "error", err)
 		return
@@ -78,7 +78,7 @@ func (e *Emitter) Run(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			// 収集側が止まってからキューに残った分を拾う。
+			// 収集側が止まってからキューに残った分を取り出す。
 			for {
 				select {
 				case event := <-e.events:
@@ -115,7 +115,7 @@ const flushRetryLimit = 512
 //
 // 失敗は一時的なもの（import 側のトランザクションによるロック待ちなど）が
 // ほとんどなので、pending を持ち越して次の flush でやり直す。
-// 不正なイベントによる恒久的な失敗は Emit の検査で先に弾いてある。
+// 不正なイベントによる恒久的な失敗は Emit の検査で先に除いてある。
 func (e *Emitter) flush(ctx context.Context, pending []*rawlog.Event) []*rawlog.Event {
 	if len(pending) == 0 {
 		return pending

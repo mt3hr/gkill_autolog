@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog.export
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.content.Context
 import android.util.Log
@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * 溜まった生ログを共有ストレージへ JSONL として書き出す。
  *
- * 以前は PC の受け口へ HTTP で送っていたが、
+ * 以前は PC の受信サーバーへ HTTP で送っていたが、
  * 取り込みが端末内で完結するようになったので送信は要らなくなった。
  * 書き出した分だけを端末から消すのは送信していた頃と同じで、
  * 書き出せなければ端末に残って次回やり直される（要件 §17）。
@@ -32,7 +32,7 @@ class JsonlExporter(context: Context) {
      * 常駐サービスと [ExportWorker] の両方から呼ばれるため、プロセス内で排他する。
      * take と delete の間に別のスレッドが同じ行を取ると、
      * 同じ内容の JSONL が二重に書き出される（実際に起きた）。
-     * 取り込み側は event_id で弾くので実害は出ないが、無駄なので防ぐ。
+     * 取り込み側は event_id で除外するので実害は出ないが、無駄なので防ぐ。
      */
     fun export(): Int = synchronized(exportLock) {
         if (!SharedStorage.prepare(SharedStorage.eventsDir)) {
@@ -72,7 +72,7 @@ class JsonlExporter(context: Context) {
     fun pendingCount(): Int = store.pendingCount()
 
     private fun writeBatch(content: String): Boolean {
-        // 名前が既存ファイルと重なると rename が黙って上書きし、
+        // 名前が既存ファイルと重なると rename が警告なしに上書きし、
         // 書き出し済み（＝端末からは削除済み）の生ログが失われる。
         // 時計の巻き戻りや同一ミリ秒でも重ならないよう、連番を足したうえで
         // 既存の名前を避ける。

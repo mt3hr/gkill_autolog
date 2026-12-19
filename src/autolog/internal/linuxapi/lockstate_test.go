@@ -4,7 +4,7 @@ import "testing"
 
 func TestLockStateDropsRepeatedTransitions(t *testing.T) {
 	// logind と ScreenSaver の両方から同じ操作の通知が来る。
-	// そのまま流すと lock が2件並び、normalize が同じ区間を二重に閉じる。
+	// そのまま送ると lock が2件並び、normalize が同じ区間を二重に閉じる。
 	var s lockState
 
 	if kind, ok := s.apply(true); !ok || kind != SessionLock {

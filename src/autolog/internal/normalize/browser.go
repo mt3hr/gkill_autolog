@@ -55,12 +55,12 @@ var mediaServiceHosts = []string{
 // media_play 経由だけで記録する。再生していない閲覧は記録されないが、
 // 要件が「個別コンテンツだけ」と定めているのでそれでよい。
 //
-// YouTube 以外のサイトはホストで落とさず、同じURLの再生があったときだけ
+// YouTube 以外のサイトはホストで除外せず、同じURLの再生があったときだけ
 // browserViews が URLog を譲る（mediaURLs）。YouTube の閲覧URLは再生URLと
 // 完全一致しない（&list= などが付く）ため、こちらはホスト単位で外す必要がある。
 //
 // ホスト名で判定する。文字列の部分一致だと
-// https://example.com/?ref=youtube.com のような URL まで拾ってしまう。
+// https://example.com/?ref=youtube.com のような URL まで当たってしまう。
 func isMediaServiceURL(rawURL string) bool {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
@@ -84,7 +84,7 @@ func isMediaServiceURL(rawURL string) bool {
 //
 // mediaURLs は mediaPlays が同じ端末で URLog にした URL。
 // 動画サイトでは同じページが閲覧区間としても届くため、そのままだと同じURLの
-// URLog が2件になる。再生側を残し、閲覧側は落とす。
+// URLog が2件になる。再生側を残し、閲覧側は除外する。
 func browserViews(device rawlog.Device, events []*rawlog.Event, denyList *DenyList, mediaURLs map[string]struct{}) ([]Proposal, []URLCandidate, error) {
 	var (
 		proposals  []Proposal

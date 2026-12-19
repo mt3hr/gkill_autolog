@@ -42,7 +42,7 @@ func TestRecordAndIsWritten(t *testing.T) {
 }
 
 func TestRecordIsIdempotent(t *testing.T) {
-	// バッチが途中で失敗して再実行されても、同じ提案を二重に記録しない。
+	// バッチが途中で失敗して再実行されても、同じ書き込み候補を二重に記録しない。
 	l := openTestLedger(t)
 	ctx := context.Background()
 
@@ -90,8 +90,8 @@ func TestLoadWritten(t *testing.T) {
 
 func TestCoveredCountDetectsFragments(t *testing.T) {
 	// カーソルの引き戻しで確定済み区間を途中から読み直すと、
-	// イベントの部分集合から別 id の提案が再構成される。
-	// 元イベントがすべて記録済み (covered == total) なら断片とみなして弾けること。
+	// イベントの部分集合から別 id の書き込み候補が再構成される。
+	// 元イベントがすべて記録済み (covered == total) なら断片とみなして除外できること。
 	l := openTestLedger(t)
 	ctx := context.Background()
 
@@ -139,7 +139,7 @@ func TestCoveredCountDetectsFragments(t *testing.T) {
 }
 
 func TestLedgerPersistsAcrossReopen(t *testing.T) {
-	// 台帳はバッチをまたいで効かなければ意味がない。
+	// 書き込み履歴はバッチをまたいで働かなければ意味がない。
 	dir := t.TempDir()
 	path := filepath.Join(dir, "ledger.db")
 	ctx := context.Background()
@@ -171,7 +171,7 @@ func TestLedgerPersistsAcrossReopen(t *testing.T) {
 }
 
 func TestCoveredCount(t *testing.T) {
-	// 一部だけが書き込み済みの提案 (遅着イベントが確定済み区間を延ばした形) を
+	// 一部だけが書き込み済みの書き込み候補 (遅れて届いたイベントが確定済み区間を延ばした形) を
 	// 書き込み側が判別できるよう、件数がそのまま返ること。
 	l := openTestLedger(t)
 	ctx := context.Background()

@@ -43,9 +43,9 @@ func newImportCmd() *cobra.Command {
 		}
 
 		// 取り込みの多重起動を防ぐ。
-		// Kyou の ID は提案から決定的に導くので単純な二重登録にはならないが、
-		// 並行して走ると2つの実行が読む範囲・持ち越し・台帳スナップショットで
-		// ずれて別 ID の提案が組み上がりうるうえ、URLog のサーバ取得と
+		// Kyou の ID は書き込み候補から毎回同じ値になるように導くので単純な二重登録にはならないが、
+		// 並行して動くと2つの実行が読む範囲・持ち越し・書き込み履歴スナップショットで
+		// ずれて別 ID の書き込み候補が組み上がりうるうえ、URLog のサーバ取得と
 		// ログイン枠 (IP ごとに 15 分で 10 回) を二重に消費する。
 		// (午前4時のタスクと手動実行・同期スクリプトの重なりが現実に起きる)
 		lock, err := proclock.Acquire(filepath.Join(cfg.Home, "import.lock"))
@@ -77,8 +77,8 @@ func newImportCmd() *cobra.Command {
 			Dir:            cfg.InboxDir(),
 			AllowedDevices: cfg.AllowedDevices,
 			DefaultDevice:  cfg.Device,
-			// dry-run では Android の受け口のファイルを消さない。
-			// 生ログの取り込み自体は冪等なので消しても失われはしないが、
+			// dry-run では Android の受信フォルダのファイルを消さない。
+			// 生ログの取り込み自体は何度行っても結果が同じなので消しても失われはしないが、
 			// 「試しただけ」のつもりで手元のファイルが消えるのは意図に反する。
 			KeepFiles: dryRun,
 		}, logger)
@@ -100,8 +100,8 @@ func newImportCmd() *cobra.Command {
 		}
 		// 上限が処理済みの位置に届いていなければ、何もせずに終える。
 		// --until-now の取り込み（トレイ・同期スクリプト）でカーソルが「いま」近くまで
-		// 進んだ後に、既定の上限（直近の午前4時）で取り込むと、上限がカーソルより前に来る。
-		// そのまま流すと何も読まないのに、カーソルを上限まで巻き戻し、
+		// 進んだ後に、デフォルトの上限（直近の午前4時）で取り込むと、上限がカーソルより前に来る。
+		// そのまま実行すると何も読まないのに、カーソルを上限まで巻き戻し、
 		// 空の実行から作った持ち越しで前回の持ち越しを上書きしてしまう。
 		// --since を明示したときは、読み直す範囲を利用者が決めているので位置では止めない。
 		processed, hasProcessed, err := store.GetCursor(ctx, rawlog.CursorNormalize)
@@ -119,9 +119,9 @@ func newImportCmd() *cobra.Command {
 			fmt.Fprintln(out, i18n.M("IMPORT_BACKFILL", "from", rawlog.FormatTime(from)))
 		}
 
-		// 読む範囲をここで確定した印。Range の後に収集プロセスが挿入した
+		// 読む範囲をここで確定した位置。Range の後に収集プロセスが挿入した
 		// イベントは今回のバッチに入らないので、カーソルを進める前に
-		// この印より後の挿入を調べて取りこぼしを防ぐ (AdvanceCursorChecked)。
+		// この位置より後の挿入を調べて取りこぼしを防ぐ (AdvanceCursorChecked)。
 		rangedRowID, err := store.MaxRowID(ctx)
 		if err != nil {
 			return err
@@ -141,14 +141,14 @@ func newImportCmd() *cobra.Command {
 		}
 
 		// 前回から持ち越した区間を渡す。
-		// これが無いと、開始イベントが窓の外に出た時点で接続区間を作れなくなり、
-		// アプリ利用やメディア再生は窓の切れ目で細切れになる。
+		// これが無いと、開始イベントが処理範囲の外に出た時点で接続区間を作れなくなり、
+		// アプリ利用やメディア再生は処理範囲の境目で細切れになる。
 		openStates, err := store.LoadOpenStates(ctx)
 		if err != nil {
 			return err
 		}
 		// 前回までに記録した通知の内容を渡す。
-		// これが無いと、窓の切れ目をまたいだ同内容の再通知がすり抜ける。
+		// これが無いと、処理範囲の境目をまたいだ同内容の再通知が重複したまま残る。
 		notificationSeen, err := store.LoadNotificationSeen(ctx)
 		if err != nil {
 			return err
@@ -161,7 +161,7 @@ func newImportCmd() *cobra.Command {
 			OpenStates:           openStates,
 			NotificationSeen:     notificationSeen,
 			UsageTitle:           cfg.UsageTitle,
-			// 記録の値（既定のタイトル・通知の見出し）は取り込む時点の言語で書く。ID には混ぜない。
+			// 記録の値（デフォルトのタイトル・通知の見出し）は取り込む時点の言語で書く。ID には混ぜない。
 			Language: cfg.RecordLanguage(),
 		})
 		if err != nil {
@@ -175,7 +175,7 @@ func newImportCmd() *cobra.Command {
 		fmt.Fprintln(out, i18n.M("IMPORT_NOTIFICATION_DENYLIST", "count", notificationDenyList.Len(), "path", notificationDenyPath))
 		fmt.Fprintln(out)
 
-		// 中身を確かめたいときのために、提案をそのまま書き出せるようにしておく。
+		// 中身を確かめたいときのために、書き込み候補をそのまま書き出せるようにしておく。
 		if dumpDir != "" {
 			path := filepath.Join(dumpDir, proposalsFileName)
 			if err := writeJSONL(path, result.Proposals); err != nil {
@@ -220,13 +220,13 @@ func newImportCmd() *cobra.Command {
 		cursor := pullBackCursor(result.SafeCursor, result.Proposals, stats.FailedProposalIDs)
 
 		// まだ確定していない区間を次回へ渡す。
-		// カーソルの更新より先に保存する。ここで落ちても、次回は
+		// カーソルの更新より先に保存する。ここで異常終了しても、次回は
 		// 同じ範囲を読み直すだけで区間を失わない。
 		if err := store.SaveOpenStates(ctx, result.OpenStates); err != nil {
 			return err
 		}
 		// 通知の重複判定に使う記録も次回へ渡す。
-		// 判定の窓を過ぎたものは捨てる。残しても使わないので溜める意味がない。
+		// 判定の期間を過ぎたものは捨てる。残しても使わないので溜める意味がない。
 		// ただし基準は cutoff ではなくカーソルにする。カーソルより後の通知は
 		// 引き戻しで読み直されるので、その再判定に使う分まで捨てると
 		// 一度抑えた再通知が Kmemo として復活してしまう。
@@ -242,9 +242,9 @@ func newImportCmd() *cobra.Command {
 			fmt.Fprintln(out, "\n"+i18n.M("IMPORT_CURSOR_UNCHANGED"))
 			return nil
 		}
-		// カーソルの前進と合わせて、Range の後に挿入された遅着イベントの
+		// カーソルの前進と合わせて、Range の後に挿入された遅れて届いたイベントの
 		// 検査と、読み直した低水位マークの削除も1つのトランザクションで行う。
-		// 取り込みの最中に新しい遅着イベントがマークを更新していたら
+		// 取り込みの最中に新しい遅れて届いたイベントがマークを更新していたら
 		// 値が一致せず、消えずに次回へ引き継がれる。
 		if err := store.AdvanceCursorChecked(ctx, rawlog.CursorNormalize, cursor, rangedRowID, backfillMark); err != nil {
 			return err
@@ -255,10 +255,10 @@ func newImportCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "import",
-		Short: "生ログを整理してローカルの gkill へ取り込む",
-		Long: "生ログを Kyou へ変換し、この端末の gkill サーバへ直接書き込む。\n" +
+		Short: "収集したログを整理してローカルの gkill へ取り込む",
+		Long: "収集したログを Kyou へ変換し、この端末の gkill サーバへ直接書き込む。\n" +
 			"normalize と write を1回で行うため、中間ファイルを介さない。\n" +
-			"書き込みに成功した分だけ台帳へ記録し、処理カーソルを進める。\n" +
+			"書き込みに成功した分だけ書き込み履歴へ記録し、処理カーソルを進める。\n" +
 			"URL の取捨は閾値と $AUTOLOG_HOME/url_denylist.txt だけで決まる。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := runImport(cmd); err != nil {
@@ -272,24 +272,24 @@ func newImportCmd() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&screenshots, "screenshots", false,
-		"取り込みのあとに、スクリーンショットも同じ PC の gkill へ取り込む（運んで gkill_server idf で登録する）")
+		"取り込みのあとに、スクリーンショットも同じ PC の gkill へ取り込む（転送して gkill_server idf で登録する）")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "gkill を呼ばず、書き込む予定の内容だけを表示する")
 	cmd.Flags().BoolVar(&untilNow, "until-now", false,
-		"既定の午前4時ではなく、いまの2分手前までを処理する (結合窓を跨ぐ確定を防ぐための猶予)")
+		"デフォルトの午前4時ではなく、いまの2分手前までを処理する (結合の許容間隔の途中で確定するのを防ぐための猶予)")
 	cmd.Flags().StringVar(&logLevel, "log", "info", "ログレベル (debug, info, warn, error)")
-	cmd.Flags().StringVar(&cutoffFlag, "cutoff", "", "この時刻までを処理する (RFC3339)。既定は直近の午前4時")
-	cmd.Flags().StringVar(&sinceFlag, "since", "", "開始位置 (RFC3339)。既定は前回の処理カーソル")
-	cmd.Flags().StringVar(&dumpDir, "dump-proposals", "", "提案を jsonl として書き出すディレクトリ")
+	cmd.Flags().StringVar(&cutoffFlag, "cutoff", "", "この時刻までを処理する (RFC3339)。デフォルトは直近の午前4時")
+	cmd.Flags().StringVar(&sinceFlag, "since", "", "開始位置 (RFC3339)。デフォルトは前回の処理カーソル")
+	cmd.Flags().StringVar(&dumpDir, "dump-proposals", "", "書き込み候補を jsonl として書き出すディレクトリ")
 	return cmd
 }
 
 // newClientResolver は端末ごとの gkill 接続を返す関数を作る。
 //
-// 端末別ユーザー（<接頭辞>+<端末名>）へ書き分けるため、接続も端末ごとに要る。
+// 端末別ユーザー（<プレフィックス>+<端末名>）へ書き分けるため、接続も端末ごとに要る。
 // 実際に書き込む端末の分だけ遅延して作る。
 //
 // 接続を作った時点でログインまで済ませる。ログインの成否を最初の1件で確定させ、
-// 失敗を覚えておくことで、提案ごとにログインを繰り返さないようにする
+// 失敗を覚えておくことで、書き込み候補ごとにログインを繰り返さないようにする
 // （gkill のログイン試行は IP ごとに 15 分で 10 回まで）。
 func newClientResolver(ctx context.Context, cfg *config.Config, logger *slog.Logger) gkillclient.ClientResolver {
 	type entry struct {
@@ -334,7 +334,7 @@ func newClientResolver(ctx context.Context, cfg *config.Config, logger *slog.Log
 //
 // 接続系 (Wi-Fi・Bluetooth・充電) やウィンドウの結合は「次のイベント」を見て
 // 初めて判定される。直近ちょうどまで処理すると、切断・切替の直後が
-// 結合相手を待たずに確定しうる。最長のマージ窓 (1分) を確実に超える値にし、
+// 結合相手を待たずに確定しうる。最長の結合の許容間隔 (1分) を確実に超える値にし、
 // run_import.ps1 が自前で持つ 2 分と揃える。直近 2 分は次回にまわるだけで失われない。
 const untilNowCutoffLag = 2 * time.Minute
 
@@ -350,7 +350,7 @@ func resolveImportCutoff(flag string, untilNow bool) (time.Time, error) {
 }
 
 // cutoffNotAhead は、取り込みの上限が読み始める位置（または処理カーソル）より先に無いかを返す。
-// 真なら読む範囲が空で、カーソルを進めるどころか巻き戻してしまうので、取り込みを行わない。
+// true なら読む範囲が空で、カーソルを進めるどころか巻き戻してしまうので、取り込みを行わない。
 // 低水位マークで from がカーソルより前に下がっていても、上限がカーソルに届いていなければ止める
 // （マークの分は、上限がカーソルを越える次の取り込みが読み直す）。
 func cutoffNotAhead(cutoff time.Time, from time.Time, cursor time.Time, hasCursor bool) bool {
@@ -387,9 +387,9 @@ func pullBackCursor(safeCursor time.Time, proposals []normalize.Proposal, failed
 }
 
 // importScreenshots は撮りためたスクリーンショットを同じ PC の gkill へ取り込む。
-// gkill が読むフォルダ（インストーラーが整えた GKILL_LOCAL_SCREENSHOT_DIR。既定の利用者の rep
-// 「AutoScreenshot_<端末名>」が指す）へ mtime を撮影時刻のまま運び、gkill の既存の gkill_server idf で登録する。
-// 別の PC の gkill のときと、運び先を決めていないときは何もしない。
+// gkill が読むフォルダ（インストーラーが整えた GKILL_LOCAL_SCREENSHOT_DIR。デフォルトの利用者の rep
+// 「AutoScreenshot_<端末名>」が指す）へ mtime を撮影時刻のまま転送し、gkill の既存の gkill_server idf で登録する。
+// 別の PC の gkill のときと、転送先を決めていないときは何もしない。
 func importScreenshots(cmd *cobra.Command) error {
 	cfg, err := config.Load()
 	if err != nil {

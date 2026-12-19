@@ -11,7 +11,7 @@ const sysfsPowerSupply = "/sys/class/power_supply"
 
 // chargingFromSysfs は sysfs の電源情報から AC 接続の有無を返す。
 //
-// 2つ目の戻り値が false のときは判断できない。据え置き機のように
+// 2つ目の戻り値が false のときは判断できない。デスクトップ機のように
 // 電源の情報を持たない機械がこれに当たる。「ずっと充電中」という
 // TimeIs を作っても意味が無いので、記録しないほうを選ぶ。
 //

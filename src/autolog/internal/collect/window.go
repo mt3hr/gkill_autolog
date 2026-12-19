@@ -1,6 +1,6 @@
 package collect
 
-// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -12,12 +12,12 @@ import (
 
 const (
 	// windowSampleInterval は前面ウィンドウを見に行く間隔。
-	// 入力のたびにプロセス情報を取ると重いので、入力の有無だけをフックで拾い、
+	// 入力のたびにプロセス情報を取ると重いので、入力の有無だけをフックで検出し、
 	// ウィンドウの取得はこの間隔でまとめて行う。
 	windowSampleInterval = time.Second
 
 	// windowHeartbeatInterval は同じウィンドウを操作し続けているときに
-	// イベントを刻む間隔。normalize 側が最終入力時刻を復元できるだけの粒度があればよい。
+	// イベントを記録する間隔。normalize 側が最終入力時刻を復元できるだけの細かさがあればよい。
 	windowHeartbeatInterval = 30 * time.Second
 )
 

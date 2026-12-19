@@ -11,7 +11,7 @@ import java.io.File
  * 共有ストレージだけが接点になる。
  *
  * ここに SQLite は置かない。共有ストレージは FUSE で、
- * 複数プロセスから開くとファイルロックが期待どおりに効かない。
+ * 複数プロセスから開くとファイルロックが期待どおりに働かない。
  * 生ログは追記専用の JSONL として渡し、autolog が自分の raw.db へ取り込む。
  */
 object SharedStorage {
@@ -24,12 +24,12 @@ object SharedStorage {
     val eventsDir: File
         get() = File(root, "events")
 
-    /** スクリーンショットの置き場。gkill 側の同期スクリプトが AutoScreenshot へ運ぶ。 */
+    /** スクリーンショットの保存先。gkill 側の同期スクリプトが AutoScreenshot へ転送する。 */
     val screenshotsDir: File
         get() = File(root, "screenshots")
 
     /**
-     * 録った音声の置き場。gkill 側の同期スクリプトが AutoAudio へ運ぶ。
+     * 録った音声の保存先。gkill 側の同期スクリプトが AutoAudio へ転送する。
      *
      * スクリーンショットと同じく、日付で分けずフラットに置く。
      * dvnf move はディレクトリを渡すと移動先に入れ子で作ってしまう。
@@ -38,7 +38,7 @@ object SharedStorage {
         get() = File(root, "audio")
 
     /**
-     * GPX の置き場。gkill 側の同期スクリプトが GPSLogs へ運ぶ。
+     * GPX の保存先。gkill 側の同期スクリプトが GPSLogs へ転送する。
      *
      * 日別に YYYYMMDD.gpx を置く。この名前でないと gkill が日付で見つけられない
      * (gps_log_repository_gpx_dir_impl.go の findGPXFileByDate)。
@@ -47,15 +47,15 @@ object SharedStorage {
         get() = File(root, "gpslog")
 
     /**
-     * ロック解除時に撮った写真の置き場（背面）。
-     * gkill 側の同期スクリプトが TPULR へ運ぶ。
+     * ロック解除時に撮った写真の保存先（背面）。
+     * gkill 側の同期スクリプトが TPULR へ転送する。
      *
      * スクリーンショットと同じく、日付で分けずフラットに置く。
      */
     val tpulRearDir: File
         get() = resolveDir(KEY_TPUL_REAR_DIR, "tpulr")
 
-    /** ロック解除時に撮った写真の置き場（前面）。同期スクリプトが TPULF へ運ぶ。 */
+    /** ロック解除時に撮った写真の保存先（前面）。同期スクリプトが TPULF へ転送する。 */
     val tpulFrontDir: File
         get() = resolveDir(KEY_TPUL_FRONT_DIR, "tpulf")
 
@@ -64,9 +64,9 @@ object SharedStorage {
         get() = File(root, "config.env")
 
     /**
-     * 置き場を config.env から決める。書かれていなければ既定の名前を使う。
+     * 保存先を config.env から決める。書かれていなければデフォルトの名前を使う。
      *
-     * 置き場を決め打ちにしないのは、後から移すときにアプリを組み直さずに
+     * 保存先を決め打ちにしないのは、後から移すときにアプリを組み直さずに
      * 済ませるため。`/` で始まる値はそのまま使い、そうでなければ
      * 共有ルート（[root]）からの相対として解く。
      *
@@ -84,10 +84,10 @@ object SharedStorage {
      * config.env を `KEY=VALUE` の対として読む。読めなければ空を返す。
      *
      * 形式は autolog の `loadConfigFile` と揃える（`#` で始まる行と空行は飛ばし、
-     * 先頭の BOM は落とす）。知らない鍵は互いに無視するので、
-     * ここで読む鍵を足しても取り込み側には影響しない。
+     * 先頭の BOM は取り除く）。未対応のキーは互いに無視するので、
+     * ここで読むキーを足しても取り込み側には影響しない。
      *
-     * 呼ぶたびにファイルを読む。数行の小さなファイルなので控えは持たないが、
+     * 呼ぶたびにファイルを読む。数行の小さなファイルなのでキャッシュはしないが、
      * 繰り返しの中からは呼ばないこと。
      */
     fun readSharedConfig(): Map<String, String> {
@@ -104,10 +104,10 @@ object SharedStorage {
         }.getOrDefault(emptyMap())
     }
 
-    /** 背面の写真の置き場を指す config.env の鍵。 */
+    /** 背面の写真の保存先を指す config.env のキー。 */
     const val KEY_TPUL_REAR_DIR = "AUTOLOG_TPUL_REAR_DIR"
 
-    /** 前面の写真の置き場を指す config.env の鍵。 */
+    /** 前面の写真の保存先を指す config.env のキー。 */
     const val KEY_TPUL_FRONT_DIR = "AUTOLOG_TPUL_FRONT_DIR"
 
     /**

@@ -27,14 +27,14 @@ document.getElementById("save").addEventListener("click", async () => {
     return;
   }
 
-  // {endpoint, token} だけを書く。写し終えたインストーラーの revision は別のキーにあるので
-  // ここでは消えず、インストーラーが revision を上げるまで手の設定が保たれる。
+  // {endpoint, token} だけを書く。コピー済みのインストーラーの revision は別のキーにあるので
+  // ここでは消えず、インストーラーが revision を上げるまで手動の設定が保たれる。
   await chrome.storage.local.set({ [KEY_SETTINGS]: { endpoint, token } });
   showStatus(t("statusSaved"));
 });
 
-// インストーラーが書いた installed_settings.json を、写し終えた revision に関係なく写す。
-// 手で直した設定をインストーラーの設定へ戻したいときに使う。
+// インストーラーが書いた installed_settings.json を、コピー済みの revision に関係なくコピーする。
+// 手動で直した設定をインストーラーの設定へ戻したいときに使う。
 document.getElementById("reload-installed").addEventListener("click", async () => {
   const result = await applyInstalledSettings({ force: true });
   if (result !== "applied") {
@@ -54,6 +54,6 @@ function showStatus(text) {
   }, 2000);
 }
 
-// 開いた時点でもインストーラーの設定を（新しければ）写す。導入の直後に開くと、
-// Service Worker の次の心拍より先にトークンが欄へ入っている。
+// 開いた時点でもインストーラーの設定を（新しければ）コピーする。導入の直後に開くと、
+// Service Worker の次の定期処理より先にトークンが欄へ入っている。
 applyInstalledSettings().finally(load);

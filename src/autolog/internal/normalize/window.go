@@ -24,7 +24,7 @@ func (s windowSegment) duration() time.Duration {
 //
 // 判定はアプリ名だけで行う。ウィンドウタイトルは見ない。
 // タブやファイルを切り替えただけで区間が切れると、同じタイトルの TimeIs が
-// 延々と並び、1分未満の断片は MinWindowDuration で落ちて間に穴が空く。
+// 延々と並び、1分未満の断片は MinWindowDuration で除外されて間が空く。
 func (s windowSegment) sameWindow(other windowSegment) bool {
 	return s.title == other.title
 }
@@ -77,7 +77,7 @@ func windowSessions(device rawlog.Device, events []*rawlog.Event, opts Options) 
 	// 割り込みの最中に Cutoff が来た場合、直後に元のアプリへ戻れば前後を
 	// 結合すべきで、ここで確定させると取り込む間隔しだいで1本にも2本にもなる。
 	// アプリ利用・メディア再生の持ち越し（mergeIntervals）と同じ考え方だが、
-	// 窓のセッションは生の入力から組み直すので、区間ではなくカーソルを引き戻す。
+	// ウィンドウのセッションは記録された入力から組み直すので、区間ではなくカーソルを引き戻す。
 	for pendingFrom > 0 && opts.Cutoff.Sub(segments[pendingFrom-1].end) <= WindowMergeWindow {
 		pendingFrom--
 	}

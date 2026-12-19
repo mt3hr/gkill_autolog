@@ -2,7 +2,7 @@
 
 package shot
 
-// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"image"
@@ -27,7 +27,7 @@ func init() {
 	}
 }
 
-// linuxCapturer は linuxapi の撮影手段を shot の形へ写す。
+// linuxCapturer は linuxapi の撮影手段を shot の形に変換する。
 type linuxCapturer struct {
 	inner *linuxapi.Capturer
 }
@@ -35,8 +35,8 @@ type linuxCapturer struct {
 // Locked は画面がロックされているかを返す。
 //
 // collect が動いていれば SessionWatcher が状態を更新し続けているので、
-// D-Bus を叩かずに即答する。どの手段でも分からなければ
-// 「ロックされていない」として撮る（撮らない側に倒すと撮影が丸ごと止まる）。
+// D-Bus を呼ばずに即答する。どの手段でも分からなければ
+// 「ロックされていない」として撮る（撮らないことにすると撮影が丸ごと止まる）。
 func (c linuxCapturer) Locked() bool { return linuxapi.IsSessionLocked() }
 
 // Capture は全モニターを結合した1枚を返す。

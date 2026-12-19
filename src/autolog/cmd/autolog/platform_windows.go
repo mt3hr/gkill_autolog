@@ -29,13 +29,13 @@ func requestStop(home string) (bool, error) {
 	return winapi.SignalStopEvent(stopEventName(home))
 }
 
-// hideChildWindow は子プロセスのコンソールの窓を出さない。
+// hideChildWindow は子プロセスのコンソール画面を出さない。
 func hideChildWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 }
 
 // startDetached は子プロセスを起動して待たない。タスクのジョブから外して起動し、
-// 常駐（タスク）が止まっても道連れにしない（トレイから起動したインストーラーのため）。
+// 常駐（タスク）が止まっても一緒に止めない（トレイから起動したインストーラーのため）。
 // ジョブが外すことを許していなければ、そのまま起動し直す。
 func startDetached(path string, args ...string) error {
 	cmd := exec.Command(path, args...)

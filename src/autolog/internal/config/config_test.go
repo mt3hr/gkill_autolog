@@ -87,7 +87,7 @@ func TestLoadConfigFileIgnoresCommentsAndBlanks(t *testing.T) {
 	if settings["GKILL_USER"] != "user" {
 		t.Errorf("GKILL_USER = %q", settings["GKILL_USER"])
 	}
-	// 前後の空白は落とす。
+	// 前後の空白は取り除く。
 	if settings["GKILL_INSECURE"] != "true" {
 		t.Errorf("GKILL_INSECURE = %q", settings["GKILL_INSECURE"])
 	}
@@ -154,7 +154,7 @@ func TestScreenshotIntervalAcceptsBareSeconds(t *testing.T) {
 	}
 }
 
-// 範囲外の値と読めない値は、機械を使い潰さないよう丸める。
+// 範囲外の値と読めない値は、PC に負荷をかけすぎないよう丸める。
 func TestScreenshotIntervalIsClamped(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -185,7 +185,7 @@ func TestScreenshotIntervalIsClamped(t *testing.T) {
 	}
 }
 
-// GKILL_AUTH を書いていない（手で入れた）設定は、今までどおりほかのキーから入り方を導く。
+// GKILL_AUTH を書いていない（手動で入れた）設定は、今までどおりほかのキーからログイン方法を決める。
 func TestResolveAuthMode(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -195,8 +195,8 @@ func TestResolveAuthMode(t *testing.T) {
 		want     AuthMode
 		wantErr  bool
 	}{
-		{name: "書いていない・接頭辞とパスワードあり", prefix: "user_auto_", password: "abc", want: AuthAutoUsers},
-		{name: "書いていない・接頭辞だけ", prefix: "user_auto_", want: AuthPassword},
+		{name: "書いていない・プレフィックスとパスワードあり", prefix: "user_auto_", password: "abc", want: AuthAutoUsers},
+		{name: "書いていない・プレフィックスだけ", prefix: "user_auto_", want: AuthPassword},
 		{name: "書いていない・何も無い", want: AuthPassword},
 		{name: "local_session は読めない値", explicit: "local_session", wantErr: true},
 		{name: "大文字と空白", explicit: " Password ", want: AuthPassword},

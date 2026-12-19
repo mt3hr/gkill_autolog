@@ -62,7 +62,7 @@ func runNormalizeWith(t *testing.T, events []*rawlog.Event, opts Options) *Resul
 	return result
 }
 
-// proposalsBySource は指定した収集元の提案だけを返す。
+// proposalsBySource は指定した収集元の書き込み候補だけを返す。
 func proposalsBySource(result *Result, source string) []Proposal {
 	var filtered []Proposal
 	for _, p := range result.Proposals {
@@ -73,7 +73,7 @@ func proposalsBySource(result *Result, source string) []Proposal {
 	return filtered
 }
 
-// proposalsByKind は指定した収集元のうち、種類が一致する提案だけを返す。
+// proposalsByKind は指定した収集元のうち、種類が一致する書き込み候補だけを返す。
 func proposalsByKind(result *Result, source string, kind Kind) []Proposal {
 	var filtered []Proposal
 	for _, p := range proposalsBySource(result, source) {

@@ -2,10 +2,10 @@
 //
 // gkill の ADR-1004 と同じ分け方で、Inno Setup は画面と呼び出しだけを持ち、
 // 何をどの順でするかはここが持つ。
-//   - Detect: 画面の初期値を key=value で出す（今の config.env・手で入れた環境・同じ PC の gkill）
-//   - Apply: 画面で決めた値を受け取り、つなぐ→確かめる→止める→設定を書く→タスクを登録する→起動する
+//   - Detect: 画面の初期値を key=value で出す（今の config.env・手動で入れた環境・同じ PC の gkill）
+//   - Apply: 画面で決めた値を受け取り、接続する→確かめる→止める→設定を書く→タスクを登録する→起動する
 //
-// Apply は冪等にする。修復・更新・設定の変更でも同じ手順をもう一度通す。
+// Apply は何度実行しても同じ結果になるようにする。修復・更新・設定の変更でも同じ手順をもう一度通す。
 // 外へ出る操作（レジストリ・schtasks・gkill_server・gkill への接続）は System で差し替えられる。
 package setup
 
@@ -32,7 +32,7 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// 手で入れた環境（src/scripts/register_tasks.ps1）のタスク名。
+// 手動で入れた環境（src/scripts/register_tasks.ps1）のタスク名。
 const (
 	legacyCollectTask = "gkill_autolog_collect"
 	legacyImportTask  = "gkill_autolog_import"
@@ -64,8 +64,8 @@ var collectKeys = []struct {
 	{"collect_playback", config.EnvCollectPlayback},
 }
 
-// envOnlyKeys は手で入れた環境から引き継がないキー。
-// ホームと受け渡し場所は環境変数でしか効かず、インストール版はホームを --home で決める。
+// envOnlyKeys は手動で入れた環境から引き継がないキー。
+// ホームと受け渡し場所は環境変数でしか指定できず、インストール版はホームを --home で決める。
 var envOnlyKeys = []string{config.EnvHome, config.EnvSharedDir}
 
 // LocalGkill は同じ PC に入っている gkill。
@@ -93,7 +93,7 @@ type System struct {
 	// ProbeLocal は同じ PC の gkill の待ち受けを探す（localgkill.Probe）。
 	ProbeLocal func(ctx context.Context, candidates []localgkill.Endpoint) (localgkill.Endpoint, error)
 	// LinkLocal は管理者で入って端末別の利用者を整える（localgkill.LinkAsAdmin）。
-	// 管理者のパスワードを決め直したら2つ目を true で返す。
+	// 管理者のパスワードを再設定したら2つ目を true で返す。
 	LinkLocal      func(ctx context.Context, local LocalGkill, endpoint localgkill.Endpoint, login localgkill.AdminLogin, req localgkill.LinkRequest) (localgkill.LinkResult, bool, error)
 	CheckLogin     func(ctx context.Context, cfg *config.Config) error
 	Controller     func(prefix string) *autostart.Controller
@@ -104,15 +104,15 @@ type System struct {
 	Version        string
 }
 
-// legacyInstall は手で入れた環境。
+// legacyInstall は手動で入れた環境。
 type legacyInstall struct {
 	tasks   []string
 	envPath string
 	env     map[string]string
 }
 
-// findLegacy は手で登録した古いタスクと、そのタスクが読む autolog.env を探す。
-// 既定の接頭辞のときだけ探す（試験用の接頭辞で入れるときに、本番の手動のタスクへ触らない）。
+// findLegacy は手動で登録した古いタスクと、そのタスクが読む autolog.env を探す。
+// デフォルトのプレフィックスのときだけ探す（試験用のプレフィックスで入れるときに、本番の手動のタスクへ触らない）。
 func findLegacy(ctx context.Context, sys System, prefix string) (legacyInstall, error) {
 	var legacy legacyInstall
 	if prefix != autostart.DefaultPrefix || sys.QueryTask == nil {
@@ -174,7 +174,7 @@ func firstNonEmpty(values ...string) string {
 
 // Detect は画面の初期値を key=value で出す。
 //
-// 初期値は「今の config.env → 手で入れた環境の autolog.env → 同じ PC の gkill → 既定値」の順で決める。
+// 初期値は「今の config.env → 手動で入れた環境の autolog.env → 同じ PC の gkill → デフォルト値」の順で決める。
 // パスワードの sha256 そのものは出さない（あるかどうかだけ）。
 func Detect(ctx context.Context, sys System, home string, prefix string, w io.Writer) error {
 	current, err := config.ReadSettingsFile(filepath.Join(home, config.ConfigFileName))
@@ -197,7 +197,7 @@ func Detect(ctx context.Context, sys System, home string, prefix string, w io.Wr
 	out.put("legacy_tasks", strings.Join(legacy.tasks, ","))
 	out.put("legacy_env", legacy.envPath)
 	if legacyHome := legacy.env[config.EnvHome]; legacyHome != "" && !samePath(legacyHome, home) {
-		// 手で入れた環境が別の場所に記録を置いていた。引き継ぐと記録が2か所に分かれる。
+		// 手動で入れた環境が別の場所に記録を置いていた。引き継ぐと記録が2か所に分かれる。
 		out.put("legacy_home", legacyHome)
 	}
 	if sys.EnvOverrides != nil {
@@ -231,10 +231,10 @@ func Detect(ctx context.Context, sys System, home string, prefix string, w io.Wr
 		device = sys.DefaultDevice()
 	}
 	out.put("initial.device", device)
-	// 一度決めた端末名は変えさせない。Kyou の create_device やファイル名に刻まれていて、変えると記録が別の端末として分かれる。
+	// 一度決めた端末名は変えさせない。Kyou の create_device やファイル名に含まれていて、変えると記録が別の端末として分かれる。
 	out.put("initial.device_locked", strconv.FormatBool(deviceLocked))
 
-	// つなぐ先と取り込み先
+	// 接続先と取り込み先
 	target := initialTarget(merged, hasLocal, endpoint)
 	dest := initialDest(merged)
 	out.put("initial.target", target)
@@ -263,7 +263,7 @@ func Detect(ctx context.Context, sys System, home string, prefix string, w io.Wr
 	return out.err
 }
 
-// mergedSettings は手で入れた環境の値に、今の config.env を重ねる。
+// mergedSettings は手動で入れた環境の値に、今の config.env を重ねる。
 func mergedSettings(current map[string]string, legacy map[string]string) map[string]string {
 	merged := map[string]string{}
 	for key, value := range legacy {
@@ -278,7 +278,7 @@ func mergedSettings(current map[string]string, legacy map[string]string) map[str
 }
 
 // probeLocal は同じ PC の gkill の待ち受けを探す。今の設定が同じ PC を指していればそれを先に試す。
-// gkill の既定の待ち受けは 127.0.0.1:9999（gkill の server_config.DefaultListenAddress）。TLS の有無は gkill の設定による。
+// gkill のデフォルトの待ち受けは 127.0.0.1:9999（gkill の server_config.DefaultListenAddress）。TLS の有無は gkill の設定による。
 func probeLocal(ctx context.Context, sys System, merged map[string]string) (localgkill.Endpoint, error) {
 	var candidates []localgkill.Endpoint
 	if baseURL := merged[config.EnvGkillBaseURL]; baseURL != "" && isLoopbackURL(baseURL) {
@@ -294,7 +294,7 @@ func probeLocal(ctx context.Context, sys System, merged map[string]string) (loca
 	return sys.ProbeLocal(ctx, candidates)
 }
 
-// linkedBefore は、同じ PC の端末別の利用者を前に整えたか（接頭辞とパスワードを持っているか）を返す。
+// linkedBefore は、同じ PC の端末別の利用者を前に整えたか（プレフィックスとパスワードを持っているか）を返す。
 func linkedBefore(merged map[string]string) bool {
 	return merged[config.EnvAutoUserPrefix] != "" && merged[config.EnvAutoPasswordSHA256] != ""
 }
@@ -323,8 +323,8 @@ func isLoopbackURL(url string) bool {
 	return strings.Contains(lower, "://127.0.0.1") || strings.Contains(lower, "://localhost") || strings.Contains(lower, "://[::1]")
 }
 
-// initialDest は取り込み先の初期値。既定は端末別の専用利用者。
-// 今ある利用者へパスワードで書く形で入れていたなら、その形のまま（黙って切り替えない）。
+// initialDest は取り込み先の初期値。デフォルトは端末別の専用利用者。
+// 今ある利用者へパスワードで書く形で入れていたなら、その形のまま（何も知らせずに切り替えない）。
 func initialDest(merged map[string]string) string {
 	switch merged[config.EnvGkillAuth] {
 	case string(config.AuthAutoUsers):
@@ -351,14 +351,14 @@ func ingestPort(addr string) string {
 	return addr
 }
 
-// Apply は画面で決めた値で入れる（つなぐ→確かめる→止める→設定を書く→タスクを登録する→起動する）。
+// Apply は画面で決めた値で入れる（接続する→確かめる→止める→設定を書く→タスクを登録する→起動する）。
 // input はパスワードを含みうるので、コマンドラインではなくファイルで受け取り、読んだら消す。
 func Apply(ctx context.Context, sys System, home string, inputPath string, w io.Writer) error {
 	in, err := config.ReadSettingsFile(inputPath)
 	if err != nil {
 		return err
 	}
-	// 画面に出す誤りと案内は、インストーラーの言語（language。[Languages] の名前がそのまま言語コード）で出す。
+	// 画面に出すエラーと案内は、インストーラーの言語（language。[Languages] の名前がそのまま言語コード）で出す。
 	// 書く設定の言語は plan が決める（キーが無いときだけ書く）。
 	if lang := i18n.NormalizeLanguage(in["language"]); lang != "" {
 		i18n.SetLanguage(lang)
@@ -406,7 +406,7 @@ func Apply(ctx context.Context, sys System, home string, inputPath string, w io.
 		return err
 	}
 	if slices.Contains(legacy.tasks, legacyCollectTask) {
-		// 手で登録した常駐も止める。2つの常駐が同じ raw.db を扱うと記録が壊れる。
+		// 手動で登録した常駐も止める。2つの常駐が同じ raw.db を扱うと記録が正しく残らない。
 		sys.EndTask(ctx, legacyCollectTask)
 		if !waitFor(sys, func() bool { return sys.CollectRunning == nil || !sys.CollectRunning() }) {
 			return i18n.Error("SETUP_LEGACY_COLLECT_NOT_STOPPED", "task", legacyCollectTask)
@@ -426,7 +426,7 @@ func Apply(ctx context.Context, sys System, home string, inputPath string, w io.
 		fmt.Fprintf(w, "wrote: %s\n", path)
 	}
 
-	// 手で登録した古いタスクを消す。古い取り込みのタスクは新しいものと同じ名前なので、
+	// 手動で登録した古いタスクを消す。古い取り込みのタスクは新しいものと同じ名前なので、
 	// 登録（/F で置き換え）の前に、起動するもので見分けて消しておく。
 	for _, name := range legacy.tasks {
 		if err := sys.DeleteTask(ctx, name); err != nil {
@@ -452,7 +452,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 	set := map[string]string{}
 	var remove []string
 
-	// 手で入れた環境から引き継ぐ値（今の config.env に無いものだけ）。画面の値はこの後で上書きする。
+	// 手動で入れた環境から引き継ぐ値（今の config.env に無いものだけ）。画面の値はこの後で上書きする。
 	for key, value := range existing {
 		if _, ok := current[key]; !ok {
 			set[key] = value
@@ -469,7 +469,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 		set[config.EnvDevice] = device
 	}
 
-	// 表示と記録の言語。インストーラーの言語を、config.env（と手で入れた環境の autolog.env）にキーが
+	// 表示と記録の言語。インストーラーの言語を、config.env（と手動で入れた環境の autolog.env）にキーが
 	// 無いときだけ書く。キーがあれば（空＝OS に合わせる、も含めて）利用者の選択なので、再インストール・
 	// 修復・設定の変更で上書きしない。
 	if lang := i18n.NormalizeLanguage(in["language"]); lang != "" {
@@ -503,7 +503,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 		if err != nil || port < 1 || port > 65535 {
 			return nil, nil, i18n.Error("SETUP_PORT_INVALID", "value", strconv.Quote(value))
 		}
-		// 受け口は 127.0.0.1 にだけ開く（autolog-chrome-ext）。
+		// 受信サーバーは 127.0.0.1 だけで待ち受ける（autolog-chrome-ext）。
 		set[config.EnvIngestAddr] = "127.0.0.1:" + value
 	}
 	for _, c := range collectKeys {
@@ -547,14 +547,14 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 		}
 
 		if dest == DestExistingUser {
-			// スクリーンショットは運ばない（運び先の rep を足すには管理者が要り、今ある利用者の rep は利用者が決める）。
+			// スクリーンショットは転送しない（転送先の rep を足すには管理者が要り、今ある利用者の rep は利用者が決める）。
 			remove = append(remove, config.EnvGkillLocalScreenshotDir, config.EnvGkillMainUser)
 			delete(set, config.EnvGkillLocalScreenshotDir)
 			delete(set, config.EnvGkillMainUser)
 			return planExistingUser(in, existing, set, remove)
 		}
 
-		// 端末別の専用利用者（既定）。
+		// 端末別の専用利用者（デフォルト）。
 		password := existing[config.EnvAutoPasswordSHA256]
 		login := localgkill.AdminLogin{
 			User:           firstNonEmpty(strings.TrimSpace(in["admin_user"]), DefaultAdminUser),
@@ -574,7 +574,7 @@ func plan(ctx context.Context, sys System, in map[string]string, current map[str
 			Device:     firstNonEmpty(existing[config.EnvDevice], set[config.EnvDevice]),
 			MainUser:   mainUser,
 			UserPrefix: firstNonEmpty(strings.TrimSpace(in["auto_prefix"]), existing[config.EnvAutoUserPrefix]),
-			// パスワードが手元に無ければ決め直す（端末別の利用者のパスワードは autolog しか使わない）。
+			// パスワードが手元に無ければ再設定する（端末別の利用者のパスワードは autolog しか使わない）。
 			ResetPassword: password == "",
 		})
 		if reset {
@@ -745,7 +745,7 @@ func samePath(a string, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
-// kvWriter は key=value を1行ずつ書く。値の改行は空白にする（1行1項目の約束を壊さない）。
+// kvWriter は key=value を1行ずつ書く。値の改行は空白にする（1行1項目の形を崩さない）。
 type kvWriter struct {
 	w   io.Writer
 	err error

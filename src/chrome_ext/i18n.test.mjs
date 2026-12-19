@@ -1,7 +1,7 @@
 // 拡張の多言語化（_locales/*/messages.json と i18n.js）を検証する。
 //
 // chrome.i18n.getMessage は messages.json を読むスタブで再現する
-// （名前付きプレースホルダ $NAME$ → content の $1 → 置換文字列、の2段の置き換え）。
+// （名前付きプレースホルダ $NAME$ → content の $1 → 置換文字列、の2段階の置き換え）。
 //
 // 実行: npm run test_chrome_ext
 
@@ -111,11 +111,11 @@ test("プレースホルダの定義が en と同じで、文言が定義どお�
       const contents = (d) => Object.fromEntries(Object.entries(d).map(([n, v]) => [n.toLowerCase(), v.content]));
       assert.deepEqual(contents(defs), contents(enDefs), `${locale}: ${key} の placeholders`);
 
-      // 文言が参照する $NAME$ と定義が過不足なく一致する（落とすと子要素が画面から消える）。
+      // 文言が参照する $NAME$ と定義が過不足なく一致する（抜けると子要素が画面から消える）。
       const used = [...entry.message.matchAll(/\$([A-Za-z0-9_@]+)\$/g)].map((m) => m[1].toLowerCase()).sort();
       assert.deepEqual(used, Object.keys(contents(defs)).sort(), `${locale}: ${key} の $NAME$`);
 
-      // $NAME$ を除いた残りに $ があれば、置換の書き損じ（Chrome は $1 などを黙って消す）。
+      // $NAME$ を除いた残りに $ があれば、置換の書き損じ（Chrome は $1 などを何も知らせずに消す）。
       assert.doesNotMatch(entry.message.replace(/\$([A-Za-z0-9_@]+)\$/g, ""), /\$/, `${locale}: ${key}`);
     }
   }
@@ -150,14 +150,14 @@ test("options.html の data-i18n はすべて en にあり、子要素の数が�
   const en = loadMessages("en");
   const elements = [...html.matchAll(/<(\w+)\b[^>]*\sdata-i18n="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)];
   assert.ok(elements.length > 0);
-  // 正規表現が取りこぼした要素は検査を素通りするので、属性の数と突き合わせる。
+  // 正規表現が取りこぼした要素は検査されないので、属性の数と比べる。
   assert.equal(elements.length, (html.match(/\sdata-i18n="/g) ?? []).length);
   for (const [, , key, inner] of elements) {
     assert.ok(en[key], `options.html の ${key} が messages.json に無い`);
     const childCount = [...inner.matchAll(/<[a-z]+\b/gi)].length;
     assert.equal(childCount, Object.keys(en[key].placeholders ?? {}).length, `${key} の子要素の数`);
     // 子要素以外の文字は置かない（訳文で置き換わって消えるので、書いても無意味）。
-    assert.equal(inner.replace(/<(\w+)\b[^>]*>[\s\S]*?<\/\1>/g, "").trim(), "", `${key} に地の文がある`);
+    assert.equal(inner.replace(/<(\w+)\b[^>]*>[\s\S]*?<\/\1>/g, "").trim(), "", `${key} に子要素以外の文がある`);
   }
   for (const [, key] of html.matchAll(/data-i18n-placeholder="([^"]+)"/g)) {
     assert.ok(en[key], `options.html の ${key} が messages.json に無い`);
@@ -186,11 +186,11 @@ test("画面に出る文字列に日本語の直書きが残っていない（�
 
 // ---------------------------------------------------------------- 日本語は元の文言のまま
 
-test("ja の文言は多言語化する前の日本語と同じ", () => {
+test("ja の文言が決めたとおりに出る", () => {
   const get = makeGetMessage("ja");
   assert.equal(get("extDescription"), "閲覧したページと動画・音楽の再生を gkill_autolog へ送る。");
   assert.equal(get("optionsTitle"), "gkill autolog の設定");
-  assert.equal(get("optionsEndpointHint", ["autolog collect"]), "autolog collect が待ち受けているアドレス。既定のままでよい。");
+  assert.equal(get("optionsEndpointHint", ["autolog collect"]), "autolog collect が待ち受けているアドレス。デフォルトのままでよい。");
   assert.equal(
     get("optionsTokenHint", ["autolog collect", "ingest_token.txt"]),
     "autolog collect を初めて起動すると ingest_token.txt に生成される。その中身を貼り付ける。",
@@ -201,7 +201,7 @@ test("ja の文言は多言語化する前の日本語と同じ", () => {
 
 // ---------------------------------------------------------------- i18n.js
 
-test("splitWithChildren は目印の位置へ子要素を差し込み、使われない子要素は捨てる", () => {
+test("splitWithChildren は目印の位置へ子要素を埋め込み、使われない子要素は捨てる", () => {
   const a = { name: "a" };
   const b = { name: "b" };
   assert.deepEqual(splitWithChildren("x \u00011\u0001 y \u00010\u0001", [a, b]), ["x ", b, " y ", a]);
@@ -209,7 +209,7 @@ test("splitWithChildren は目印の位置へ子要素を差し込み、使わ�
   assert.deepEqual(splitWithChildren("plain", []), ["plain"]);
 });
 
-test("localizeElement は子要素を使い回して文言へ差し込む（参照が生きたまま）", () => {
+test("localizeElement は子要素を使い回して文言へ埋め込む（参照はそのまま使える）", () => {
   useLocale("en");
   const count = new FakeElement("span", { id: "queue-count" }, ["-"]);
   const queue = new FakeElement("div", { "data-i18n": "optionsQueue" }, [count]);

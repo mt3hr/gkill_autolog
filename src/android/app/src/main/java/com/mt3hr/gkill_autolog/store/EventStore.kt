@@ -8,7 +8,7 @@ import com.mt3hr.gkill_autolog.model.Event
 import org.json.JSONObject
 
 /**
- * 書き出し待ちイベントの置き場。
+ * 書き出し待ちイベントの保存先。
  *
  * 収集したイベントをここへ溜め、JsonlExporter が共有ストレージの
  * 受け渡し用 JSONL へ書き出す。設計上の「生ログ (raw.db)」は autolog 側に

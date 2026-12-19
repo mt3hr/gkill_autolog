@@ -9,7 +9,7 @@ import android.os.PowerManager
  *
  * スクリーンショットと音声の両方が同じ判定を要る。別々に書くと、
  * 片方だけ直したときに食い違う。位置情報の権限判定を
- * [LocationCollector.hasLocationPermission] へ寄せたのと同じ理由。
+ * [LocationCollector.hasLocationPermission] へまとめたのと同じ理由。
  */
 class ScreenState(context: Context) {
 

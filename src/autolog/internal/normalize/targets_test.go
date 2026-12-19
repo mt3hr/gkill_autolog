@@ -27,7 +27,7 @@ func TestDayWithSomeKindsMissing(t *testing.T) {
 	}
 	for _, source := range []string{SourceWindow, SourceBrowser, SourceMedia, SourceBluetooth, SourceCharge} {
 		if got := len(proposalsBySource(result, source)); got != 0 {
-			t.Errorf("%s = %d 件, want 0（来ていない種別から提案を作った）", source, got)
+			t.Errorf("%s = %d 件, want 0（来ていない種別から書き込み候補を作った）", source, got)
 		}
 	}
 	// 来ない種別を待ってカーソルが止まらない

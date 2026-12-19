@@ -1,4 +1,4 @@
-// 資料の機械検査。npm run verify_docs（npm test の先頭）で回る。
+// 資料の機械検査。npm run verify_docs（npm test の先頭）で実行される。
 //
 //   node src/tools/verify_docs.mjs          検査する
 //   node src/tools/verify_docs.mjs --list   実測メトリクスを出す
@@ -7,7 +7,7 @@
 // ADR とマニュアルの検査は移植していない（documents/adr/ もマニュアルも無く、
 // 実体の無い検査は空回りするため）。作るときに本体から checkADR を移植すること。
 //
-// 検査を変えたら、わざと壊して落ちることを手で確認する。この検査自身に単体テストは無い。
+// 検査を変えたら、わざと間違えて失敗することを手動で確認する。この検査自身に単体テストは無い。
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -49,7 +49,7 @@ const warnings = []
 const err = (message) => errors.push(message)
 const warn = (message) => warnings.push(message)
 
-// 走査から外すディレクトリ（生成物・依存・IDE）
+// 検査から外すディレクトリ（生成物・依存・IDE）
 const SKIP_DIRS = new Set([
   'node_modules', '.git', 'release', 'build', '.gradle', '.idea', '.kotlin', '.cxx',
 ])
@@ -87,8 +87,8 @@ function computeMetrics() {
 // ─────────────────────────────────────────────────────────────
 // 2. 件数アサーション
 //
-//   資料に数字を書いたらここへ足す。照合は素の部分文字列一致なので、
-//   語句が移った瞬間に赤くなる（それが狙い）。
+//   資料に数字を書いたらここへ足す。判定は単純な部分文字列の一致なので、
+//   語句が変わるとすぐ失敗する（それが狙い）。
 // ─────────────────────────────────────────────────────────────
 function buildCountAssertions(m) {
   const list = []
@@ -113,7 +113,7 @@ function checkCounts(m) {
 // 3. 検査対象の Markdown
 //
 //   **検査対象の資料ジャンルを増やすときは、必ずこの関数へ足すこと。**
-//   ここが唯一の入口なので、足し忘れるとリンク切れもゴーストファイル名も素通りする。
+//   ここが唯一の入口なので、足し忘れるとリンク切れも実在しないファイル名も見逃す。
 // ─────────────────────────────────────────────────────────────
 function docMarkdownFiles() {
   const out = []
@@ -163,7 +163,7 @@ function checkLinks() {
 //   ルート基準だけで解決すると軒並み未検出になるので、3つの基準で順に探す。
 // ─────────────────────────────────────────────────────────────
 const PATH_BASES = ['', 'src/autolog/', 'src/']
-// このリポジトリに実在しない外部のパス。gkill 本体のソースを名指しする箇所がある。
+// このリポジトリに実在しない外部のパス。gkill 本体のソースを名前を挙げる箇所がある。
 const EXTERNAL_PATH_PREFIXES = ['src/server/']
 
 function resolvesUnderAnyBase(token) {
@@ -194,12 +194,12 @@ function checkPaths() {
 // 6. 資料に載っているファイル名の実在
 //
 //   件数だけを検査していると「数は合っているのに一覧は古い」が通り抜ける。
-//   ASCII ツリーや表セルに書かれた素のファイル名を拾い、
-//   同名のファイルがリポジトリのどこにも無ければ落とす。
+//   ASCII ツリーや表セルに書かれたファイル名だけの記述を取り出し、
+//   同名のファイルがリポジトリのどこにも無ければ失敗させる。
 // ─────────────────────────────────────────────────────────────
 const DOC_FILENAME_EXTENSIONS = ['go', 'kt', 'js', 'mjs', 'ps1']
 const DOC_FILENAME_PLACEHOLDER = /^_|xxx|yyy|zzz/
-// このリポジトリに実在しないが、名指しする必要がある外部のファイル名。
+// このリポジトリに実在しないが、名前を挙げる必要がある外部のファイル名。
 // gkill 本体と Go 標準ライブラリのもの。増やすときは必ず理由を書くこと。
 const EXTERNAL_FILENAMES = new Set([
   'Node.js',                              // 「Node.js」の誤検出（js を拡張子に含めたため）
@@ -208,7 +208,7 @@ const EXTERNAL_FILENAMES = new Set([
   'gkill_server_api_rate_limit.go',       // gkill 本体。ログインの回数制限の出どころ
   'gps_log_repository_gpx_dir_impl.go',   // gkill 本体。GPX を取り込む側
   'error_codes.go',                       // gkill 本体。認証エラーコードの定義
-  'window.go',                            // 実在するが normalize 配下。下の basenames で拾われる
+  'window.go',                            // 実在するが normalize 配下。下の basenames で見つかる
 ])
 
 function collectRepositoryBasenames() {
@@ -278,7 +278,7 @@ function checkMermaid() {
 // 8. 索引への掲載漏れ
 //
 //   資料を足したのに documents/reverse/README.md から辿れないと、
-//   その資料は誰にも読まれないまま古びる。
+//   その資料は誰にも読まれないまま古くなる。
 // ─────────────────────────────────────────────────────────────
 function checkIndexCoverage() {
   const indexRel = 'documents/reverse/README.md'
@@ -296,7 +296,7 @@ function checkIndexCoverage() {
 // ─────────────────────────────────────────────────────────────
 const SKILLS_DIR = '.claude/skills'
 // LF 正規化後の実測 + 余裕。上限は「気付かせる装置」であって「許容量」ではない。
-// **当たったら上限を上げるのではなく、中身をスキルへ落とすこと。**
+// **当たったら上限を上げるのではなく、中身をスキルへ移すこと。**
 const AGENTS_MD_MAX_BYTES = 19000
 const CLAUDE_MD_MAX_LINES = 40
 const ENTRYPOINTS = ['.github/copilot-instructions.md', '.cursor/rules/autolog.mdc']
@@ -323,17 +323,17 @@ function checkAgentEntrypoints() {
   const claudeLines = claude.split('\n').length
   if (claudeLines > CLAUDE_MD_MAX_LINES) {
     err(`CLAUDE.md が ${claudeLines} 行（上限 ${CLAUDE_MD_MAX_LINES}）。` +
-      '規約の正本は AGENTS.md と .claude/skills/。CLAUDE.md は入口だけを持つこと')
+      'ルールの定義元は AGENTS.md と .claude/skills/。CLAUDE.md は案内だけを書くこと')
   }
 
-  // 他AIツールの入口は導線だけを持つ。規約本文の複製は必ずドリフトする
+  // 他AIツールの入口のファイルは案内だけを書く。ルール本文をコピーすると必ず食い違う
   for (const rel of ENTRYPOINTS) {
     if (!exists(rel)) { err(`AI 入口ファイルが無い: ${rel}`); continue }
     const pointer = normalizeLF(readText(rel))
     if (!pointer.includes('AGENTS.md')) err(`AI 入口が AGENTS.md を指していない: ${rel}`)
-    if (Buffer.byteLength(pointer, 'utf8') > 4096) err(`AI 入口が大きすぎる: ${rel}（導線だけにする）`)
+    if (Buffer.byteLength(pointer, 'utf8') > 4096) err(`AI 入口が大きすぎる: ${rel}（案内だけにする）`)
     if (/してはいけない|してはならない/.test(pointer)) {
-      err(`AI 入口に規約本文が書かれている: ${rel}（正本は AGENTS.md と .claude/skills/）`)
+      err(`AI 入口にルール本文が書かれている: ${rel}（定義元は AGENTS.md と .claude/skills/）`)
     }
   }
   const geminiRel = '.gemini/settings.json'
@@ -357,7 +357,7 @@ function checkSkills() {
   if (!names.length) {
     err(`規約スキルが1つも見つからない: ${SKILLS_DIR}/*/SKILL.md` +
       '（.gitignore が /.claude/* + !/.claude/skills/ になっているか確認。' +
-      'ディレクトリごと無視すると新しいクローンに存在せず、検査が静かにゼロ件になる）')
+      'ディレクトリごと無視すると新しいクローンに存在せず、検査対象がエラーも出ずに0件になる）')
     return
   }
   const agents = exists('AGENTS.md') ? normalizeLF(readText('AGENTS.md')) : ''
@@ -382,7 +382,7 @@ function checkSkills() {
     } else {
       const d = descLine[1]
       if (d.length < 80) err(`description が短すぎて発動精度が出ない: ${rel}（${d.length}字）`)
-      if (d.length > 1024) err(`description が長すぎる（常時コンテキストを食う）: ${rel}（${d.length}字）`)
+      if (d.length > 1024) err(`description が長すぎる（常にコンテキストを消費する）: ${rel}（${d.length}字）`)
       if (!/(src\/|\.claude\/|documents\/|package\.json|AGENTS\.md|CLAUDE\.md|\.(go|kt|js|mjs|ps1)\b)/.test(d)) {
         err(`description に発動の手がかり（パスやファイル名）が無い: ${rel}`)
       }
@@ -403,7 +403,7 @@ function checkSkills() {
 }
 
 // ソース内アンカーコメント（規約スキルへの参照）の実在検査。
-// コメント内の参照は checkLinks に載らないので、スキルの改名・削除で静かに古びる。
+// コメント内の参照は checkLinks に載らないので、スキルの改名・削除で気づかないうちに古くなる。
 function checkSkillAnchors() {
   const re = /\.claude\/skills\/[\w-]+\/SKILL\.md/g
   for (const p of listFilesRec('src', (f) => /\.(go|kt|js|mjs|ps1)$/.test(f))) {
@@ -417,14 +417,14 @@ function checkSkillAnchors() {
 }
 
 // .gitignore がスキルを追跡できる形になっているか。
-// 裸の `.claude/` へ戻してもローカルではファイルが残るので気づけず、
+// 単独の `.claude/` へ戻してもローカルではファイルが残るので気づけず、
 // 新しいクローンと CI でだけ「スキルが1本も無い」状態になる。
 function checkGitignoreSkills() {
   const rel = '.gitignore'
   if (!exists(rel)) { err('.gitignore が無い'); return }
   const lines = normalizeLF(readText(rel)).split('\n').map((l) => l.trim())
   if (lines.includes('.claude/') || lines.includes('/.claude') || lines.includes('.claude')) {
-    err('.gitignore に裸の `.claude/` 行がある。' +
+    err('.gitignore に単独の `.claude/` 行がある。' +
       'git はネガティブパターンで親ディレクトリの除外を打ち消せないので、' +
       '`/.claude/*` と `!/.claude/skills/` の2行組にすること')
   }

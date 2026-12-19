@@ -7,11 +7,11 @@ import android.util.Log
 import com.mt3hr.gkill_autolog.export.JsonlExporter
 
 /**
- * 外から書き出しをさせるための受け口。
+ * 外部から書き出しをさせるための入口。
  *
- * Termux の取り込みスクリプトが取り込みの直前にこれを叩く。
+ * Termux の取り込みスクリプトが取り込みの直前にこれを呼ぶ。
  * 収集した記録はアプリ内の DB に溜まっていて、書き出すまで
- * /sdcard/gkill_autolog/events には出てこない。叩かないと
+ * /sdcard/gkill_autolog/events には出てこない。呼ばないと
  * 「取り込んだが直近の分が入っていない」状態になる。
  *
  *   am broadcast --user 0 -f 0x20 -n com.mt3hr.gkill_autolog/.ExportReceiver
@@ -46,7 +46,7 @@ class ExportReceiver : BroadcastReceiver() {
                 )
                 Log.i(TAG, message)
             } catch (e: Exception) {
-                // 全ファイルアクセスの許可が落ちているときにここへ来る。
+                // 全ファイルアクセスの許可が無いときにここへ来る。
                 Log.e(TAG, "書き出しに失敗した", e)
             } finally {
                 pending.setResult(code, message, null)
@@ -56,7 +56,7 @@ class ExportReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        // ログタグは他の書き出し系と同じ Autolog 接頭辞で揃える (logcat でまとめて絞るため)。
+        // ログタグは他の書き出し系と同じ Autolog プレフィックスで揃える (logcat でまとめて絞るため)。
         private const val TAG = "AutologExport"
 
         /** 書き出せなかったときの結果コード。成功時は書き出した件数を返す。 */

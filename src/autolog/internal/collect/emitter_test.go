@@ -12,8 +12,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// lockStore は import のトランザクションに相当する書き込みロックを別接続で握る。
-// 返す関数で手放す。
+// lockStore は import のトランザクションに相当する書き込みロックを別接続で取る。
+// 返す関数で解放する。
 func lockStore(t *testing.T, path string) func() {
 	t.Helper()
 	locker, err := sql.Open("sqlite", "file:"+path)
@@ -42,11 +42,11 @@ func lockStore(t *testing.T, path string) func() {
 }
 
 func TestFinalFlushDoesNotWaitFullBusyTimeoutWhileLocked(t *testing.T) {
-	// コンソールのクローズやログオフでは Windows が既定5秒でプロセスを殺す。
-	// import のトランザクションが raw.db を掴んでいるとき、停止時の書き出しが
+	// コンソールのクローズやログオフでは Windows がデフォルトの5秒でプロセスを強制終了する。
+	// import のトランザクションが raw.db をロックしているとき、停止時の書き出しが
 	// 通常のロック待ち (10秒) を待ち続けると、その前にプロセスごと消える。
 	// modernc のドライバは busy_timeout の待ちの間 ctx を見ない (実測) ため、
-	// 期限は短い busy_timeout の接続で付けている。それが効いていることを確かめる。
+	// 期限は短い busy_timeout の接続で付けている。それが働いていることを確かめる。
 	path := filepath.Join(t.TempDir(), "raw.db")
 	store, err := rawlog.OpenStore(path)
 	if err != nil {

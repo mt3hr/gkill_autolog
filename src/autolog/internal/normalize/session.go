@@ -7,7 +7,7 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// DefaultUsageTitle は端末利用 TimeIs の既定のタイトルを lang で返す（ja なら「端末利用」）。
+// DefaultUsageTitle は端末利用 TimeIs のデフォルトのタイトルを lang で返す（ja なら「端末利用」）。
 //
 // 端末ごとに変えたい場合は Options.UsageTitle（設定では AUTOLOG_USAGE_TITLE）で上書きする。
 // タイトルは記録の値なので書く時点の言語で決まり、ID（makeID）には混ぜない。

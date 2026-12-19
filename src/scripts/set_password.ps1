@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_gkill_api.ps1')
 
-# param の既定値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
+# param のデフォルト値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
 # param ブロック内の $PSScriptRoot が空になるため（タスクスケジューラがこの起動方法）。
 if (-not $EnvFile) { $EnvFile = Join-Path $PSScriptRoot 'autolog.env' }
 

@@ -1,19 +1,19 @@
-// Package ledger は gkill へ書き込み済みの提案を記録する。
+// Package ledger は gkill へ書き込み済みの書き込み候補を記録する。
 //
-// Kyou の id は提案から決定的に導く (gkillclient.kyouIDFor) ため、同じ提案の
-// 再送は gkill 側では「最新版で上書き」になり増えない。それでも台帳は要る。
+// Kyou の id は書き込み候補から毎回同じ値になるように導く (gkillclient.kyouIDFor) ため、同じ書き込み候補の
+// 再送は gkill 側では「最新版で上書き」になり増えない。それでも書き込み履歴は要る。
 // 送信そのものを省くことで URLog のサーバ側フェッチやログイン枠を浪費しないため、
-// そしてカーソルの引き戻しで**別の id** の提案が再構成される断片 (後述) を
-// 弾くためで、冪等性は「決定的 id」と「台帳」の二段構えになっている。
+// そしてカーソルの引き戻しで**別の id** の書き込み候補が再構成される断片 (後述) を
+// 除外するためで、二重書き込みを防ぐ仕組みは「毎回同じ値になる id」と「書き込み履歴」の2段階になっている。
 //
-// 提案 id だけでは足りない。カーソルの引き戻し（継続中セッションや書き込み失敗）で
+// 書き込み候補の id だけでは足りない。カーソルの引き戻し（継続中セッションや書き込み失敗）で
 // 確定済み区間のイベント列を途中から読み直すと、部分集合のイベントから
-// **別の id** を持つ提案が再構成されるため、id の突合だけでは素通りしてしまう。
-// そこで書き込んだ提案の元イベントも (kind, source, device, event_id) で記録し、
-// 「元イベントがすべて記録済み」の提案は既に書いた区間の断片とみなして弾く。
+// **別の id** を持つ書き込み候補が再構成されるため、id の比較だけでは見つけられない。
+// そこで書き込んだ書き込み候補の元イベントも (kind, source, device, event_id) で記録し、
+// 「元イベントがすべて記録済み」の書き込み候補は既に書いた区間の断片とみなして除外する。
 //
-// 一部だけが記録済みの提案（遅れて届いた生ログが確定済み区間を延ばした形）を
-// どう扱うかは収集元によって違うため、台帳は件数 (CoveredCount) を返すだけにし、
+// 一部だけが記録済みの書き込み候補（遅れて届いた生ログが確定済み区間を延ばした形）を
+// どう扱うかは収集元によって違うため、書き込み履歴は件数 (CoveredCount) を返すだけにし、
 // 判断は書き込み側 (gkillclient.Writer) に置く。
 //
 // 要件 §18 は「二重登録防止」を初期スコープ外としているが、
@@ -21,7 +21,7 @@
 // gkill 側へ問い合わせての重複検査は行わない。
 package ledger
 
-// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-pipeline/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -36,7 +36,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Ledger は書き込み済み台帳。
+// Ledger は書き込み履歴。
 type Ledger struct {
 	db *sql.DB
 }
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS written_event (
 );
 `
 
-// Open は台帳を開き、必要ならスキーマを作成する。
+// Open は書き込み履歴を開き、必要ならスキーマを作成する。
 func Open(path string) (*Ledger, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("failed to create directory for %s: %w", path, err)
@@ -76,7 +76,7 @@ func Open(path string) (*Ledger, error) {
 	return &Ledger{db: db}, nil
 }
 
-// Close は台帳を閉じる。
+// Close は書き込み履歴を閉じる。
 func (l *Ledger) Close() error {
 	return l.db.Close()
 }
@@ -95,8 +95,8 @@ func (l *Ledger) IsWritten(ctx context.Context, proposalID string) (bool, error)
 	return true, nil
 }
 
-// LoadWritten は書き込み済みの提案IDをまとめて返す。
-// 提案が多いときに1件ずつ問い合わせないで済むようにする。
+// LoadWritten は書き込み済みの書き込み候補の ID をまとめて返す。
+// 書き込み候補が多いときに1件ずつ問い合わせないで済むようにする。
 func (l *Ledger) LoadWritten(ctx context.Context) (map[string]struct{}, error) {
 	rows, err := l.db.QueryContext(ctx, `SELECT proposal_id FROM written`)
 	if err != nil {
@@ -121,11 +121,11 @@ func (l *Ledger) LoadWritten(ctx context.Context) (map[string]struct{}, error) {
 // Record は書き込み済みとして記録する。
 // 既に記録があれば何もしない。
 //
-// eventIDs は提案の元になった生ログのイベントID。
-// カーソルの引き戻しで同じイベントの部分集合から別 id の提案が再構成されたとき、
-// CoveredCount の判定 (gkillclient.Writer が行う) がこれを使って弾く。
-// 提案本体と同じトランザクションで記録し、
-// 「提案は載っているのに元イベントが載っていない」中途半端な状態を残さない。
+// eventIDs は書き込み候補の元になった生ログのイベントID。
+// カーソルの引き戻しで同じイベントの部分集合から別 id の書き込み候補が再構成されたとき、
+// CoveredCount の判定 (gkillclient.Writer が行う) がこれを使って除外する。
+// 書き込み候補本体と同じトランザクションで記録し、
+// 「書き込み候補は載っているのに元イベントが載っていない」中途半端な状態を残さない。
 func (l *Ledger) Record(ctx context.Context, proposalID, kind, source, device, kyouID string, eventIDs []string) error {
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -155,15 +155,15 @@ func (l *Ledger) Record(ctx context.Context, proposalID, kind, source, device, k
 	return nil
 }
 
-// CoveredCount は提案の元イベントのうち記録済みの件数と、重複を除いた総数を返す。
+// CoveredCount は書き込み候補の元イベントのうち記録済みの件数と、重複を除いた総数を返す。
 //
-// covered == total (total > 0) なら、この提案は既に書き込んだ区間を
+// covered == total (total > 0) なら、この書き込み候補は既に書き込んだ区間を
 // カーソルの引き戻しで読み直しただけの断片であり、書き込むと二重登録になる。
-// 0 < covered < total は「書き込み済みイベントと新しいイベントが混ざった提案」で、
+// 0 < covered < total は「書き込み済みイベントと新しいイベントが混ざった書き込み候補」で、
 // 遅れて届いた生ログが確定済みの区間を延ばしたときにできる。
 // これをどう扱うかは収集元によって違うので、判断は書き込み側 (gkillclient.Writer) が行う。
 //
-// 台帳を導入する前に書き込んだ分には元イベントの記録が無いので、
+// 書き込み履歴を使い始める前に書き込んだ分には元イベントの記録が無いので、
 // その範囲の断片は検出できない（一度書かれてしまうと以後は検出できる）。
 func (l *Ledger) CoveredCount(ctx context.Context, kind, source, device string, eventIDs []string) (covered int, total int, err error) {
 	unique := make([]string, 0, len(eventIDs))

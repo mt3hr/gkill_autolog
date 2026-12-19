@@ -7,7 +7,7 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// interval は windowSessions の結果を検証しやすい形に落とす。
+// interval は windowSessions の結果を検証しやすい形に変換する。
 type interval struct {
 	title string
 	start time.Duration
@@ -315,7 +315,7 @@ func TestWindowSessionUsesAppNameOnly(t *testing.T) {
 func TestWindowSessionIgnoresTitleChangesWithinSameApp(t *testing.T) {
 	// 同じアプリを触り続けている間は、タブやファイルを切り替えても区間を切らない。
 	// 切ってしまうと同じタイトルの TimeIs が延々と並び、
-	// 1分未満の断片は MinWindowDuration で落ちて間に穴が空く。
+	// 1分未満の断片は MinWindowDuration で除外されて間が空く。
 	intervals, _ := runWindow(t, []inputAt{
 		{at: 0, display: "Google Chrome", app: "chrome", title: "ホーム / X - Google Chrome"},
 		{at: 30 * sec, display: "Google Chrome", app: "chrome", title: "YouTube - Google Chrome"},

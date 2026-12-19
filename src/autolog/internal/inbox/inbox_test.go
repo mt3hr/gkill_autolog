@@ -85,7 +85,7 @@ func TestIngestReadsAndRemovesFiles(t *testing.T) {
 }
 
 // 同じイベントを二度取り込んでも増えないこと。
-// 削除の直前に落ちて同じファイルを読み直しても壊れない前提のもと。
+// 削除の直前に異常終了して同じファイルを読み直しても二重にならない前提のもと。
 func TestIngestIsIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Now().Truncate(time.Second)
@@ -105,7 +105,7 @@ func TestIngestIsIdempotent(t *testing.T) {
 		t.Fatalf("Range: %v", err)
 	}
 	if len(events) != 1 {
-		t.Errorf("件数 = %d, want 1 (重複は弾かれるはず)", len(events))
+		t.Errorf("件数 = %d, want 1 (重複は除外されるはず)", len(events))
 	}
 }
 
@@ -158,14 +158,14 @@ func TestIngestKeepsFileWithSkippedLines(t *testing.T) {
 		t.Fatalf("Ingest(2回目): %v", err)
 	}
 	if stats.Inserted != 1 || stats.Skipped != 0 {
-		t.Errorf("stats = %+v, want Inserted=1 Skipped=0 (取り込み済みの e1 は重複で弾かれる)", stats)
+		t.Errorf("stats = %+v, want Inserted=1 Skipped=0 (取り込み済みの e1 は重複で除外される)", stats)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("全行を受け付けたのにファイルが残っている")
 	}
 }
 
-// 壊れた行があっても他の行は取り込む。
+// 正しく読めない行があっても他の行は取り込む。
 func TestIngestSkipsBrokenLines(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Now().Truncate(time.Second)
@@ -242,15 +242,15 @@ func paddedEventLine(t *testing.T, eventID string, at time.Time, length int) str
 	return prefix + strings.Repeat("a", pad) + suffix
 }
 
-// maxLineBytes を超える行があるファイルは壊れたものとして丸ごと残し、他のファイルは取り込む。
+// maxLineBytes を超える行があるファイルは不正なものとしてそのまま残し、他のファイルは取り込む。
 // 境界: 行の中身は改行を上限内に収める必要があるため maxLineBytes-1 バイトまで読める。
 // maxLineBytes バイトに達すると改行がバッファに入らず読み取りが失敗する。
-// 壊れたファイルを消すと生ログが恒久に失われるので、残ることも確かめる。
+// 不正なファイルを消すと生ログが恒久に失われるので、残ることも確かめる。
 func TestIngestSkipsFileWithTooLongLine(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Now().Truncate(time.Second)
 
-	// 名前順に取り込むので、壊れたファイルを先頭に置いて後続へ進むことを確かめる。
+	// 名前順に取り込むので、不正なファイルを先頭に置いて後続へ進むことを確かめる。
 	tooLongPath := writeInboxFile(t, dir, "1-toolong.jsonl",
 		paddedEventLine(t, "e-long", at, maxLineBytes))
 	writeInboxFile(t, dir, "2-limit.jsonl",
@@ -264,12 +264,12 @@ func TestIngestSkipsFileWithTooLongLine(t *testing.T) {
 		t.Fatalf("Ingest: %v", err)
 	}
 
-	// 壊れたファイルは Files に数えず、後続の2ファイルは取り込む。
+	// 不正なファイルは Files に数えず、後続の2ファイルは取り込む。
 	if stats.Files != 2 || stats.Inserted != 2 || stats.Skipped != 0 {
 		t.Errorf("stats = %+v, want Files=2 Inserted=2 Skipped=0", stats)
 	}
 	if _, err := os.Stat(tooLongPath); err != nil {
-		t.Error("壊れたファイルが消えた (生ログが失われる)")
+		t.Error("不正なファイルが消えた (生ログが失われる)")
 	}
 
 	// 上限ぎりぎりの行と通常の行が本当に入っていること。
@@ -285,7 +285,7 @@ func TestIngestSkipsFileWithTooLongLine(t *testing.T) {
 		t.Errorf("raw.db の中身 = %v, want e-limit と e-normal", got)
 	}
 
-	// 取り込めた2ファイルは消え、壊れた1ファイルだけが残る。
+	// 取り込めた2ファイルは消え、不正な1ファイルだけが残る。
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("ReadDir: %v", err)
@@ -296,8 +296,8 @@ func TestIngestSkipsFileWithTooLongLine(t *testing.T) {
 }
 
 // KeepFiles=true (取り込み内容の検証用) ではファイルを消さないこと。
-// raw.db への追記自体は行われるので、繰り返しても (device, event_id) の重複で弾かれ、
-// KeepFiles を外して回すとファイルだけが消える。
+// raw.db への追記自体は行われるので、繰り返しても (device, event_id) の重複で除外され、
+// KeepFiles を外して実行するとファイルだけが消える。
 func TestIngestKeepFilesPreservesFiles(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Now().Truncate(time.Second)
@@ -329,7 +329,7 @@ func TestIngestKeepFilesPreservesFiles(t *testing.T) {
 		t.Fatal("2回目の KeepFiles=true でファイルが消えた")
 	}
 
-	// KeepFiles を外すと、重複を弾いたうえでファイルが消える。
+	// KeepFiles を外すと、重複を除外したうえでファイルが消える。
 	opts.KeepFiles = false
 	stats, err = Ingest(context.Background(), store, opts, quietLogger())
 	if err != nil {

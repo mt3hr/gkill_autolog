@@ -7,12 +7,12 @@ import (
 	"io"
 	"strings"
 
-	// 撮影コマンドが吐く形式を読めるようにする。
+	// 撮影コマンドが出力する形式を読めるようにする。
 	_ "image/jpeg"
 	_ "image/png"
 )
 
-// captureOutputToken は撮影コマンドの引数のうち、出力先へ置き換える印。
+// captureOutputToken は撮影コマンドの引数のうち、出力先へ置き換えるプレースホルダ。
 const captureOutputToken = "{}"
 
 // buildCaptureArgs は撮影コマンドの引数を組み立てる。

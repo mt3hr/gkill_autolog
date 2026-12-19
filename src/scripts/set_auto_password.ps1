@@ -1,7 +1,7 @@
-﻿# 端末別ユーザー（<接頭辞><端末名>）共通のパスワードを設定する。
+﻿# 端末別ユーザー（<プレフィックス><端末名>）共通のパスワードを設定する。
 #
 # autolog import はこのパスワードで各ユーザーへログインし、
-# gkill の HTTP API を直接叩いて書き込む（MCP は経由しない）。
+# gkill の HTTP API を直接呼んで書き込む（MCP は経由しない）。
 #
 # setup_auto_users.ps1 で設定したものと同じ値を入れること。
 # パスワードは画面に出さず、ファイルにも平文では残さない。
@@ -15,13 +15,13 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_gkill_api.ps1')
 
-# param の既定値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
+# param のデフォルト値では解決しない。Windows PowerShell 5.1 は -File で起動されたとき
 # param ブロック内の $PSScriptRoot が空になるため（タスクスケジューラがこの起動方法）。
 if (-not $EnvFile) { $EnvFile = Join-Path $PSScriptRoot 'autolog.env' }
 
 # 設定ファイルは必ず UTF-8 として読む。
 # Get-Content に任せると 5.1 が Shift_JIS として読み、
-# 日本語コメントの直後の行が黙って読み落とされる。
+# 日本語コメントの直後の行がエラーも出ずに読み落とされる。
 $settings = Read-GkillEnvFile $EnvFile
 
 # 実環境変数 → autolog.env の順で見る (Go 側と同じ)。
@@ -49,7 +49,7 @@ if (-not (Test-GkillReachable $base)) {
 $hash = Read-GkillPasswordSha256 '端末別ユーザー共通のパスワード'
 
 # 入れる前に、そのパスワードで全ユーザーへログインできるか確かめる。
-# 間違ったまま保存すると、取り込みが静かに失敗し続ける。
+# 間違ったまま保存すると、取り込みが気づかれないまま失敗し続ける。
 Write-Host ''
 Write-Host '=== ログイン確認 ==='
 $failed = @()

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Français。キーの説明は values/strings.xml（既定 = 英語）にある。キーを足したら7ファイルに同時に足すこと。
+<!-- Français。キーの説明は values/strings.xml（デフォルト = 英語）にある。キーを足したら7ファイルに同時に足すこと。
      アポストロフィは \' と書く（そのままだと aapt2 がビルドを止める）。 -->
 <resources>
     <string name="service_channel_name">Collecte du journal d\'activité</string>

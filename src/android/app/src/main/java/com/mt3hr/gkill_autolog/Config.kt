@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.content.Context
 import android.os.Build
@@ -22,9 +22,9 @@ class Config(context: Context) {
      * この端末の名前。gkill の端末名と揃える。
      *
      * ファイル名（<端末>-<時刻>.jsonl や <端末>_<時刻>.webp）にそのまま入るので、
-     * 使えない文字はここで落とす。`_` も区切りと衝突するため使えない
+     * 使えない文字はここで取り除く。`_` も区切りと衝突するため使えない
      * （autolog 側の ValidateDeviceName と同じ規則）。
-     * 落とした結果が空になる入力は保存しない。
+     * 取り除いた結果が空になる入力は保存しない。
      */
     var device: String
         get() = preferences.getString(KEY_DEVICE, null)?.takeIf { it.isNotBlank() }
@@ -43,17 +43,17 @@ class Config(context: Context) {
      *
      * 「収集を停止」で false になり、通知の収集（NotificationListener は
      * システムにバインドされたまま残る）も端末の再起動後の自動開始も止まる。
-     * 「収集を開始」で true に戻る。既定は true（従来どおり再起動で再開する）。
+     * 「収集を開始」で true に戻る。デフォルトは true（従来どおり再起動で再開する）。
      */
     var collectionEnabled: Boolean
         get() = preferences.getBoolean(KEY_COLLECTION_ENABLED, true)
         set(value) = preferences.edit().putBoolean(KEY_COLLECTION_ENABLED, value).apply()
 
     /**
-     * 記録する種類。ここから下の6つは既定が true。
+     * 記録する種類。ここから下の6つはデフォルトが true。
      *
-     * 後から足した設定なので、既定を false にすると更新した時点で
-     * それまで記録できていたものが黙って止まる。
+     * 後から足した設定なので、デフォルトを false にすると更新した時点で
+     * それまで記録できていたものがエラーも出ずに止まる。
      *
      * **端末の利用 (ロック解除・画面消灯・収集の開始と終了) には切り替えを置かない。**
      * 取り込み側がこれを使って利用セッションの区間を組み立てており、
@@ -123,7 +123,7 @@ class Config(context: Context) {
     /**
      * Chrome の履歴を読む間隔（秒）。
      *
-     * su の起動と履歴DBのコピーを伴う重い処理なので、既定は長めにしてある。
+     * su の起動と履歴DBのコピーを伴う重い処理なので、デフォルトは長めにしてある。
      * 履歴は溜まってから読めるので、間隔を空けても取りこぼさない。
      */
     var chromeHistoryIntervalSeconds: Int
@@ -148,7 +148,7 @@ class Config(context: Context) {
      * Chrome の履歴をどこまで読んだか（Chrome の時刻表現）。
      *
      * メモリだけに持つと、アプリの更新や強制終了のたびに履歴DBを
-     * 先頭から読み直すことになる。処理カーソルなのでここへ永続化する。
+     * 先頭から読み直すことになる。処理カーソルなのでここへ保存する。
      */
     var chromeHistoryLastVisitTime: Long
         get() = preferences.getLong(KEY_CHROME_HISTORY_LAST_VISIT, 0L)
@@ -190,7 +190,7 @@ class Config(context: Context) {
 
     /**
      * 位置情報を記録するかどうか。
-     * 記録した点は日別の GPX になり、dvnf が GPSLogs へ運ぶ。
+     * 記録した点は日別の GPX になり、dvnf が GPSLogs へ転送する。
      */
     var recordLocation: Boolean
         get() = preferences.getBoolean(KEY_RECORD_LOCATION, false)
@@ -239,7 +239,7 @@ class Config(context: Context) {
      * 定期的に音声を録るかどうか。
      *
      * 録った音は共有ストレージへ置くだけで、生ログには入れない。
-     * gkill へ運ぶのは同期スクリプトと gkill_server idf の役目
+     * gkill へ転送するのは同期スクリプトと gkill_server idf の役目
      * (スクリーンショットや GPX と同じ扱い)。
      */
     var recordAudio: Boolean
@@ -263,7 +263,7 @@ class Config(context: Context) {
      *
      * **間隔を超えられない。** 超えると、次の区切りが来ても前の録音が
      * 終わっていない。ただしその判定にはもう一方の設定が要るので、
-     * ここでは単独の上下限だけを効かせる。両者の関係は
+     * ここでは単独の上下限だけを適用する。両者の関係は
      * [clampAudioDurationMinutes] を使って保存するときに見る。
      */
     var audioDurationMinutes: Int
@@ -273,13 +273,13 @@ class Config(context: Context) {
             .apply()
 
     /**
-     * 画面が消えている間とロック中も録るかどうか。既定は録る。
+     * 画面が消えている間とロック中も録るかどうか。デフォルトは録る。
      *
      * スクリーンショットは中身の無いロック画面を撮っても仕方がないので撮らないが、
      * 音は画面が消えていても記録すべき事実がある。
      *
      * なお、撮り逃した区切りをあとで録り直すことはしない。
-     * あとで録った音は別の時刻の音で、区切りの時刻を名乗らせられない。
+     * あとで録った音は別の時刻の音で、区切りの時刻を付けられない。
      */
     var recordAudioWhileScreenOff: Boolean
         get() = preferences.getBoolean(KEY_RECORD_AUDIO_WHILE_SCREEN_OFF, true)
@@ -288,18 +288,18 @@ class Config(context: Context) {
             .apply()
 
     /**
-     * 外部アプリ（Tasker など）からの手動録音の操作を受け付けるかどうか。**既定は受け付けない。**
+     * 外部アプリ（Tasker など）からの手動録音の操作を受け付けるかどうか。**デフォルトは受け付けない。**
      *
-     * 記録する種類の切り替えではなく、[RecordingReceiver] という**誰でも叩ける受け口**を
-     * 開けるかどうかの設定。既定でオンにすると、入れただけで他のアプリが
+     * 記録する種類の切り替えではなく、[RecordingReceiver] という**誰でも呼び出せる入口**を
+     * 開けるかどうかの設定。デフォルトでオンにすると、入れただけで他のアプリが
      * 録音を始められる経路になる。
      *
-     * 上の「記録する種類は既定を true にする」約束の対象ではない。あれは
-     * 今まで記録できていたものが更新で黙って止まるのを防ぐためのもので、
-     * 新しく開ける経路を既定で閉じておいても、止まるものは無い。
+     * 上の「記録する種類はデフォルトを true にする」約束の対象ではない。あれは
+     * 今まで記録できていたものが更新でエラーも出ずに止まるのを防ぐためのもので、
+     * 新しく開ける経路をデフォルトで閉じておいても、止まるものは無い。
      *
-     * オンにすると、定期録音がオフでも常駐がマイクを掴んでおく。
-     * 背景で届く命令からはマイクを掴めないため（[AutologService] の startForegroundCompat）。
+     * オンにすると、定期録音がオフでも常駐サービスがマイクを使用中にしておく。
+     * バックグラウンドで届く命令からはマイクを使い始められないため（[AutologService] の startForegroundCompat）。
      */
     var acceptExternalRecordingControl: Boolean
         get() = preferences.getBoolean(KEY_ACCEPT_EXTERNAL_RECORDING_CONTROL, false)
@@ -308,14 +308,14 @@ class Config(context: Context) {
             .apply()
 
     /**
-     * ロック解除のたびに背面・前面のカメラで写真を撮るかどうか。**既定はオフ。**
+     * ロック解除のたびに背面・前面のカメラで写真を撮るかどうか。**デフォルトはオフ。**
      *
      * 撮った写真は共有ストレージへ置くだけで、生ログには入れない。
-     * gkill へ運ぶのは同期スクリプトと gkill_server idf の役目
+     * gkill へ転送するのは同期スクリプトと gkill_server idf の役目
      * （スクリーンショットや録音と同じ扱い）。
      *
-     * 新しく開ける経路なので既定をオフにしてよい。
-     * 「記録する種類の既定は true」の約束は、更新で今までの記録が黙って
+     * 新しく開ける経路なのでデフォルトをオフにしてよい。
+     * 「記録する種類のデフォルトは true」の約束は、更新で今までの記録がエラーも出ずに
      * 止まるのを防ぐためのもので、これには当たらない。
      */
     var captureUnlockPhoto: Boolean
@@ -338,7 +338,7 @@ class Config(context: Context) {
      * **とりえる値は端末ごとに、さらに背面と前面でも違う。** そのため
      * 決め打ちの一覧は持たず、設定画面がカメラへ問い合わせた一覧から選ばせる。
      * 保存した大きさが端末の一覧から消えていたら、撮るのをやめるのではなく
-     * 最も近いものへ落とす（[com.mt3hr.gkill_autolog.collect.CameraCapture]）。
+     * 最も近いものを代わりに使う（[com.mt3hr.gkill_autolog.collect.CameraCapture]）。
      */
     var unlockPhotoRearSize: String
         get() = preferences.getString(KEY_UNLOCK_PHOTO_REAR_SIZE, "") ?: ""
@@ -352,7 +352,7 @@ class Config(context: Context) {
     /**
      * 続けてロック解除したときに、前の撮影から空ける最短の間隔（分）。
      *
-     * 既定の 0 は「毎回のロック解除で撮る」。1日に何十回も解除する端末で
+     * デフォルトの 0 は「毎回のロック解除で撮る」。1日に何十回も解除する端末で
      * 撮りすぎるときに空ける。間隔を空けたぶんの写真を後から撮り直すことはしない
      * （撮れなかった時刻の写真をでっち上げないため）。
      */
@@ -363,9 +363,9 @@ class Config(context: Context) {
             .apply()
 
     /**
-     * 最後に写真を撮れた時刻。最短間隔の判定に使う内部の控え。
+     * 最後に写真を撮れた時刻。最短間隔の判定に使う内部の値。
      *
-     * プロセスが死んでも失わないよう永続化する。メモリだけで持つと、
+     * プロセスが終了しても失わないよう端末に保存する。メモリだけで持つと、
      * 常駐が作り直されるたびに間隔が無かったことになる。
      */
     var unlockPhotoLastCapturedAt: Long
@@ -373,13 +373,13 @@ class Config(context: Context) {
         set(value) = preferences.edit().putLong(KEY_UNLOCK_PHOTO_LAST_CAPTURED_AT, value).apply()
 
     /**
-     * 外部アプリ（Tasker など）からの撮影の操作を受け付けるかどうか。**既定は受け付けない。**
+     * 外部アプリ（Tasker など）からの撮影の操作を受け付けるかどうか。**デフォルトは受け付けない。**
      *
-     * [PhotoReceiver] という誰でも叩ける受け口を開けるかどうかの設定で、
-     * [acceptExternalRecordingControl] と同じ理由で既定を閉じておく。
+     * [PhotoReceiver] という誰でも呼び出せる入口を開けるかどうかの設定で、
+     * [acceptExternalRecordingControl] と同じ理由でデフォルトはオフにしておく。
      *
-     * オンにすると、ロック解除時の撮影がオフでも常駐がカメラを掴んでおく。
-     * 背景で届く命令からはカメラを掴めないため（[AutologService] の startForegroundCompat）。
+     * オンにすると、ロック解除時の撮影がオフでも常駐サービスがカメラを使用中にしておく。
+     * バックグラウンドで届く命令からはカメラを使い始められないため（[AutologService] の startForegroundCompat）。
      */
     var acceptExternalPhotoControl: Boolean
         get() = preferences.getBoolean(KEY_ACCEPT_EXTERNAL_PHOTO_CONTROL, false)
@@ -391,10 +391,10 @@ class Config(context: Context) {
      * 端末名を config.env に合わせる。
      *
      * 端末名は autolog も使うので、二か所に持つと食い違う。
-     * 実際、2台目を入れたときにアプリ側の既定値が前の端末のままで、
+     * 実際、2台目を入れたときにアプリ側のデフォルト値が前の端末のままで、
      * 別の端末で集めたログが前の端末のものとして記録されかけた。
      *
-     * config.env は端末ごとに置くものなので、そちらを正とする。
+     * config.env は端末ごとに置くものなので、そちらの値を使う。
      * 書かれていなければ、これまでどおりアプリの設定を使う。
      */
     fun syncDeviceFromSharedConfig() {
@@ -444,7 +444,7 @@ class Config(context: Context) {
         private const val KEY_CHROME_HISTORY_INTERVAL = "chrome_history_interval_seconds"
         private const val KEY_EXPORT_INTERVAL = "export_interval_minutes"
 
-        /** 位置情報の記録間隔の既定値と上下限（秒）。 */
+        /** 位置情報の記録間隔のデフォルト値と上下限（秒）。 */
         const val DEFAULT_LOCATION_INTERVAL_SECONDS = 60
         const val MIN_LOCATION_INTERVAL_SECONDS = 10
         const val MAX_LOCATION_INTERVAL_SECONDS = 3600
@@ -453,7 +453,7 @@ class Config(context: Context) {
         fun clampLocationInterval(seconds: Int): Int =
             seconds.coerceIn(MIN_LOCATION_INTERVAL_SECONDS, MAX_LOCATION_INTERVAL_SECONDS)
 
-        /** 許容する位置情報の誤差の既定値と上下限（m）。 */
+        /** 許容する位置情報の誤差のデフォルト値と上下限（m）。 */
         const val DEFAULT_LOCATION_ACCURACY_METERS = 100
         const val MIN_LOCATION_ACCURACY_METERS = 5
         const val MAX_LOCATION_ACCURACY_METERS = 1000
@@ -462,7 +462,7 @@ class Config(context: Context) {
         fun clampLocationAccuracy(meters: Int): Int =
             meters.coerceIn(MIN_LOCATION_ACCURACY_METERS, MAX_LOCATION_ACCURACY_METERS)
 
-        /** スクリーンショットの撮影間隔の既定値と上下限（分）。 */
+        /** スクリーンショットの撮影間隔のデフォルト値と上下限（分）。 */
         const val DEFAULT_SCREENSHOT_INTERVAL_MINUTES = 60
         const val MIN_SCREENSHOT_INTERVAL_MINUTES = 1
         const val MAX_SCREENSHOT_INTERVAL_MINUTES = 1440
@@ -472,7 +472,7 @@ class Config(context: Context) {
             minutes.coerceIn(MIN_SCREENSHOT_INTERVAL_MINUTES, MAX_SCREENSHOT_INTERVAL_MINUTES)
 
         /**
-         * 録音間隔の既定値と上下限（分）。
+         * 録音間隔のデフォルト値と上下限（分）。
          * スクリーンショットの撮影間隔と同じ単位・同じ範囲にしてある。
          */
         const val DEFAULT_AUDIO_INTERVAL_MINUTES = 60
@@ -483,7 +483,7 @@ class Config(context: Context) {
         fun clampAudioIntervalMinutes(minutes: Int): Int =
             minutes.coerceIn(MIN_AUDIO_INTERVAL_MINUTES, MAX_AUDIO_INTERVAL_MINUTES)
 
-        /** 1回の録音の長さの既定値と上下限（分）。 */
+        /** 1回の録音の長さのデフォルト値と上下限（分）。 */
         const val DEFAULT_AUDIO_DURATION_MINUTES = 1
         const val MIN_AUDIO_DURATION_MINUTES = 1
         const val MAX_AUDIO_DURATION_MINUTES = 60
@@ -494,7 +494,7 @@ class Config(context: Context) {
          * **間隔より短くする。** 同じ長さにすると、次の区切りが来た時点で
          * まだ前の録音が終わっていない（開始の遅れと停止・書き出しのぶん）。
          * その区切りは飛ぶので、60分ごとに60分と入れると半分しか録れない。
-         * 上下限だけでは弾けないので、間隔を渡してもらってここで抑える。
+         * 上下限だけでは防げないので、間隔を渡してもらってここで抑える。
          */
         fun clampAudioDurationMinutes(minutes: Int, intervalMinutes: Int): Int {
             val interval = clampAudioIntervalMinutes(intervalMinutes)
@@ -507,9 +507,9 @@ class Config(context: Context) {
         }
 
         /**
-         * ロック解除時の撮影の最短間隔の既定値と上下限（分）。
+         * ロック解除時の撮影の最短間隔のデフォルト値と上下限（分）。
          *
-         * 既定の 0 は「毎回のロック解除で撮る」。上限はスクリーンショットや
+         * デフォルトの 0 は「毎回のロック解除で撮る」。上限はスクリーンショットや
          * 録音の間隔と揃えてある。
          */
         const val DEFAULT_UNLOCK_PHOTO_MIN_INTERVAL_MINUTES = 0
@@ -532,17 +532,17 @@ class Config(context: Context) {
         const val MIN_POLL_INTERVAL_SECONDS = 5
         const val MAX_POLL_INTERVAL_SECONDS = 3600
 
-        /** アプリ利用と再生を見に行く間隔の既定値（秒）。収集ループの周期と同じ。 */
+        /** アプリ利用と再生を見に行く間隔のデフォルト値（秒）。収集ループの周期と同じ。 */
         const val DEFAULT_POLL_INTERVAL_SECONDS = 5
 
-        /** Chrome の履歴を読む間隔の既定値（秒）。重い処理なので長めにしてある。 */
+        /** Chrome の履歴を読む間隔のデフォルト値（秒）。重い処理なので長めにしてある。 */
         const val DEFAULT_CHROME_HISTORY_INTERVAL_SECONDS = 60
 
         /** 見に行く間隔を扱える範囲へ丸める。 */
         fun clampPollInterval(seconds: Int): Int =
             seconds.coerceIn(MIN_POLL_INTERVAL_SECONDS, MAX_POLL_INTERVAL_SECONDS)
 
-        /** 書き出しの間隔の既定値と上下限（分）。 */
+        /** 書き出しの間隔のデフォルト値と上下限（分）。 */
         const val DEFAULT_EXPORT_INTERVAL_MINUTES = 60
         const val MIN_EXPORT_INTERVAL_MINUTES = 1
         const val MAX_EXPORT_INTERVAL_MINUTES = 1440
@@ -555,7 +555,7 @@ class Config(context: Context) {
         private const val KEY_CONFIG_DEVICE = "AUTOLOG_DEVICE"
 
         /**
-         * 端末名の既定値。
+         * 端末名のデフォルト値。
          *
          * gkill の端末名と揃えるのが本来なので config.env で決めるのが望ましい。
          * 決まっていないうちは機種名を使う。固定の名前は置かない
@@ -564,10 +564,10 @@ class Config(context: Context) {
         fun defaultDeviceName(): String = sanitizeDeviceName(Build.MODEL)
 
         /**
-         * 端末名として使えない文字を落とす。
+         * 端末名として使えない文字を取り除く。
          *
          * `_` と空白は <名前>_<端末>_<日付> の区切りと衝突する。
-         * パス区切りなどはファイル名に使えず、書き出しが静かに失敗し続ける。
+         * パス区切りなどはファイル名に使えず、書き出しが気づかれないまま失敗し続ける。
          */
         fun sanitizeDeviceName(name: String): String =
             name.filterNot {

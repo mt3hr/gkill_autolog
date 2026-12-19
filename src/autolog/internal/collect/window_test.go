@@ -30,7 +30,7 @@ func (h *fakeInputHook) Run(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		// 収集の停止に伴う終了。Events を閉じるかどうかは実装依存なので、
-		// 停止時の書き出しの検証が閉じる側の経路に流れないよう閉じない。
+		// 停止時の書き出しの検証が閉じる側の処理に進まないよう閉じない。
 	case <-h.stop:
 		// フックだけが先に終わった場合を再現する。
 		close(h.events)
@@ -128,7 +128,7 @@ func newTestWindowCollector(t *testing.T, foreground *fakeForeground) (*windowCo
 
 func TestWindowCollectorIgnoresTickWithoutInput(t *testing.T) {
 	// 入力が無ければ前面ウィンドウを見に行かない。
-	// マウス移動だけでは操作扱いにしない（要件 §6.2）ことの土台。
+	// マウス移動だけでは操作扱いにしない（要件 §6.2）ことの前提。
 	foreground := newFakeForeground(foregroundWindow{AppName: "app.exe", WindowTitle: "題名"})
 	c, _, emitter := newTestWindowCollector(t, foreground)
 
@@ -195,7 +195,7 @@ func TestWindowCollectorEmitsOnInput(t *testing.T) {
 
 func TestWindowCollectorEmitsLastInputOnStop(t *testing.T) {
 	// 停止時に、まだ書き出していない最後の入力を取りこぼさない。
-	// ここを落とすとログオフ直前の操作が丸ごと消える。
+	// ここを省くとログオフ直前の操作が丸ごと消える。
 	foreground := newFakeForeground(foregroundWindow{AppName: "app.exe", WindowTitle: "題名"})
 	c, hook, emitter := newTestWindowCollector(t, foreground)
 
@@ -211,12 +211,12 @@ func TestWindowCollectorEmitsLastInputOnStop(t *testing.T) {
 	}
 	sampled := foreground.callCount()
 
-	// 同じウィンドウのまま2回目の入力。心拍の間隔 (30秒) には届かないので
+	// 同じウィンドウのまま2回目の入力。記録する間隔 (30秒) には届かないので
 	// この時点では書き出されない。
 	hook.events <- testInputKind("key")
 	waitForCalls(t, foreground, sampled+1)
 	if mid := drainEmitter(emitter); len(mid) != 0 {
-		t.Fatalf("心拍の間隔前に %d 件記録した, want 0", len(mid))
+		t.Fatalf("記録する間隔より前に %d 件記録した, want 0", len(mid))
 	}
 
 	cancel()
@@ -262,7 +262,7 @@ func TestWindowCollectorEmitsBeforeSwitch(t *testing.T) {
 }
 
 func TestWindowCollectorStopsWhenHookCloses(t *testing.T) {
-	// フックが終わったら収集も終わる。フックだけ死んだまま気づかず
+	// フックが終わったら収集も終わる。フックだけ止まったまま気づかず
 	// 「入力が無い」ことになるのを防ぐ。
 	foreground := newFakeForeground(foregroundWindow{})
 	c, hook, _ := newTestWindowCollector(t, foreground)

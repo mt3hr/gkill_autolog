@@ -1,6 +1,6 @@
 package gkillclient
 
-// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-gkill-api/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -38,20 +38,20 @@ type WriteOptions struct {
 type WriteStats struct {
 	// Written は新しく書き込んだ件数。
 	Written int
-	// Skipped は台帳にあり既に書き込み済みだった件数。
+	// Skipped は書き込み履歴にあり既に書き込み済みだった件数。
 	Skipped int
 	// Overlapped は書き込み済みの区間と一部重なるため書き込まなかった件数。
 	// 遅れて届いた生ログが確定済みの区間を延ばしたときに起きる。
 	Overlapped int
 	// Failed は書き込みに失敗した件数。
 	Failed int
-	// FailedProposalIDs は書き込みに失敗した提案。次回の再処理範囲を決めるのに使う。
+	// FailedProposalIDs は書き込みに失敗した書き込み候補。次回の再処理範囲を決めるのに使う。
 	FailedProposalIDs []string
 	// TagsAdded は付与したタグの件数。
 	TagsAdded int
 }
 
-// Writer は提案を gkill の HTTP API で書き込む。
+// Writer は書き込み候補を gkill の HTTP API で書き込む。
 type Writer struct {
 	resolve ClientResolver
 	ledger  *ledger.Ledger
@@ -67,9 +67,9 @@ func NewWriter(resolve ClientResolver, ledgerDB *ledger.Ledger, logger *slog.Log
 	return &Writer{resolve: resolve, ledger: ledgerDB, logger: logger, opts: opts}
 }
 
-// WriteAll は提案をまとめて書き込む。
+// WriteAll は書き込み候補をまとめて書き込む。
 //
-// 1件の失敗で全体を止めない。失敗した分は台帳に記録しないので次回再処理される。
+// 1件の失敗で全体を止めない。失敗した分は書き込み履歴に記録しないので次回再処理される。
 func (w *Writer) WriteAll(ctx context.Context, proposals []normalize.Proposal) (*WriteStats, error) {
 	stats := &WriteStats{}
 
@@ -105,10 +105,10 @@ func (w *Writer) WriteAll(ctx context.Context, proposals []normalize.Proposal) (
 		// 接続系 (Wi-Fi・Bluetooth・充電) は対象にしない。観測の切れ目マーカーの
 		// セッションイベントを複数の区間が共有するので、一部重複が正常な形。
 		// URLog は元イベントが1つなので一部重複になりえず、Kmemo (通知) は
-		// 同じ通知の更新列が正当に重なるので、どちらも対象にしない。
+		// 同じ通知の更新の並びが重なるのは正しいので、どちらも対象にしない。
 		if covered > 0 && overlapProtected(proposal) {
 			stats.Overlapped++
-			w.logger.Warn("書き込み済みの区間と一部重なるため書き込まない (遅着イベントによる区間の延長)",
+			w.logger.Warn("書き込み済みの区間と一部重なるため書き込まない (遅れて届いたイベントによる区間の延長)",
 				"proposal_id", proposal.ID, "kind", proposal.Kind, "source", proposal.Source,
 				"covered", covered, "total", total,
 				"start", formatOptional(proposal.StartTime), "end", formatOptional(proposal.EndTime))
@@ -117,7 +117,7 @@ func (w *Writer) WriteAll(ctx context.Context, proposals []normalize.Proposal) (
 		if err := w.writeOne(ctx, proposal, stats); err != nil {
 			stats.Failed++
 			stats.FailedProposalIDs = append(stats.FailedProposalIDs, proposal.ID)
-			w.logger.Error("提案の書き込みに失敗した",
+			w.logger.Error("候補の書き込みに失敗した",
 				"proposal_id", proposal.ID, "kind", proposal.Kind, "source", proposal.Source, "error", err)
 			continue
 		}
@@ -126,7 +126,7 @@ func (w *Writer) WriteAll(ctx context.Context, proposals []normalize.Proposal) (
 	return stats, nil
 }
 
-// writeOne は1件の提案を書き込み、タグを付けて台帳へ記録する。
+// writeOne は1件の書き込み候補を書き込み、タグを付けて書き込み履歴へ記録する。
 func (w *Writer) writeOne(ctx context.Context, proposal normalize.Proposal, stats *WriteStats) error {
 	if w.opts.DryRun {
 		w.logger.Info("(dry-run) 書き込む予定",
@@ -158,7 +158,7 @@ func (w *Writer) writeOne(ctx context.Context, proposal normalize.Proposal, stat
 			RelatedTime: proposal.Time(),
 		})
 		if err != nil {
-			// タグが付かなくても本体は書けている。台帳へは記録して二重登録を防ぐ。
+			// タグが付かなくても本体は書けている。書き込み履歴へは記録して二重登録を防ぐ。
 			w.logger.Warn("タグを付けられなかった", "kyou_id", kyouID, "tag", tag, "error", err)
 			continue
 		}
@@ -169,7 +169,7 @@ func (w *Writer) writeOne(ctx context.Context, proposal normalize.Proposal, stat
 		string(proposal.Kind), proposal.Source, string(proposal.Device), kyouID, proposal.SourceEventIDs)
 }
 
-// add は提案の種類に応じて追加 API を呼ぶ。
+// add は書き込み候補の種類に応じて追加 API を呼ぶ。
 func (w *Writer) add(ctx context.Context, client *Client, proposal normalize.Proposal) (string, error) {
 	switch proposal.Kind {
 	case normalize.KindTimeIs:
@@ -213,18 +213,18 @@ func (w *Writer) add(ctx context.Context, client *Client, proposal normalize.Pro
 	}
 }
 
-// kyouIDFor は提案から Kyou の ID を決定的に導く。
+// kyouIDFor は書き込み候補から Kyou の ID を毎回同じ値になるように導く。
 //
 // gkill の各表は ID に一意制約が無い追記型で、読み出しは UPDATE_TIME の
 // 最新版を採用する (gkill 本体の LatestDataRepositoryAddress)。
 // 同じ id の再追加は「最新版で上書き」なので、書き込みは成功したのに
-// 応答を受け取れなかった・台帳への記録前に落ちた、という再試行でも
+// 応答を受け取れなかった・書き込み履歴への記録前に異常終了した、という再試行でも
 // 同じ Kyou がもう1つ増えることはない。
 func kyouIDFor(proposal normalize.Proposal) string {
 	return deterministicKyouID("kyou", proposal.ID)
 }
 
-// tagIDFor は提案とタグ名からタグ行の ID を決定的に導く。
+// tagIDFor は書き込み候補とタグ名からタグ行の ID を毎回同じ値になるように導く。
 // 再試行で同じタグが2行になるのを防ぐ。
 func tagIDFor(proposal normalize.Proposal, tag string) string {
 	return deterministicKyouID("tag:"+tag, proposal.ID)
@@ -248,16 +248,16 @@ func (w *Writer) describeUser(device rawlog.Device) string {
 //
 // 端末は Kyou 自身の create_device に入るのでタグにはしない。
 // MCP 経由だった頃は create_device が mcp 固定で端末が残らず、
-// 端末タグが唯一の識別手段だったが、HTTP API を直接叩くようになって不要になった。
+// 端末タグが唯一の識別手段だったが、HTTP API を直接呼ぶようになって不要になった。
 func tagsFor(proposal normalize.Proposal) []string {
 	return []string{proposal.Source}
 }
 
 // overlapProtected は「書き込み済みイベントとの一部重複」を二重登録の兆候として
-// 弾く対象かを返す。
+// 除外の対象かを返す。
 //
 // 対象は結合で区間が延びうる TimeIs (ウィンドウ・アプリ利用、メディア再生、端末利用)。
-// これらは確定済みの区間が遅着イベントと結合されて上位集合の提案になる経路があり、
+// これらは確定済みの区間が遅れて届いたイベントと結合されて上位集合の書き込み候補になる経路があり、
 // 書き込むと同じ時間帯の TimeIs が2本になる。
 func overlapProtected(proposal normalize.Proposal) bool {
 	if proposal.Kind != normalize.KindTimeIs {

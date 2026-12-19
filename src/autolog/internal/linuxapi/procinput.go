@@ -19,7 +19,7 @@ const devInputDir = "/dev/input"
 // 電源ボタン (Power Button) や Video Bus も EV_KEY を持ち、
 // KEY_POWER や KEY_SLEEP を数個だけ出す。これを入力デバイスとして開くと、
 // ふたを閉じただけ・電源ボタンに触れただけで「操作した」ことになり、
-// 使っていない時間にアプリ利用の TimeIs が生える。
+// 使っていない時間にアプリ利用の TimeIs が記録される。
 // 本物のキーボードは数十個のキーを持つので、数で切り分ける。
 const keyboardKeyThreshold = 10
 
@@ -61,7 +61,7 @@ func parseProcBusInputDevices(r io.Reader) []procInputDevice {
 	}
 
 	scanner := bufio.NewScanner(r)
-	// 機器によっては KEY のビットマスクが長い。既定の 64KB では足りることを
+	// 機器によっては KEY のビットマスクが長い。デフォルトの 64KB では足りることを
 	// 前提にせず、行の上限を広げておく。
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
@@ -117,7 +117,7 @@ func eventPathFromHandlers(handlers string) string {
 // 並べたもの。末尾の語がコード 0 から始まる。
 //
 // 1語のビット数は動いているカーネルの long の幅で決まる。桁数からは
-// 求められない（カーネルは %lx で書くので先頭の 0 が落ちる)。
+// 求められない（カーネルは %lx で書くので先頭の 0 が消える)。
 // 32bit のユーザー空間が 64bit のカーネルの上で動くこともあるので、
 // 自分のポインタ幅からも決められない。
 //

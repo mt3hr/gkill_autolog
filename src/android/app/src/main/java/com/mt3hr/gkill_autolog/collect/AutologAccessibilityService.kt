@@ -4,7 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * 前面アプリの把握を補う。
+ * 前面アプリの検出を補う。
  *
  * 主たる情報源は UsageStatsManager で、こちらは補助（要件 §8.2 の取得優先順位）。
  * 画面の中身は読み取らず、どのアプリが前面になったかだけを覚える。

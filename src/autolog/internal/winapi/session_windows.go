@@ -74,18 +74,18 @@ const (
 // セッション状態と電源状態の変化を受け取る。
 //
 // メッセージ専用ウィンドウ (HWND_MESSAGE) はブロードキャストを受け取れないため、
-// WM_POWERBROADCAST と WM_ENDSESSION を拾えるように通常のトップレベルウィンドウを使う。
+// WM_POWERBROADCAST と WM_ENDSESSION を受け取れるように通常のトップレベルウィンドウを使う。
 // ShowWindow を呼ばないので画面には出ない。
 type SessionWatcher struct {
 	events chan SessionEventKind
 
-	// OnEndSession が nil でなければ、終了の知らせ（WM_ENDSESSION）をイベントとして流す代わりに、
-	// 知らせを受けた窓のスレッドからこれを呼び、戻るまで知らせを返さない。
-	// GUI のプロセスは WM_ENDSESSION を返した後いつでも殺されるので、最後の書き出しはこの中で待つ。
+	// OnEndSession が nil でなければ、終了の通知（WM_ENDSESSION）をイベントとして送る代わりに、
+	// 通知を受けたウィンドウのスレッドからこれを呼び、戻るまで通知の処理を終えない。
+	// GUI のプロセスは WM_ENDSESSION を返した後いつでも強制終了されるので、最後の書き出しはこの中で待つ。
 	// kind はログオフかシャットダウン。どちらでもない終了（Restart Manager）では空。Run より前に設定すること。
 	OnEndSession func(kind SessionEventKind)
 
-	// Tray が nil でなければ、この窓にタスクトレイのアイコンを載せる。Run より前に設定すること。
+	// Tray が nil でなければ、このウィンドウにタスクトレイのアイコンを載せる。Run より前に設定すること。
 	Tray *TrayConfig
 }
 
@@ -94,7 +94,7 @@ func NewSessionWatcher() *SessionWatcher {
 	return &SessionWatcher{events: make(chan SessionEventKind, 32)}
 }
 
-// Events は検出したセッション変化を流すチャネル。Run の終了時に閉じる。
+// Events は検出したセッション変化を送るチャネル。Run の終了時に閉じる。
 func (w *SessionWatcher) Events() <-chan SessionEventKind {
 	return w.events
 }
@@ -113,7 +113,7 @@ func (w *SessionWatcher) Run(ctx context.Context) error {
 
 	instance, _, _ := procGetModuleHandleW.Call(0)
 
-	// アイコンは窓を作った後に用意する。窓を作っている最中に届くメッセージはトレイに触れない。
+	// アイコンはウィンドウを作った後に用意する。ウィンドウを作っている最中に届くメッセージはトレイに触れない。
 	var tray *trayIcon
 
 	wndProc := windows.NewCallback(func(hwnd uintptr, message uint32, wParam uintptr, lParam uintptr) uintptr {

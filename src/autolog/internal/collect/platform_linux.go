@@ -2,7 +2,7 @@
 
 package collect
 
-// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-windows-collect/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -31,9 +31,9 @@ func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger, 
 	// 画面付きのログインセッションでなければ収集しない。
 	//
 	// ここで collector_start / collector_stop だけを記録すると、
-	// 人が使っていない時間に「端末利用」の TimeIs が生える。
+	// 人が使っていない時間に「端末利用」の TimeIs が記録される。
 	// 収集できないことより、事実でない記録が作られることのほうが害が大きい。
-	// 呼び出し側 (cmd_collect.go) は Chrome の受け口と定期撮影を続ける。
+	// 呼び出し側 (cmd_collect.go) は Chrome 拡張の受信サーバーと定期撮影を続ける。
 	if !env.IsUserSession() {
 		return nil, fmt.Errorf(
 			"画面付きのログインセッションではないため操作ログを収集しない"+
@@ -93,7 +93,7 @@ func newPlatformCollectors(emitter *Emitter, opts Options, logger *slog.Logger, 
 //
 // **両方が揃ったときだけ起動する。** 入力だけあってウィンドウを取れないと、
 // アプリ名が空の入力イベントが溜まる。normalize の segmentTitle は
-// その場合ウィンドウタイトルへ落ちるので (internal/normalize/window.go)、
+// その場合ウィンドウタイトルを代わりに使うので (internal/normalize/window.go)、
 // 要件 §6.4 が禁じている「ウィンドウタイトルが TimeIs のタイトルになる」
 // 状態を量産してしまう。片方しか無いなら記録しないほうがよい。
 func newLinuxWindowInputs(opts LinuxOptions, env linuxapi.Environment, logger *slog.Logger) (*linuxapi.WindowSource, eventSource[linuxapi.InputKind], bool) {
@@ -155,7 +155,7 @@ func newLinuxInputHook(opts LinuxOptions, env linuxapi.Environment, logger *slog
 	return nil, fmt.Errorf("%s の値が正しくない: %q", "AUTOLOG_LINUX_INPUT_METHOD", opts.InputMethod)
 }
 
-// linuxForegroundWindow は linuxapi の前面ウィンドウを collect 側の型へ写す。
+// linuxForegroundWindow は linuxapi の前面ウィンドウを collect 側の型に変換する。
 func linuxForegroundWindow(source *linuxapi.WindowSource) foregroundWindowFunc {
 	return func() (foregroundWindow, bool, error) {
 		info, ok, err := source.Foreground()
@@ -172,11 +172,11 @@ func linuxForegroundWindow(source *linuxapi.WindowSource) foregroundWindowFunc {
 	}
 }
 
-// keepAlive は片方の収集が壊れても他を巻き添えにしない。
+// keepAlive は片方の収集が止まっても他の収集を止めない。
 //
-// errgroup は1つが non-nil を返すと group ごと畳む。Windows のコレクタは
+// errgroup は1つが non-nil を返すと group ごと終わる。Windows のコレクタは
 // 事実上返らないので問題にならなかったが、Linux では D-Bus の切断や
-// X の停止が普通に起きる。壊れた理由を残して ctx が終わるまで居座り、
+// X の停止が普通に起きる。止まった理由を記録して ctx が終わるまで待ち続け、
 // 残りの収集を続けさせる。
 func keepAlive(name string, logger *slog.Logger, fn collectorFunc) collectorFunc {
 	return func(ctx context.Context) error {
@@ -191,7 +191,7 @@ func keepAlive(name string, logger *slog.Logger, fn collectorFunc) collectorFunc
 // newLinuxProbes は接続状態の観測関数を用意する。
 //
 // 2つ目の戻り値が false のときは3つとも手段が無く、接続の収集をする意味が無い。
-// 手段の無い種別は「常に取得失敗」を返す静かな関数に差し替える。
+// 手段の無い種別は「常に取得失敗」だけを返す関数に差し替える。
 // 共通側 (netpower.go) は失敗した種別を何もしないだけなので、
 // 15秒ごとに警告が出続けることがなくなる。
 func newLinuxProbes(opts LinuxOptions, targets Targets, logger *slog.Logger) (netPowerProbes, bool) {
@@ -259,7 +259,7 @@ func (s *linuxProbeState) pollSSID(wifi *linuxapi.WifiSource) (string, bool) {
 		return "", false
 	case err != nil:
 		// 接続中で SSID だけ読めない場合もここに来る。
-		// 「つながっていない」として扱うと偽の切断イベントが残るので、
+		// 「つながっていない」として扱うと実際には無い切断イベントが残るので、
 		// 状態が分からないものとして返す。
 		s.logger.Warn("SSIDを取得できなかった", "error", err)
 		return "", false

@@ -107,7 +107,7 @@ func TestRecoverFallsBackToSessionStart(t *testing.T) {
 }
 
 func TestRecoverSkipsClosedSession(t *testing.T) {
-	// 直前が「終了側」なら何もしない。正常終了に偽の lock を足さない。
+	// 直前が「終了側」なら何もしない。正常終了に実際には無い lock を足さない。
 	for _, action := range []rawlog.SessionAction{
 		rawlog.SessionCollectorStop,
 		rawlog.SessionLock,

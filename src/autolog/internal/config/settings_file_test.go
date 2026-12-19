@@ -9,7 +9,7 @@ import (
 
 func TestUpdateSettingsFileKeepsUnknownLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ConfigFileName)
-	original := "\ufeff# 手で書いたコメント\r\nAUTOLOG_DEVICE=Laptop\r\nMY_OWN_KEY=keep\r\nGKILL_USER=old\r\nGKILL_USER=older\r\n\r\nAUTOLOG_COLLECT_WIFI=off\r\n"
+	original := "\ufeff# 手動で書いたコメント\r\nAUTOLOG_DEVICE=Laptop\r\nMY_OWN_KEY=keep\r\nGKILL_USER=old\r\nGKILL_USER=older\r\n\r\nAUTOLOG_COLLECT_WIFI=off\r\n"
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestUpdateSettingsFileKeepsUnknownLines(t *testing.T) {
 	if !strings.HasPrefix(got, "\ufeff") {
 		t.Error("BOM が無い")
 	}
-	want := "\ufeff# 手で書いたコメント\r\nAUTOLOG_DEVICE=Laptop\r\nMY_OWN_KEY=keep\r\nGKILL_USER=testuser\r\n\r\nGKILL_AUTH=auto_users\r\n"
+	want := "\ufeff# 手動で書いたコメント\r\nAUTOLOG_DEVICE=Laptop\r\nMY_OWN_KEY=keep\r\nGKILL_USER=testuser\r\n\r\nGKILL_AUTH=auto_users\r\n"
 	if got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}

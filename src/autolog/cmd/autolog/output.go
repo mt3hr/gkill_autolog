@@ -14,7 +14,7 @@ import (
 )
 
 // logOutput はロガーと最後のエラーの出力先。
-// 窓なしの exe（autologw.exe）をタスクから起動すると標準エラーが無いので、prepareOutput が
+// ウィンドウなしの exe（autologw.exe）をタスクから起動すると標準エラーが無いので、prepareOutput が
 // $AUTOLOG_HOME\logs\<サブコマンド>_YYYYMMDD.log へ向け直す。
 var logOutput io.Writer = os.Stderr
 
@@ -72,7 +72,7 @@ func (d *dailyLog) Write(p []byte) (int, error) {
 		}
 		file, err := d.open()
 		if err != nil {
-			// 書けなくても本体は止めない（ログのために収集を落とさない）。
+			// 書けなくても本体は止めない（ログが原因で収集を止めない）。
 			return len(p), nil
 		}
 		d.file, d.day = file, day

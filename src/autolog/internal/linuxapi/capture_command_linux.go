@@ -32,7 +32,7 @@ var screenshotCommandCandidates = [][]string{
 // commandCapturer は外部コマンドに撮らせる。
 //
 // Wayland にはクライアントから画面を読む標準の手段が無いので、
-// 合成器ごとの道具に任せる。
+// コンポジターごとのコマンドに任せる。
 type commandCapturer struct {
 	argv []string
 }
@@ -62,7 +62,7 @@ func (c *commandCapturer) Close() error { return nil }
 // Capture はコマンドに撮らせて画像を読む。
 func (c *commandCapturer) Capture() (*image.RGBA, error) {
 	// 中間ファイルは一時ディレクトリへ作る。
-	// スクリーンショットの置き場へ作ると gkill の IDF 走査に拾われる。
+	// スクリーンショットの保存先へ作ると gkill の IDF のスキャンで取り込まれる。
 	file, err := os.CreateTemp("", "autolog-shot-*.png")
 	if err != nil {
 		return nil, fmt.Errorf("撮影の一時ファイルを作れない: %w", err)

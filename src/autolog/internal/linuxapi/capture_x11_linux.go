@@ -9,7 +9,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
-// x11ReplyHeaderSize は応答の固定部分。帯の大きさを決めるときに差し引く。
+// x11ReplyHeaderSize は応答の固定部分。横長の領域の大きさを決めるときに差し引く。
 const x11ReplyHeaderSize = 32
 
 // x11Capturer は X11 の画面を1枚に撮る。
@@ -37,7 +37,7 @@ func (c *x11Capturer) Close() error {
 
 // Capture は全モニターを結合した1枚を返す（要件 §10）。
 //
-// root ウィンドウは Xinerama / RandR の環境で全モニターを覆っているので、
+// root ウィンドウは Xinerama / RandR の環境で全モニターを含んでいるので、
 // そのまま撮れば結合した1枚になる。
 func (c *x11Capturer) Capture() (*image.RGBA, error) {
 	setup := xproto.Setup(c.conn.conn)
@@ -55,7 +55,7 @@ func (c *x11Capturer) Capture() (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 32bpp 以外は並びを推測しない。推測して撮ると色の壊れた画像が
+	// 32bpp 以外は並びを推測しない。推測して撮ると色のおかしい画像が
 	// 毎時保存され続け、あとから直しようがない。
 	if bitsPerPixel != 32 {
 		return nil, fmt.Errorf("1画素 %d ビットの画面には対応していない", bitsPerPixel)
@@ -84,7 +84,7 @@ func (c *x11Capturer) Capture() (*image.RGBA, error) {
 	return img, nil
 }
 
-// copyZPixmapStripe は読み取った帯を画像へ写す。
+// copyZPixmapStripe は読み取った横長の領域を画像へコピーする。
 //
 // ZPixmap の 32bpp はバイト順が B, G, R, 未使用。透過は入っていないので
 // 不透明で埋める（winapi の BGRA→RGBA と同じ扱い）。

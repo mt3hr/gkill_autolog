@@ -72,7 +72,7 @@ func (s *x11WindowSource) Foreground() (ForegroundWindow, bool, error) {
 
 	if info.AppName == "" && info.AppDisplayName == "" && info.WindowTitle == "" {
 		// 何も取れていない。空の記録を積むと normalize が
-		// ウィンドウタイトルをタイトルに使う経路へ落ちる（要件 §6.4 違反）。
+		// ウィンドウタイトルをタイトルに使う処理になる（要件 §6.4 違反）。
 		return ForegroundWindow{}, false, nil
 	}
 	return info, true, nil

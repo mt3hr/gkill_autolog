@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * アプリの入口。落ちた理由を残す仕掛けをここで入れる。
+ * アプリの入口。異常終了の理由を残す仕組みをここで入れる。
  */
 class AutologApp : Application() {
 
@@ -19,14 +19,14 @@ class AutologApp : Application() {
     }
 
     /**
-     * 落ちた理由を共有ストレージへ書き残す。
+     * 異常終了の理由を共有ストレージへ書き残す。
      *
      * このアプリは端末に置きっぱなしで動かすので、
-     * 落ちた瞬間に PC へ繋いで logcat を見られるとは限らない。
+     * 異常終了した瞬間に PC へ繋いで logcat を見られるとは限らない。
      * ADB が無くても後から原因を追えるようにしておく。
      *
-     * 書き残したあとは、これまでどおり既定の処理へ渡してプロセスを終わらせる。
-     * 握り潰すと、壊れた状態のまま動き続けることになる。
+     * 書き残したあとは、これまでどおりデフォルトの処理へ渡してプロセスを終わらせる。
+     * ここで止めると、異常な状態のまま動き続けることになる。
      */
     private fun installCrashLogger() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -38,7 +38,7 @@ class AutologApp : Application() {
     }
 
     private fun writeCrashLog(thread: Thread, error: Throwable) {
-        Log.e(TAG, "落ちた (${thread.name})", error)
+        Log.e(TAG, "異常終了した (${thread.name})", error)
 
         if (!SharedStorage.prepare(SharedStorage.root)) return
 
@@ -59,7 +59,7 @@ class AutologApp : Application() {
     companion object {
         private const val TAG = "AutologApp"
 
-        /** 落ちた理由を書き残すファイル。/sdcard/gkill_autolog/crash.log */
+        /** 異常終了の理由を書き残すファイル。/sdcard/gkill_autolog/crash.log */
         const val CRASH_LOG_NAME = "crash.log"
     }
 }

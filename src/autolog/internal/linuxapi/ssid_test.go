@@ -14,8 +14,8 @@ func TestSSIDFromBytes(t *testing.T) {
 	}{
 		{name: "そのまま", in: []byte("Home"), want: "Home"},
 		{name: "日本語", in: []byte("自宅"), want: "自宅"},
-		{name: "末尾のNUL埋めを落とす", in: []byte("Home\x00\x00\x00"), want: "Home"},
-		{name: "前後の空白を落とす", in: []byte("  Home  "), want: "Home"},
+		{name: "末尾のNUL埋めを取り除く", in: []byte("Home\x00\x00\x00"), want: "Home"},
+		{name: "前後の空白を取り除く", in: []byte("  Home  "), want: "Home"},
 		{name: "空は未知", in: []byte(""), wantErr: ErrSSIDUnknown},
 		{name: "NULだけなら未知", in: []byte("\x00\x00"), wantErr: ErrSSIDUnknown},
 		{name: "文字として読めなければ未知", in: []byte{0xff, 0xfe, 0xfd}, wantErr: ErrSSIDUnknown},

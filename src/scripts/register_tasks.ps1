@@ -62,9 +62,9 @@ Write-Host ''
 
 # ---------------------------------------------------------------- 常駐収集
 
-# autolog.exe を素で起動せず、run_collect.ps1 を経由する。
-# 素で起動すると autolog.env を読む機会が無く、端末名や撮影間隔などの
-# 設定が既定値のまま動いてしまう（取り込み側だけ env を読む非対称だった）。
+# autolog.exe を直接起動せず、run_collect.ps1 を経由する。
+# 直接起動すると autolog.env を読む機会が無く、端末名や撮影間隔などの
+# 設定がデフォルト値のまま動いてしまう（取り込み側だけ env を読む非対称だった）。
 $collectAction = New-ScheduledTaskAction `
     -Execute 'powershell.exe' `
     -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runCollect`"" `
@@ -84,11 +84,11 @@ $collectSettings = New-ScheduledTaskSettingsSet `
 # どうかにかかわらず実行する」(LogonType=Password) になることがある。
 # そうなるとタスクはセッション0で動き、入力デスクトップを開けなくなるため、
 # スクリーンショットも前面ウィンドウも記録されなくなる。しかもエラーには
-# ならず、ロック中と判定されて静かに撮影が飛ばされ続ける。
+# ならず、ロック中と判定されてエラーも出ずに撮影が飛ばされ続ける。
 # 実際にこれで2日ぶん記録が止まった。
 #
 # コンソールウィンドウは -WindowStyle Hidden と autolog collect 自身の
-# 非表示化で隠れるので、窓を消したいという理由でこの設定を変えてはいけない。
+# 非表示化で隠れるので、コンソール画面を消したいという理由でこの設定を変えてはいけない。
 #
 # 管理者権限は要らない。画面の取得にも前面ウィンドウの取得にも不要。
 $collectPrincipal = New-ScheduledTaskPrincipal `

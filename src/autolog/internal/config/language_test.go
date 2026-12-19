@@ -54,7 +54,7 @@ func TestLoadLanguageFallsBackToOS(t *testing.T) {
 	}
 }
 
-// 設定の誤りも、設定に書いた言語で出す（誤りを出す前に言語を決める）。
+// 設定のエラーも、設定に書いた言語で出す（エラーを出す前に言語を決める）。
 func TestLoadErrorUsesConfiguredLanguage(t *testing.T) {
 	restore := i18n.SetOSLanguageForTesting("ja")
 	defer restore()
@@ -71,6 +71,6 @@ func TestLoadErrorUsesConfiguredLanguage(t *testing.T) {
 	}
 	want := i18n.T("en", "CONFIG_AUTH_INVALID", "key", EnvGkillAuth, "value", `"unknown"`, "password", AuthPassword, "auto_users", AuthAutoUsers)
 	if err.Error() != want {
-		t.Errorf("誤り = %q, want %q", err.Error(), want)
+		t.Errorf("エラー = %q, want %q", err.Error(), want)
 	}
 }

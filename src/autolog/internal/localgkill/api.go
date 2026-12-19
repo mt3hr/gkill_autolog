@@ -155,7 +155,7 @@ func (a *Admin) ServerConfig(ctx context.Context) (*ServerConfig, error) {
 	return nil, i18n.Error("LOCAL_NO_THIS_DEVICE_CONFIG")
 }
 
-// AddUser は一般の利用者 user を作る。gkill が既定の rep とファイルも作る（do_initialize）。
+// AddUser は一般の利用者 user を作る。gkill がデフォルトの rep とファイルも作る（do_initialize）。
 // 作った利用者はパスワードが決まっていない（トークン待ち）ので、続けて SetNewPassword で決める。
 func (a *Admin) AddUser(ctx context.Context, user string) error {
 	return a.post(ctx, "/api/add_user", map[string]any{
@@ -166,7 +166,7 @@ func (a *Admin) AddUser(ctx context.Context, user string) error {
 	}, nil)
 }
 
-// ResetToken は利用者 user のパスワードを無効にし、決め直すためのトークンを返す。
+// ResetToken は利用者 user のパスワードを無効にし、再設定するためのトークンを返す。
 func (a *Admin) ResetToken(ctx context.Context, user string) (string, error) {
 	var response struct {
 		// gkill はこの欄にトークンそのものを入れる（名前と違ってパスではない）。
@@ -206,7 +206,7 @@ func (a *Admin) UpdateUserReps(ctx context.Context, user string, reps []*Reposit
 	}, nil)
 }
 
-// Logout は管理者のセッションを閉じる。失敗しても期限で消えるので、誤りは返さない。
+// Logout は管理者のセッションを閉じる。失敗しても期限で消えるので、エラーは返さない。
 func (a *Admin) Logout(ctx context.Context) {
 	if a == nil || a.sessionID == "" {
 		return

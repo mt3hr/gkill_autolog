@@ -25,7 +25,7 @@ const outDir = path.join(repoRoot, "release", "android_apk");
 
 const { version } = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
 
-// 1.0.0-dev のような接尾辞は versionCode の計算から外す。
+// 1.0.0-dev のような末尾の文字列は versionCode の計算から外す。
 const [major = 0, minor = 0, patch = 0] = version.replace(/-.*$/, "").split(".").map(Number);
 const versionCode = major * 10000 + minor * 100 + patch;
 
@@ -38,10 +38,10 @@ writeFileSync(gradlew, readFileSync(gradlew, "utf8").replace(/\r\n/g, "\n"));
 try {
   chmodSync(gradlew, 0o755);
 } catch {
-  // Windows では chmod が効かないが、gradlew.bat を使うので問題ない。
+  // Windows では chmod は働かないが、gradlew.bat を使うので問題ない。
 }
 
-// Windows では絶対パスで叩く。cwd を指定しても cmd が
+// Windows では絶対パスで呼ぶ。cwd を指定しても cmd が
 // カレントディレクトリの gradlew.bat を見つけてくれないことがある。
 const command =
   process.platform === "win32" ? `"${path.join(androidDir, "gradlew.bat")}"` : "./gradlew";

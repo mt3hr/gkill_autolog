@@ -17,12 +17,12 @@ const (
 // SessionEventKind はセッションの変化。
 //
 // 値は rawlog.SessionAction と同じ文字列にする。collect 側の mapSessionAction が
-// 文字列として写すため、ここがずれると黙って記録されなくなる。
+// 文字列としてコピーするため、ここがずれるとエラーも出ずに記録されなくなる。
 //
 // Linux では logon / logoff を出さない。ログインの開始と終了に対応するのは
 // collector_start / collector_stop で、そちらは sessionCollector が自前で出す。
-// logind の Active プロパティを logon/logoff へ写すと、仮想端末を切り替える
-// たびに偽のセッション断が生まれる。
+// logind の Active プロパティを logon/logoff に変換すると、仮想端末を切り替える
+// たびに実際には無いセッションの切断が記録される。
 type SessionEventKind string
 
 const (
@@ -52,7 +52,7 @@ type ForegroundWindow struct {
 //
 // winapi と同じ名前・同じ意味にしてある。呼び出し側は「取得に失敗した」と
 // 「つながっていない」を区別する必要があり、前者を切断として扱うと
-// 偽の切断イベントが生ログに残る。
+// 実際には無い切断イベントが生ログに残る。
 var ErrWlanPermissionDenied = errors.New("wlan access denied")
 
 // ErrSSIDUnknown は Wi-Fi につながってはいるが SSID を読めないことを表す。

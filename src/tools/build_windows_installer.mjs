@@ -1,4 +1,4 @@
-// Windows インストーラー gkill_autolog_setup_<版>.exe を作る。
+// Windows インストーラー gkill_autolog_setup_<バージョン>.exe を作る。
 //
 //   npm run build_windows_installer            … build/installer/out/ に作る（配らない）
 //   node src/tools/build_windows_installer.mjs --release
@@ -8,10 +8,10 @@
 // 作るもの（build/installer/ の下。追跡しない）:
 //   autolog.exe / autologw.exe … build_go.mjs と同じフラグとアイコン（autologw.exe は -H windowsgui）
 //   chrome_ext/                … 拡張の実行に要るファイルだけ（テスト・README・installed_settings.json は除く）
-//   out/gkill_autolog_setup_<版>.exe
+//   out/gkill_autolog_setup_<バージョン>.exe
 //
 // 画面と呼び出しは src/installer/windows/autolog.iss、処理は autolog.exe の setup / autostart にある。
-// ISCC.exe（Inno Setup 6）が見つからなければ止める（黙って飛ばさない）。
+// ISCC.exe（Inno Setup 6）が見つからなければ止める（何も知らせずに省略しない）。
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -38,7 +38,7 @@ export function isExtensionRuntimeFile(name) {
   return true;
 }
 
-// findISCC は ISCC.exe を探す。PATH → Inno Setup 6 の既定のインストール先（全利用者・利用者単位）の順。
+// findISCC は ISCC.exe を探す。PATH → Inno Setup 6 のデフォルトのインストール先（全利用者・利用者単位）の順。
 export function findISCC(env = process.env, exists = existsSync) {
   const candidates = [];
   for (const dir of (env.PATH || env.Path || "").split(path.delimiter)) {

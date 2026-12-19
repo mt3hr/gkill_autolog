@@ -115,7 +115,7 @@ func TestAddTimeIsSendsAppAndDevice(t *testing.T) {
 	}
 }
 
-// 提案ごとに端末が違う場合、その端末名で書き込む。
+// 書き込み候補ごとに端末が違う場合、その端末名で書き込む。
 func TestAddURLogUsesPerProposalDevice(t *testing.T) {
 	var got map[string]any
 
@@ -235,7 +235,7 @@ func TestSessionExpiryRetriesOnce(t *testing.T) {
 
 // gkill は 2026-08 から異常時に 4xx/5xx を返す(ADR-0045)。
 // エラーの中身は今までどおり本文の errors にしか入っていないので、
-// **ステータスで打ち切ると再ログインが不通になる**。ここが落ちたら、
+// **ステータスで打ち切ると再ログインできなくなる**。ここが失敗したら、
 // その端末の取り込みが丸ごと止まる。
 func TestSessionExpiryRetriesOnceWithHTTP401(t *testing.T) {
 	var logins, attempts int
@@ -282,8 +282,8 @@ func TestSessionExpiryRetriesOnceWithHTTP401(t *testing.T) {
 
 // 回数制限(429)でも「15分待ってください」の案内が出ること。
 //
-// ここが効かないと、端末ごとにログインを回すスクリプトが
-// **制限に当たったまま回り続けてログイン枠を使い潰す**。
+// ここが働かないと、端末ごとに順にログインするスクリプトが
+// **制限に当たったままログインを続けて回数制限を使い切る**。
 func TestRateLimitErrorExplainsWaitWithHTTP429(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -412,8 +412,8 @@ func TestLoginFailureIsReported(t *testing.T) {
 
 // ログインに失敗したら、その後は何度呼ばれてもログインを試みないこと。
 //
-// 提案ごとに再ログインすると、ログイン試行の回数制限
-// (IP ごとに 15 分で 10 回) をさらに使い潰して復帰を遅らせる。
+// 書き込み候補ごとに再ログインすると、ログイン試行の回数制限
+// (IP ごとに 15 分で 10 回) をさらに使い切って復帰を遅らせる。
 func TestLoginFailureIsNotRetried(t *testing.T) {
 	var logins int
 
@@ -433,7 +433,7 @@ func TestLoginFailureIsNotRetried(t *testing.T) {
 
 	client := newTestClient(t, server)
 
-	// 100 件の提案を書こうとしたのと同じことをする。
+	// 100 件の書き込み候補を書こうとしたのと同じことをする。
 	for range 100 {
 		if _, err := client.AddKmemo(context.Background(), Kmemo{
 			Content: "通知本文", RelatedTime: fixedTime,

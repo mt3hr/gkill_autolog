@@ -1,6 +1,6 @@
 package com.mt3hr.gkill_autolog
 
-// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-android/SKILL.md（この領域で必ず守る条件の定義元）
 
 import android.app.ActivityManager
 import android.app.Notification
@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 常駐して各収集を回すフォアグラウンドサービス。
+ * 常駐して各収集を動かすフォアグラウンドサービス。
  *
  * 通知の収集だけは NotificationListenerService が独立して動くため、ここには含まれない。
  */
@@ -49,7 +49,7 @@ class AutologService : Service() {
     private val store: EventStore by lazy { EventStore(applicationContext) }
 
     /**
-     * 位置情報の置き場。サービスで1つだけ開いて使い回す。
+     * 位置情報の保存先。サービスで1つだけ開いて使い回す。
      *
      * 呼ぶたびに開くと、SQLite のハンドルが閉じられないまま増えていく。
      */
@@ -60,8 +60,8 @@ class AutologService : Service() {
     /**
      * 書き出しと撮影のスレッド。
      * 共有ストレージへの書き出しや su 越しの読み取りは長引くことがあるので、
-     * 主スレッドのタイマーで回している収集を巻き込まないよう、ここへ逃がす。
-     * (イベントの SQLite への追記は端末内で軽いため主スレッドのまま行っている)
+     * メインスレッドのタイマーで動かしている収集を止めないよう、別のスレッドで行う。
+     * (イベントの SQLite への追記は端末内で軽いためメインスレッドのまま行っている)
      */
     private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
@@ -90,10 +90,10 @@ class AutologService : Service() {
      * 収集ループが動いているか。
      *
      * ACTION_RELOAD_SETTINGS の Intent は「動いているサービスの設定を入れ替える」
-     * つもりのものだが、届く直前にサービスが死んでいると、この Intent で
+     * つもりのものだが、届く直前にサービスが終了していると、この Intent で
      * サービスが**新規に**生成される。そのとき設定の入れ替えだけで戻ると、
      * tick も ExportWorker も始まらない「何も収集しない常駐」ができてしまう。
-     * 動いていない状態で受けたら、普通の開始として扱うための目印。
+     * 動いていない状態で受けたら、普通の開始として扱うためのフラグ。
      */
     private var collecting = false
 
@@ -110,7 +110,7 @@ class AutologService : Service() {
             try {
                 collectOnce()
             } catch (e: Exception) {
-                // 1つの収集で落ちても常駐は続ける。
+                // 1つの収集が失敗しても常駐は続ける。
                 Log.e(TAG, "収集中にエラーが起きた", e)
             }
             handler.postDelayed(this, TICK_INTERVAL_MS)
@@ -137,24 +137,24 @@ class AutologService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
 
-        // 既に収集しているところへ届いた素の開始は、何もせずに戻る。
+        // 既に収集しているところへ届いた action なしの開始は、何もせずに戻る。
         //
         // 再起動の直後は、画面（Tasker が起動時に開いたもの）からの開始と
         // BootReceiver からの開始が前後して届く。後から来たほうで collector_start を
         // 記録し直して各収集を始め直すと、取り込み側がそこを観測の切れ目とみなし、
         // 利用セッションが割れる。
         //
-        // ここでは startForeground も呼び直さない。既に前景にいるサービスへの
+        // ここでは startForeground も呼び直さない。既にフォアグラウンドで動いているサービスへの
         // startForegroundService は、改めての startForeground を求めない
         // （ActiveServices が "Service already foreground; no new timeout" として扱う）。
         // 呼び直すと、背景から届いた開始ではマイクを宣言し直せず、
-        // 画面から掴んだばかりのマイクを手放してしまう。
+        // 画面から使い始めたばかりのマイクを解放してしまう。
         if (collecting && action != ACTION_RELOAD_SETTINGS && action != ACTION_START_RECORDING) {
             return START_STICKY
         }
 
         if (!startForegroundCompat(forRecording = action == ACTION_START_RECORDING)) {
-            // 常駐に入れなければ収集はできない。落とさずに畳む。
+            // 常駐を始められなければ収集はできない。異常終了させずに終える。
             stopSelf()
             return START_NOT_STICKY
         }
@@ -190,7 +190,7 @@ class AutologService : Service() {
         handler.post(tick)
         collecting = true
 
-        // 画面の録音ボタンで起こされた回は、マイクつきの常駐に入ったところで録音を始める。
+        // 画面の録音ボタンで起動された回は、マイクつきの常駐を始めたところで録音を始める。
         if (action == ACTION_START_RECORDING) {
             ManualRecording.start(applicationContext, ManualRecording.Source.APP)
         }
@@ -207,14 +207,14 @@ class AutologService : Service() {
         systemEvents.stop()
         location.stop()
         // 録りかけがあれば確定させる。停止そのものは録音スレッドで行われるので、
-        // ここでは待たない（主スレッドなので長く塞ぐと ANR になる）。
+        // ここでは待たない（メインスレッドなので長く止めると ANR になる）。
         // 手動録音もここで終える。マイクを持っているのはこの常駐なので、録り続けられない。
         audio.stop()
         ManualRecording.abandon(applicationContext, R.string.recording_abandoned_service)
         media.flush()
 
         // 溜まっている点を書き残さない。
-        // onDestroy は主スレッドなので、ファイル入出力は投げてから短く待つ。
+        // onDestroy はメインスレッドなので、ファイル入出力は別スレッドに渡して短く待つ。
         ioExecutor.execute { runCatching { GpxWriter(gpsStore).writeAll() } }
         ioExecutor.shutdown()
         runCatching { ioExecutor.awaitTermination(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS) }
@@ -234,11 +234,11 @@ class AutologService : Service() {
     /**
      * ロック解除を観測したときに、設定が入っていれば写真を撮る。
      *
-     * 撮影そのものは [CameraCapture] が自分のスレッドで行う。ここは主スレッド
+     * 撮影そのものは [CameraCapture] が自分のスレッドで行う。ここはメインスレッド
      * （ブロードキャストの受け取り）なので、待たずに積むだけにする。
      *
-     * **カメラを掴めていない間は撮らない。** 再起動の直後はカメラ種別を
-     * 宣言できておらず、ここから掴み直すこともできない（アプリを一度開くと戻る）。
+     * **カメラを使用中にできていない間は撮らない。** 再起動の直後はカメラ種別を
+     * 宣言できておらず、ここから使い始め直すこともできない（アプリを一度開くと戻る）。
      *
      * 最短間隔は、前に撮れた時刻からの差で見る。間隔を空けたぶんを
      * 後から撮り直すことはしない（撮れなかった時刻の写真をでっち上げない）。
@@ -247,7 +247,7 @@ class AutologService : Service() {
         val config = Config(applicationContext)
         if (!config.captureUnlockPhoto) return
         if (!cameraForegroundActive) {
-            Log.i(TAG, "カメラを掴めていないので撮らない（アプリを開くと戻る）")
+            Log.i(TAG, "カメラを使用中にできていないので撮らない（アプリを開くと戻る）")
             return
         }
 
@@ -265,7 +265,7 @@ class AutologService : Service() {
         val now = System.currentTimeMillis()
         val config = Config(applicationContext)
 
-        // 見に行く間隔は設定で決まる。既定は収集ループの周期と同じ（5秒）で、
+        // 見に行く間隔は設定で決まる。デフォルトは収集ループの周期と同じ（5秒）で、
         // そのときは毎回通る。長くすると電池を使わなくなるが、
         // 再生は積み上げの粒度そのものなので、そのぶん時間が粗くなる。
         if (now - lastAppUsageCollectAt >= config.appUsageIntervalSeconds * SECOND_MS) {
@@ -278,7 +278,7 @@ class AutologService : Service() {
         }
 
         // Chrome の履歴は root コマンドの実行と履歴DBのコピーを伴うので、
-        // 撮影と同じく主スレッドでは行わない。su の許可待ちで固まると ANR になる。
+        // 撮影と同じくメインスレッドでは行わない。su の許可待ちで固まると ANR になる。
         // 履歴は溜まってから読めるので、tick ごとには行わない。
         if (config.readChromeHistory &&
             now - lastChromeCollectAt >= config.chromeHistoryIntervalSeconds * SECOND_MS &&
@@ -296,16 +296,16 @@ class AutologService : Service() {
             }
         }
 
-        // 撮影は root コマンドの実行を伴うので主スレッドでは行わない。
+        // 撮影は root コマンドの実行を伴うのでメインスレッドでは行わない。
         ioExecutor.execute { screenshots.captureIfDue(now) }
 
         // 録音は ioExecutor に載せない。数分かかるので、そこを塞ぐと
         // 書き出し・GPX・撮影・Chrome 履歴まで全部止まる。
         // AudioCollector は自分のスレッドを持っていて、ここでは区切りを見るだけ。
         //
-        // マイクつきの常駐に入れていない間は録らない。掴めていないマイクから
+        // マイクつきの常駐を始められていない間は録らない。使用中にできていないマイクから
         // 録っても無音になるだけで、録れなかった時間の音を作ることになる。
-        // 途中でマイクを手放したときは、録りかけをそこで確定させる
+        // 途中でマイクを解放したときは、録りかけをそこで確定させる
         // （観測はそこで終わったので、開いたまま捨てない）。手動録音も同じ。
         if (micForegroundActive) {
             audio.recordIfDue(now)
@@ -330,8 +330,8 @@ class AutologService : Service() {
 
         lastGpxWriteAt = now
 
-        // 開始したときに無効だった provider を、ここで拾い直す。
-        // 機内モードを解除したあとなどに、購読が欠けたままにならないようにする。
+        // 開始したときに無効だった provider を、ここで受け取り始める。
+        // 機内モードを解除したあとなどに、受け取れないままにならないようにする。
         location.ensureSubscribed()
 
         ioExecutor.execute {
@@ -384,13 +384,13 @@ class AutologService : Service() {
      * マニフェストに書いてあるだけで検査されるので、位置情報を使わない設定でも
      * 権限が無ければ収集そのものが始められなくなってしまう。
      *
-     * 実際、これで「収集を開始」を押すとアプリが落ちた。
+     * 実際、これで「収集を開始」を押すとアプリが異常終了した。
      *
      * **マイクの種別は、位置情報と同じようには扱えない。**
      * 位置情報には「常に許可」があるが、マイクにそれに当たる権限は無い。
      * そのため、アプリがバックグラウンドにいる間は権限があっても
      * マイクつきの常駐を*開始できない*（その場で例外になる）。
-     * 端末の再起動から始めるときは名指しで禁止されてもいる。
+     * 端末の再起動から始めるときは明示的に禁止されてもいる。
      *
      * 位置情報と同じように単純に足すと、再起動のたびにここが失敗し、
      * 収集そのものが立ち上がらなくなる。マイクだけ失敗を飲み込んで、
@@ -398,19 +398,19 @@ class AutologService : Service() {
      *
      * **カメラの種別もマイクと同じ扱いにする。** ロック解除時の撮影は
      * カメラ種別の常駐が要るが、こちらも背景からは宣言できず、再起動からは
-     * 名指しで禁止されている。マイクと同じように、失敗したら落として入り直す。
+     * 明示的に禁止されている。マイクと同じように、失敗したらその種別を除いて開始し直す。
      *
      * 望む種別の組を優先順に試し、**最後は特別利用（＋位置情報）だけで必ず入る。**
-     * startForegroundService で起こされた回は、常駐に入らずに戻ると
-     * ForegroundServiceDidNotStartInTimeException で落ちるため。
+     * startForegroundService で起動された回は、常駐を始めずに戻ると
+     * ForegroundServiceDidNotStartInTimeException で異常終了するため。
      * マイクやカメラを宣言し直せたら残す方が親切だが、そのために常駐へ入る
-     * 手続きを飛ばすと、収集そのものが道連れになる。
+     * 手続きを飛ばすと、収集そのものも一緒に止まる。
      *
-     * 剥がれるのは、設定を保存した直後にアプリが背景へ回ったときなど
+     * 取り除かれるのは、設定を保存した直後にアプリがバックグラウンドへ回ったときなど
      * ごく狭い場合だけ。そのとき録りかけは collectOnce の audio.stop() が
      * 確定させ、次にアプリを開いたときに録音も撮影も戻る。
      *
-     * [forRecording] は画面の録音ボタンから起こされた回。設定にかかわらずマイクを宣言する。
+     * [forRecording] は画面の録音ボタンから起動された回。設定にかかわらずマイクを宣言する。
      */
     private fun startForegroundCompat(forRecording: Boolean = false): Boolean {
         val notification = buildNotification()
@@ -425,7 +425,7 @@ class AutologService : Service() {
                 cameraForegroundActive = wantsCamera
                 true
             } catch (e: Exception) {
-                Log.e(TAG, "常駐に入れなかった", e)
+                Log.e(TAG, "常駐サービスを開始できなかった", e)
                 false
             }
         }
@@ -435,7 +435,7 @@ class AutologService : Service() {
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         }
 
-        // 望む組から順に、落としながら試す。掴めた種別だけを目印に残す。
+        // 望む組から順に、減らしながら試す。使えた種別だけをフラグに残す。
         val attempts = buildList {
             if (wantsMicrophone && wantsCamera) {
                 add(
@@ -473,12 +473,12 @@ class AutologService : Service() {
                 return true
             } catch (e: Exception) {
                 if (index == attempts.lastIndex) {
-                    Log.e(TAG, "常駐に入れなかった", e)
+                    Log.e(TAG, "常駐サービスを開始できなかった", e)
                     micForegroundActive = false
                     cameraForegroundActive = false
                     return false
                 }
-                Log.i(TAG, "この種別では常駐に入れなかった。落として入り直す: ${e.message}")
+                Log.i(TAG, "この種別では常駐を始められなかった。種別を減らして開始し直す: ${e.message}")
             }
         }
         return false
@@ -492,8 +492,8 @@ class AutologService : Service() {
      *
      * カメラを使う理由があって、かつ権限があるときだけ（マイクと同じ）。
      * 理由は2つ。ロック解除時の撮影がオン、外部からの撮影操作を受け付ける。
-     * 外部操作を受け付けるときは、撮っていなくても掴んでおく。命令は背景で届き、
-     * そこからはカメラを掴めないため（[PhotoReceiver]）。
+     * 外部操作を受け付けるときは、撮っていなくても使用中にしておく。命令はバックグラウンドで届き、
+     * そこからはカメラを使い始められないため（[PhotoReceiver]）。
      */
     private fun wantsCameraForegroundService(): Boolean {
         val config = Config(applicationContext)
@@ -509,11 +509,11 @@ class AutologService : Service() {
      * 権限が欠けていると開始に失敗する（位置情報と同じ）。
      *
      * 理由は4つ。定期録音がオン、外部からの録音操作を受け付ける、手動録音の最中、
-     * 画面の録音ボタンから起こされた回。
-     * 外部操作を受け付けるときは、録っていなくても掴んでおく。命令は背景で届き、
-     * そこからはマイクを掴めないため（[RecordingReceiver]）。
+     * 画面の録音ボタンから起動された回。
+     * 外部操作を受け付けるときは、録っていなくても使用中にしておく。命令はバックグラウンドで届き、
+     * そこからはマイクを使い始められないため（[RecordingReceiver]）。
      * 手動録音の最中を入れるのは、録音中に設定を保存して設定の入れ替えが来たとき、
-     * 定期録音も外部操作もオフだからとマイクを手放して録音を止めないため。
+     * 定期録音も外部操作もオフだからとマイクを解放して録音を止めないため。
      */
     private fun wantsMicrophoneForegroundService(forRecording: Boolean): Boolean {
         val config = Config(applicationContext)
@@ -535,7 +535,7 @@ class AutologService : Service() {
      * 権限の判定は [LocationCollector] と同じものを使う。
      * 別々に書いていたころは、ここが FINE と COARSE のどちらでも通すのに
      * 収集側は FINE だけを見ていたため、COARSE だけ許可した端末で
-     * 位置情報つきの常駐に入るのに何も記録されない、という食い違いが起きていた。
+     * 位置情報つきの常駐を始めるのに何も記録されない、という食い違いが起きていた。
      */
     private fun canUseLocationForegroundService(): Boolean {
         if (!Config(applicationContext).recordLocation) return false
@@ -577,11 +577,11 @@ class AutologService : Service() {
         /**
          * マイクつきの常駐に入れているか。
          *
-         * マイクはバックグラウンドから掴めないので、一度掴めたら録音していない間も
+         * マイクはバックグラウンドから使い始められないので、一度使い始めたら録音していない間も
          * 持ち続ける。持てていない間は録らない（無音のファイルをでっち上げないため）。
          *
          * 設定画面が「音声が動いているか」を出すのと、
-         * 掴み直しが要るかを判断するのに読む。設定画面もサービスも同じプロセスにある。
+         * 使い始め直す必要があるかを判断するのに読む。設定画面もサービスも同じプロセスにある。
          */
         @Volatile
         private var micForegroundActive = false
@@ -592,14 +592,14 @@ class AutologService : Service() {
         /**
          * カメラつきの常駐に入れているか。
          *
-         * マイクと同じ理由で持つ。カメラはバックグラウンドから掴めないので、
-         * 一度掴めたら撮っていない間も持ち続ける。持てていない間は撮らない
+         * マイクと同じ理由で持つ。カメラはバックグラウンドから使い始められないので、
+         * 一度使い始めたら撮っていない間も持ち続ける。持てていない間は撮らない
          * （撮れなかった時刻の写真をでっち上げないため）。
          */
         @Volatile
         private var cameraForegroundActive = false
 
-        /** カメラつきの常駐に入れているか。設定画面と撮影の受け口から読む。 */
+        /** カメラつきの常駐を始められているか。設定画面と撮影の入口から読む。 */
         fun isCameraForegroundActive(): Boolean = cameraForegroundActive
 
         /**
@@ -608,7 +608,7 @@ class AutologService : Service() {
          * 何かを見に行く間隔の下限でもある。設定で決める各間隔は、
          * この周期のうえで「そろそろか」を見るだけなので、これより
          * 細かくはならない。周期そのものを設定にはしない。
-         * 長くすると撮影や録音の区切りを跨いで見落とす。
+         * 長くすると撮影や録音の区切りをまたいで見落とす。
          */
         private const val TICK_INTERVAL_MS = 5_000L
 
@@ -626,11 +626,11 @@ class AutologService : Service() {
         /** 停止時に、書き残しの GPX を待つ時間。長く待つと ANR になる。 */
         private const val SHUTDOWN_WAIT_MS = 2_000L
 
-        /** 設定が変わったことをサービスへ伝える Intent の印。 */
+        /** 設定が変わったことをサービスへ伝える Intent の action。 */
         private const val ACTION_RELOAD_SETTINGS = "com.mt3hr.gkill_autolog.RELOAD_SETTINGS"
 
         /**
-         * 画面の録音ボタンから、マイクを掴んでから手動録音を始めさせる Intent の印。
+         * 画面の録音ボタンから、マイクを使用中にしてから手動録音を始めさせる Intent の action。
          * サービスは外へ出していないので、自分の画面からしか届かない。
          */
         private const val ACTION_START_RECORDING = "com.mt3hr.gkill_autolog.START_RECORDING_FROM_APP"
@@ -661,8 +661,8 @@ class AutologService : Service() {
         /**
          * 設定の変更を反映させる。
          *
-         * 位置情報の記録間隔は購読するときに渡すので、
-         * 変えたら購読し直さないと効かない。
+         * 位置情報の記録間隔は受け取りを始めるときに渡すので、
+         * 変えたら受け取りを始め直さないと反映されない。
          * サービスが動いていなければ何も起きない。
          */
         fun reloadSettings(context: Context) {
@@ -673,11 +673,11 @@ class AutologService : Service() {
         }
 
         /**
-         * マイクを掴んでから手動録音を始める。**画面が前に出ているときだけ呼ぶこと。**
+         * マイクを使用中にしてから手動録音を始める。**画面が前に出ているときだけ呼ぶこと。**
          *
          * 常駐がまだマイクを持っていないとき（定期録音も外部操作もオフ、
          * 再起動のあと常駐だけが先に始まった、など）に、画面の録音ボタンから使う。
-         * マイクつきの常駐に入れるのは前面から起こしたときだけ。
+         * マイクつきの常駐を始められるのは前面から起動したときだけ。
          *
          * 常駐が動いていなければ何もしない。利用者が止めた収集を、録音のついでに始めない。
          */

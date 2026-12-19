@@ -15,7 +15,7 @@ import java.util.TimeZone
  * 記録した位置情報を GPX として共有ストレージへ書き出す。
  *
  * 出力は /sdcard/gkill_autolog/gpslog/YYYYMMDD.gpx。
- * そこから先へ運ぶのは同期スクリプト (gkill_server dvnf) の役目で、
+ * そこから先へ転送するのは同期スクリプト (gkill_server dvnf) の役目で、
  * GPSLogs_<端末>_<日付>/ にまとめられ、gkill が gpslog rep として読む。
  *
  * **ファイル名は YYYYMMDD.gpx でなければならない。**
@@ -52,7 +52,7 @@ class GpxWriter(private val store: GpsPointStore) {
             if (write(localDate, points)) written++
         }
 
-        // 書き終えた古い日は落とす。数日は残して、書き損じても作り直せるようにする。
+        // 書き終えた古い日は消す。数日は残して、書き損じても作り直せるようにする。
         store.deleteBefore(retentionBoundary())
         return written
     }

@@ -17,7 +17,7 @@ import org.json.JSONObject
  * それぞれ別の区間として記録される。
  *
  * gkill へ出すのは表示上のアプリ名だけで、パッケージ名は生ログにのみ残す（要件 §11.2）。
- * 短い利用 (1分未満) を落とす判定は取り込み時の normalize (MinAppUsage) が行う。
+ * 短い利用 (1分未満) を除外する判定は取り込み時の normalize (MinAppUsage) が行う。
  */
 class AppUsageCollector(
     private val context: Context,
@@ -74,13 +74,13 @@ class AppUsageCollector(
                     // アプリ利用を記録しない設定でも、Chrome の前面区間は覚えたまま
                     // ここへ来る。この区間が無いと ChromeHistoryCollector が
                     // 「その訪問が実際に表示されたか」を判断できず、閲覧の記録が
-                    // 丸ごと落ちてしまう（要件 §12）。
+                    // すべて除外されてしまう（要件 §12）。
                     if (!record) continue
                     if (isExcluded(packageName)) continue
 
                     // 前面のままのアプリがあると lastProcessedAt がその開始時刻まで戻るため、
-                    // 既に確定した区間を次回も拾ってしまう。
-                    // ID を区間そのものから決めることで、送っても受け口が弾いてくれる。
+                    // 既に確定した区間を次回も取り込んでしまう。
+                    // ID を区間そのものから決めることで、送っても受信側が重複を除いてくれる。
                     val eventId = "app_usage:$packageName:$start:${usageEvent.timeStamp}"
 
                     store.put(
@@ -136,7 +136,7 @@ class AppUsageCollector(
             packageName.contains("systemui", ignoreCase = true)
 
     companion object {
-        /** 初回だけ少し遡る。取りこぼしを減らしつつ、古すぎるものは拾わない。 */
+        /** 初回だけ少し遡る。取りこぼしを減らしつつ、古すぎるものは取り込まない。 */
         private const val INITIAL_LOOKBACK_MS = 60L * 60L * 1000L
 
         const val PACKAGE_CHROME = "com.android.chrome"

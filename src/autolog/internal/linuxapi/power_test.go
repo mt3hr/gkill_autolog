@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// writePowerSupply は偽の /sys/class/power_supply を1つ作る。
+// writePowerSupply はテスト用の /sys/class/power_supply を1つ作る。
 func writePowerSupply(t *testing.T, root, name string, files map[string]string) {
 	t.Helper()
 	dir := filepath.Join(root, name)
@@ -82,7 +82,7 @@ func TestChargingFromSysfs(t *testing.T) {
 			want: false, wantOK: false,
 		},
 		{
-			name:     "電源の情報が無い据え置き機では判断しない",
+			name:     "電源の情報が無いデスクトップ機では判断しない",
 			supplies: map[string]map[string]string{},
 			want:     false, wantOK: false,
 		},
@@ -122,7 +122,7 @@ func TestChargingFromSysfs(t *testing.T) {
 }
 
 func TestChargingFromSysfsMissingRoot(t *testing.T) {
-	// sysfs が無い環境（コンテナなど）でも落ちない。
+	// sysfs が無い環境（コンテナなど）でも異常終了しない。
 	if _, ok := chargingFromSysfs(filepath.Join(t.TempDir(), "ない")); ok {
 		t.Error("電源の情報が無いのに判断できたことになっている")
 	}

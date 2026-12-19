@@ -25,7 +25,7 @@ import (
 //
 // 内容の重複排除は取り込み1回のなかだけでは完結しない。
 // 前回までに記録した内容と時刻を carried で受け取り、今回の分を足して返す。
-// これがないと、取り込みを短い間隔で走らせたときに窓の切れ目で重複がすり抜ける。
+// これがないと、取り込みを短い間隔で実行したときに処理範囲の境目で重複が残る。
 func notifications(device rawlog.Device, events []*rawlog.Event, opts Options, carried []rawlog.NotificationSeen) ([]Proposal, []rawlog.NotificationSeen, error) {
 	type pending struct {
 		firstAt  int
@@ -44,8 +44,8 @@ func notifications(device rawlog.Device, events []*rawlog.Event, opts Options, c
 	//
 	// まとめるのは NotificationUpdateWindow 以内に続いた更新だけ。
 	// Android は通知IDを使い回すので、朝の通知と夜の通知が同じキーを
-	// 持つことがある。窓なしでまとめると、処理する窓 (通常1日、初回は7日) の
-	// 中の別々の通知が「最終状態だけ」に潰れ、結果が取り込みの間隔に依存する。
+	// 持つことがある。期間の制限なしでまとめると、処理する範囲 (通常1日、初回は7日) の
+	// 中の別々の通知が「最終状態だけ」にまとまり、結果が取り込みの間隔に依存する。
 	for index, event := range filterType(events, rawlog.EventNotification) {
 		payload, err := rawlog.DecodePayload[rawlog.NotificationPayload](event)
 		if err != nil {
@@ -59,11 +59,11 @@ func notifications(device rawlog.Device, events []*rawlog.Event, opts Options, c
 		// パッケージ名とアプリ名の両方を見るのは、
 		// 収集元によってはパッケージ名が取れないことがあるため。
 		// チャンネルIDも見るのは、ダウンロード完了のように
-		// 「同じアプリの一部の通知だけ落としたい」場合があるため。
+		// 「同じアプリの一部の通知だけ除外したい」場合があるため。
 		// カテゴリは msg / sys のような短い固定語彙で、部分一致だと
-		// 利用者の書いたパターンが意図せず当たるので照合しない。
+		// 利用者の書いたパターンが意図せず当たるので調べない。
 		// チャンネルIDはこの項目ができる前の生ログでは空なので、
-		// 空のときは照合しない。空文字に当たる正規表現を書かれても
+		// 空のときは調べない。空文字に当たる正規表現を書かれても
 		// 過去の分がまとめて消えないようにする。
 		if opts.NotificationDenyList.Matches(payload.PackageName) ||
 			opts.NotificationDenyList.Matches(payload.AppLabel) ||
@@ -88,7 +88,7 @@ func notifications(device rawlog.Device, events []*rawlog.Event, opts Options, c
 			continue
 		}
 
-		// 新しい通知。同じキーでも窓を超えて間が空いていれば別の通知として扱う。
+		// 新しい通知。同じキーでもまとめる期間を超えて間が空いていれば別の通知として扱う。
 		group := &pending{
 			firstAt:  index,
 			lastTime: event.StartTime,
@@ -100,7 +100,7 @@ func notifications(device rawlog.Device, events []*rawlog.Event, opts Options, c
 	}
 
 	// 同内容の短時間の再通知をまとめる。
-	// 前回までに記録した時刻を引き継ぐので、窓の切れ目をまたいでも効く。
+	// 前回までに記録した時刻を引き継ぐので、処理範囲の境目をまたいでも働く。
 	seen := map[string]time.Time{}
 	for _, item := range carried {
 		if item.Device != device {

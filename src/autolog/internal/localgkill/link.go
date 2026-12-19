@@ -16,14 +16,14 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/i18n"
 )
 
-// AutoRep は端末別の利用者が書く rep と、既定の利用者に見せるときの名前。
+// AutoRep は端末別の利用者が書く rep と、デフォルトの利用者に見せるときの名前。
 type AutoRep struct {
 	// Type は gkill の rep の種別。
 	Type string
 	// GkillFile は gkill が利用者を作るときに置くファイルの名前（do_initialize）。
 	GkillFile string
-	// Prefix は rep の名前の頭。ファイル名を「<Prefix>_<端末名>.db」にして、rep の名前をそれにする
-	// （gkill は rep の名前をファイル名から付けるため）。手で入れていた頃の形「Auto<種別>_<端末名>_*」に合わせる。
+	// Prefix は rep の名前の先頭。ファイル名を「<Prefix>_<端末名>.db」にして、rep の名前をそれにする
+	// （gkill は rep の名前をファイル名から付けるため）。手動で入れていた頃の形「Auto<種別>_<端末名>_*」に合わせる。
 	Prefix string
 }
 
@@ -35,10 +35,10 @@ var AutoReps = []AutoRep{
 	{Type: "tag", GkillFile: "Tag.db", Prefix: "AutoTag"},
 }
 
-// ScreenshotRepPrefix はスクリーンショットのフォルダの rep の名前の頭。
+// ScreenshotRepPrefix はスクリーンショットのフォルダの rep の名前の先頭。
 const ScreenshotRepPrefix = "AutoScreenshot"
 
-// defaultPrefixSuffix は接頭辞を決めていないときに既定の利用者の ID へ付ける部分（手で入れていた頃の形 <利用者>_auto_<端末名>）。
+// defaultPrefixSuffix はプレフィックスを決めていないときにデフォルトの利用者の ID へ付ける部分（手動で入れていた頃の形 <利用者>_auto_<端末名>）。
 const defaultPrefixSuffix = "_auto_"
 
 // userIDPattern は gkill が受け付ける利用者 ID（dao/account の userIDPattern と同じ）。
@@ -56,15 +56,15 @@ type LinkAPI interface {
 // LinkRequest は端末別の利用者を整える依頼。
 type LinkRequest struct {
 	Device string
-	// UserPrefix は端末別の利用者の接頭辞（利用者 ID は <接頭辞><端末名>）。空なら「<既定の利用者>_auto_」。
+	// UserPrefix は端末別の利用者のプレフィックス（利用者 ID は <プレフィックス><端末名>）。空なら「<デフォルトの利用者>_auto_」。
 	UserPrefix string
 	// MainUser は記録を読み取り専用で見せる利用者。空なら DefaultMainUser で決める。
 	MainUser string
-	// ResetPassword は、利用者が既にいてもパスワードを決め直すか（autolog の手元にパスワードが無いとき）。
+	// ResetPassword は、利用者が既にいてもパスワードを再設定するか（autolog の手元にパスワードが無いとき）。
 	ResetPassword bool
 	// GkillHome は同じ PC の gkill のホーム。gkill は rep の場所を「$GKILL_HOME/datas/…」の形で持ち、
 	// 使うときに自分のホームで展開する。autolog のプロセスには GKILL_HOME が無いので、ファイルを見る前にこれで展開する。
-	// 空なら gkill の既定のホーム（利用者のホームの gkill）。
+	// 空なら gkill のデフォルトのホーム（利用者のホームの gkill）。
 	GkillHome string
 
 	// NewPassword はテストで差し替える。nil なら乱数。
@@ -82,22 +82,22 @@ type LinkResult struct {
 	Created bool
 	// PasswordSHA256 はパスワードを決めたときだけ入る。
 	PasswordSHA256 string
-	// ScreenshotDir はスクリーンショットを置くフォルダ（既定の利用者の rep が指す）。
+	// ScreenshotDir はスクリーンショットを置くフォルダ（デフォルトの利用者の rep が指す）。
 	ScreenshotDir string
 	// Notes は画面とログに出す、したこと・しなかったこと。
 	Notes []string
 }
 
-// Link は端末別の利用者を用意し、既定の利用者から読み取り専用で見えるようにする。冪等。
+// Link は端末別の利用者を用意し、デフォルトの利用者から読み取り専用で見えるようにする。何度実行しても同じ結果になる。
 //
 // 順序:
-//  1. 端末別の利用者が無ければ作る（gkill が既定の rep と空のファイルを作る）
+//  1. 端末別の利用者が無ければ作る（gkill がデフォルトの rep と空のファイルを作る）
 //  2. autolog が書く4種別の書き込み先を「Auto<種別>_<端末名>.db」へ付け替える。
-//     付け替えるのは gkill が作ったまま空のファイルだけ。中身があるもの・手で整えたものには触らない
+//     付け替えるのは gkill が作ったまま空のファイルだけ。中身があるもの・手動で設定したものには触らない
 //  3. 作ったか、頼まれたらパスワードを決める
-//  4. 既定の利用者に、同じファイルを指す読み取り専用の rep と、スクリーンショットのフォルダの rep を足す。
+//  4. デフォルトの利用者に、同じファイルを指す読み取り専用の rep と、スクリーンショットのフォルダの rep を足す。
 //     update_user_reps は全件置換なので、今の rep を読んでから足す。既にある rep は消さない。
-//     同じファイルを指す rep（パターンで覆うものを含む）が既にあれば足さない（二重に見えるため）
+//     同じファイルを指す rep（パターンに一致するものを含む）が既にあれば足さない（二重に見えるため）
 func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error) {
 	var result LinkResult
 	device := strings.TrimSpace(req.Device)
@@ -110,7 +110,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 		return result, err
 	}
 
-	// 既定の利用者
+	// デフォルトの利用者
 	result.MainUser = strings.TrimSpace(req.MainUser)
 	if result.MainUser == "" {
 		result.MainUser = DefaultMainUser(sc.Accounts, req.UserPrefix)
@@ -197,7 +197,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 		result.Notes = append(result.Notes, i18n.M("LOCAL_NOTE_AUTO_USER_PASSWORD_SET", "user", result.AutoUser))
 	}
 
-	// 4. 既定の利用者に見せる
+	// 4. デフォルトの利用者に見せる
 	if len(targets) == 0 {
 		return result, nil
 	}
@@ -225,7 +225,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 			Device: sc.Device,
 			Type:   target.Type,
 			File:   target.File,
-			// 読み取り専用。書き込み先を二重にすると gkill が起動時に誤りにする。
+			// 読み取り専用。書き込み先を二重にすると gkill が起動時にエラーにする。
 			UseToWrite: false,
 			// 端末別の利用者が書き足したものを読み直す。
 			IsWatchTargetForUpdateRep: true,
@@ -244,7 +244,7 @@ func Link(ctx context.Context, api LinkAPI, req LinkRequest) (LinkResult, error)
 }
 
 // renameWriteReps は端末別の利用者の書き込み先のうち、gkill が作ったまま空のものを「Auto<種別>_<端末名>.db」へ付け替える
-// （reps の中身を書き換える）。既定の利用者に見せる rep の元（名前が Auto で始まるもの）と、
+// （reps の中身を書き換える）。デフォルトの利用者に見せる rep の元（名前が Auto で始まるもの）と、
 // 付け替えで使われなくなった元のファイル（leftovers。空なら付け替えていない）を返す。
 //
 // rep の場所は gkill の書き方（「$GKILL_HOME/datas/…」）のまま読み書きし、ファイルの有無と中身を見るときだけ expand で展開する。
@@ -276,7 +276,7 @@ func renameWriteReps(reps []*Repository, device string, expand pathExpander) (ta
 			write.File = newFile
 			write.RepName = ""
 		default:
-			// 中身がある・手で整えた。付け替えると書いた記録が見えなくなるので触らない。
+			// 中身がある・手動で設定した。付け替えると書いた記録が見えなくなるので触らない。
 			notes = append(notes, i18n.M("LOCAL_NOTE_MANUAL_WRITE_REP", "type", auto.Type, "file", base))
 			continue
 		}
@@ -285,10 +285,10 @@ func renameWriteReps(reps []*Repository, device string, expand pathExpander) (ta
 	return targets, leftovers, notes, nil
 }
 
-// removeLeftovers は付け替えの後に残った gkill の既定のファイルを消す。
+// removeLeftovers は付け替えの後に残った gkill のデフォルトのファイルを消す。
 // 空のまま（gkill が作っただけ）で、どの利用者の rep もまだ指していないものだけを消す。
 // all は付け替えた後の全利用者の rep（端末別の利用者の rep は renameWriteReps がその場で書き換えている）。
-// 消せなくても（gkill が開いたままなど）害は無いので、誤りにしない。
+// 消せなくても（gkill が開いたままなど）害は無いので、エラーにしない。
 func removeLeftovers(leftovers []string, all []*Repository, expand pathExpander) {
 	for _, path := range leftovers {
 		real := expand(path)
@@ -304,12 +304,12 @@ func isEmptyFile(path string) bool {
 	return err == nil && !info.IsDir() && info.Size() == 0
 }
 
-// DefaultMainUser は記録を見せる既定の利用者を返す。決められなければ空。
+// DefaultMainUser は記録を見せるデフォルトの利用者を返す。決められなければ空。
 //
-// gkill の自動ログインと同じ条件（パスワードなしの印がある・有効・管理者でない・パスワードの決め直し待ちでない
+// gkill の自動ログインと同じ条件（パスワードなしの設定になっている・有効・管理者でない・パスワードの再設定待ちでない
 // 利用者がちょうど1人）で選ぶ。クイックインストールの利用者がこれに当たる。当たらなければ、
-// 有効な一般の利用者がちょうど1人ならその人。どちらも端末別の利用者（接頭辞 autoPrefix で始まる。
-// 接頭辞が空なら既定の形「…_auto_…」を含む）は数えない。
+// 有効な一般の利用者がちょうど1人ならその人。どちらも端末別の利用者（プレフィックス autoPrefix で始まる。
+// プレフィックスが空ならデフォルトの形「…_auto_…」を含む）は数えない。
 func DefaultMainUser(accounts []*Account, autoPrefix string) string {
 	isAuto := func(a *Account) bool {
 		if autoPrefix == "" {
@@ -336,7 +336,7 @@ func DefaultMainUser(accounts []*Account, autoPrefix string) string {
 	return pick(func(*Account) bool { return true })
 }
 
-// coveringRep は rep の並び reps のうち、target と同じファイルを指すもの（パターンで覆うものを含む）を返す。
+// coveringRep は rep の並び reps のうち、target と同じファイルを指すもの（パターンに一致するものを含む）を返す。
 func coveringRep(reps []*Repository, target *Repository, expand pathExpander) *Repository {
 	for _, rep := range reps {
 		if rep.Type != target.Type {
@@ -414,8 +414,8 @@ func sibling(path string, name string) string {
 type pathExpander func(string) string
 
 // newPathExpander は gkill と同じ展開をする。gkill は起動時に GKILL_HOME を自分のホームにして os.ExpandEnv するが、
-// autolog のプロセスにはその変数が無いので、ホームを渡して置き換える。gkillHome が空なら gkill の既定（$HOME/gkill）。
-// HOME が無い環境（Windows の既定）では利用者のホームを使う。
+// autolog のプロセスにはその変数が無いので、ホームを渡して置き換える。gkillHome が空なら gkill のデフォルト（$HOME/gkill）。
+// HOME が無い環境（Windows のデフォルト）では利用者のホームを使う。
 func newPathExpander(gkillHome string) pathExpander {
 	userHome := os.Getenv("HOME")
 	if userHome == "" {
@@ -474,13 +474,13 @@ type AdminLogin struct {
 	// PasswordSHA256 は管理者のパスワードの sha256。Reset のときは使わない。
 	PasswordSHA256 string
 	// Reset は、管理者のパスワードを誰も知らない（gkill のクイックインストール）ときに、
-	// gkill_server reset_password で無効にして、乱数で決め直してから入る。決め直したパスワードは保存しない
+	// gkill_server reset_password で無効にして、乱数で再設定してからログインする。再設定したパスワードは保存しない
 	// （クイックインストールの直後と同じ「誰も知らない」状態に戻る）。
 	Reset bool
 }
 
 // LinkAsAdmin は管理者として入り、Link を呼んで、管理者のセッションを閉じる。
-// 決め直したら reset を true で返す（画面とログで知らせるため）。
+// 再設定したら reset を true で返す（画面とログで知らせるため）。
 func LinkAsAdmin(ctx context.Context, server *Server, endpoint Endpoint, login AdminLogin, req LinkRequest) (result LinkResult, reset bool, err error) {
 	passwordSHA256 := login.PasswordSHA256
 	if login.Reset {

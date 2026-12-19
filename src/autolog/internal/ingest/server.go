@@ -1,15 +1,15 @@
 // Package ingest は Chrome 拡張からイベントを受け取る HTTP サーバ
-// （**Chrome の受け口**。Android からの JSONL の受け渡しは inbox が担う）。
+// （**Chrome 拡張の受信サーバー**。Android からの JSONL の受け渡しは inbox が担う）。
 //
 //	POST /ingest  Chrome 拡張から。127.0.0.1 のみに bind する。
 //
 // Authorization: Bearer <token> を要求し、受け取ったイベントは
-// 生ログストアへ冪等に追記する。同じ event_id の再送は握り潰される。
+// 生ログストアへ追記する（何度送られても結果は同じ）。同じ event_id の再送は無視される。
 //
-// 端末をまたぐ受け口は持たない。各端末は自分で集めて自分の gkill へ取り込む。
+// 端末をまたぐ受信機能は持たない。各端末は自分で集めて自分の gkill へ取り込む。
 package ingest
 
-// 編集前に読む: .claude/skills/autolog-chrome-ext/SKILL.md（この領域の不変条件の正本）
+// 編集前に読む: .claude/skills/autolog-chrome-ext/SKILL.md（この領域で必ず守る条件の定義元）
 
 import (
 	"context"
@@ -35,12 +35,12 @@ const (
 	shutdownTimeout = 5 * time.Second
 )
 
-// Request は受け口の JSON ボディ。
+// Request は受信サーバーの JSON ボディ。
 type Request struct {
 	Events []*rawlog.Event `json:"events"`
 }
 
-// Response は受け口の応答。
+// Response は受信サーバーの応答。
 type Response struct {
 	// Accepted は受け取った件数。
 	Accepted int `json:"accepted"`
@@ -48,19 +48,19 @@ type Response struct {
 	Inserted int `json:"inserted"`
 }
 
-// Options は受け口の設定。
+// Options は受信サーバーの設定。
 type Options struct {
 	// LocalDevice はこの機械の端末名。/ingest はこの端末のイベントとして扱う。
 	LocalDevice rawlog.Device
 
 	// ChromeAddr は Chrome 拡張からの受信アドレス。127.0.0.1 に bind すること。
 	ChromeAddr string
-	// ChromeToken は Chrome 拡張との共有トークン。空なら受け口を開かない。
+	// ChromeToken は Chrome 拡張との共有トークン。空なら受信サーバーを起動しない。
 	ChromeToken string
 
 	// SkipBrowsing, SkipPlayback は集めない対象（Chrome の閲覧・再生）。
 	// 止めた種別も 2xx で受け取って捨てる。4xx を返すと拡張が件数を半分に絞る処理に入り、
-	// 送信待ちが詰まる（autolog-chrome-ext）。両方止めたら受け口を開かない。
+	// 送信待ちが詰まる（autolog-chrome-ext）。両方止めたら受信サーバーを起動しない。
 	SkipBrowsing bool
 	SkipPlayback bool
 }
@@ -77,15 +77,15 @@ func (o Options) discarded() map[rawlog.EventType]bool {
 	return discard
 }
 
-// Run は受け口を開き、ctx が終わるまで待ち受ける。
+// Run は受信サーバーを起動し、ctx が終わるまで待ち受ける。
 func Run(ctx context.Context, store *rawlog.Store, opts Options, logger *slog.Logger) error {
 	group, groupCtx := errgroup.WithContext(ctx)
 	started := 0
 
 	if opts.SkipBrowsing && opts.SkipPlayback {
-		logger.Info("Chrome の閲覧も再生も集めない設定のため、Chrome 拡張の受け口を開かない")
+		logger.Info("Chrome の閲覧も再生も集めない設定のため、Chrome 拡張の受信サーバーを起動しない")
 	} else if opts.ChromeToken == "" {
-		logger.Warn("共有トークンが未設定のため Chrome 拡張の受け口を開かない", "addr", opts.ChromeAddr)
+		logger.Warn("共有トークンが未設定のため Chrome 拡張の受信サーバーを起動しない", "addr", opts.ChromeAddr)
 	} else {
 		started++
 		handler := newHandler(store, logger, opts.ChromeToken, deviceFixed(opts.LocalDevice), opts.discarded())
@@ -95,14 +95,14 @@ func Run(ctx context.Context, store *rawlog.Store, opts Options, logger *slog.Lo
 	}
 
 	if started == 0 {
-		// 受け口が1つも開かないのは設定漏れなので、collect 全体は止めずに待機する。
+		// 受信サーバーが1つも起動しないのは設定漏れなので、collect 全体は止めずに待機する。
 		<-ctx.Done()
 		return nil
 	}
 	return group.Wait()
 }
 
-// serve は1つの受け口を待ち受ける。
+// serve は1つの受信サーバーで待ち受ける。
 func serve(ctx context.Context, name, addr, path string, handler http.Handler, logger *slog.Logger) error {
 	mux := http.NewServeMux()
 	mux.Handle("POST "+path, handler)
@@ -129,11 +129,11 @@ func serveMux(ctx context.Context, name, addr string, mux *http.ServeMux, path s
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			logger.Warn("受け口の停止に失敗した", "name", name, "error", err)
+			logger.Warn("受信サーバーの停止に失敗した", "name", name, "error", err)
 		}
 	}()
 
-	logger.Info("Chrome の受け口を開いた", "name", name, "addr", listener.Addr().String(), "path", path)
+	logger.Info("Chrome 拡張の受信サーバーを起動した", "name", name, "addr", listener.Addr().String(), "path", path)
 
 	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("failed to serve %s: %w", name, err)
@@ -156,7 +156,7 @@ func deviceFixed(device rawlog.Device) deviceResolver {
 	}
 }
 
-// newHandler は受け口のハンドラを作る。
+// newHandler は受信サーバーのハンドラを作る。
 //
 // discard の種別は検査まではするが保存しない（集めない設定の対象）。応答は保存したときと同じ 2xx。
 func newHandler(store *rawlog.Store, logger *slog.Logger, token string, resolveDevice deviceResolver, discard map[rawlog.EventType]bool) http.Handler {
@@ -243,7 +243,7 @@ func hasValidToken(r *http.Request, token string) bool {
 }
 
 // setCORSHeaders は Chrome 拡張の fetch を通すためのヘッダを付ける。
-// 受け口自体はトークンで守るので、オリジンは制限しない。
+// 受信サーバー自体はトークンで守るので、オリジンは制限しない。
 func setCORSHeaders(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")

@@ -19,7 +19,7 @@ func newStatusCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "生ログの蓄積状況と処理カーソルを表示する",
+		Short: "収集したログの件数と、どこまで取り込んだかを表示する",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()
 			if err != nil {

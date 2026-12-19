@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/mt3hr/gkill_autolog/schema/event.schema.json",
   "title": "gkill_autolog 共通生ログイベント",
-  "description": "各端末の収集プログラムが出力し、raw.db へ蓄積される追記専用イベント。加工前の生値を保持する。",
+  "description": "各端末の収集プログラムが出力し、raw.db へ蓄積される追記専用イベント。加工前の値を保持する。",
   "type": "object",
   "required": ["schema_version", "event_id", "device", "event_type", "start_time", "captured_at", "payload"],
   "additionalProperties": false,

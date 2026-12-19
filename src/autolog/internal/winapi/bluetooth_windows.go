@@ -134,7 +134,7 @@ func ConnectedBluetoothDevices() ([]string, error) {
 				break
 			}
 			// 列挙が途中で失敗した。部分的な一覧を「観測できた」として返すと、
-			// 残りの機器が偽の切断になる。エラーとして返して呼び出し側に
+			// 残りの機器が切断したことになってしまう。エラーとして返して呼び出し側に
 			// 前回の状態を維持させる。
 			return nil, fmt.Errorf("failed to enumerate bluetooth device %d: %w", index, callErr)
 		}

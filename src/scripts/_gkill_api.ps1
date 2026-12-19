@@ -1,4 +1,4 @@
-﻿# gkill の API を叩くための共通処理。他のスクリプトからドットソースで読み込む。
+﻿# gkill の API を呼ぶための共通処理。他のスクリプトからドットソースで読み込む。
 #
 #   . (Join-Path $PSScriptRoot '_gkill_api.ps1')
 #
@@ -7,7 +7,7 @@
 
 $script:GkillIsPS5 = $PSVersionTable.PSVersion.Major -lt 6
 
-# 証明書検証を省くかどうか。Enable-GkillInsecureTls を呼んだときだけ真になる。
+# 証明書検証を省くかどうか。Enable-GkillInsecureTls を呼んだときだけ true になる。
 # 5.1 と 7 で意味が揃うようにする（以前は 7 だと設定に関係なく常に省いていた）。
 $script:GkillSkipCertCheck = $false
 
@@ -24,7 +24,7 @@ function Enable-GkillInsecureTls {
     $script:GkillSkipCertCheck = $true
     if (-not $script:GkillIsPS5) { return }
 
-    # 5.1 は既定で TLS1.0 のことがあるので明示する。
+    # 5.1 はデフォルトで TLS1.0 のことがあるので明示する。
     [Net.ServicePointManager]::SecurityProtocol =
         [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls11 -bor [Net.SecurityProtocolType]::Tls
     [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
@@ -49,14 +49,14 @@ function Test-GkillReachable([string]$BaseUrl, [int]$TimeoutMs = 5000) {
     }
 }
 
-# Invoke-GkillApi は gkill の API を叩く。
+# Invoke-GkillApi は gkill の API を呼ぶ。
 # 失敗したときに何が起きたか分かるよう、状態と本文をそのまま見せる。
 function Invoke-GkillApi([string]$BaseUrl, [string]$Path, [hashtable]$Body) {
     $json = $Body | ConvertTo-Json -Depth 8
 
     # 本文は UTF-8 のバイト列にしてから渡す。
-    # 5.1 の Invoke-RestMethod は文字列の本文を既定のエンコーディングで送るため、
-    # 日本語の端末名・ユーザー名が `???` に潰れて届く (7 では化けないので
+    # 5.1 の Invoke-RestMethod は文字列の本文をデフォルトのエンコーディングで送るため、
+    # 日本語の端末名・ユーザー名が `???` に化けて届く (7 では化けないので
     # 開発環境では気づけない)。バイト列ならどちらでもそのまま届く。
     $bytes = [Text.Encoding]::UTF8.GetBytes($json)
 
@@ -96,8 +96,8 @@ function Invoke-GkillApi([string]$BaseUrl, [string]$Path, [hashtable]$Body) {
         # 本文の errors がオブジェクトとして返らず、
         # Get-GkillError も Test-GkillRateLimited も呼ばれなくなる。
         #
-        # 特に回数制限 (ERR000374) を取りこぼすと、端末ごとにログインを回すループが
-        # 「1台失敗しただけ」と見なして回り続け、**残りのログイン枠を使い潰す**。
+        # 特に回数制限 (ERR000374) を取りこぼすと、端末ごとにログインを繰り返すループが
+        # 「1台失敗しただけ」と見なして続け、**残りのログイン枠を使い切る**。
         # gkill のログインは IP ごとに15分で10回まで。実際に起きた事故。
         #
         # なので本文が gkill 形式 (errors を持つ JSON) なら、例外にせず応答として返す。
@@ -128,8 +128,8 @@ function Get-GkillError($Response) {
 # Test-GkillRateLimited はログイン試行の回数制限 (ERR000374) に当たったかを返す。
 #
 # gkill のログインは IP ごとに15分で10回まで。**成功した試行も数えられる。**
-# 制限に当たったあとも端末のループを回し続けると、残りの枠を使い潰して
-# 本番の取り込みまで巻き込む (実際に起きた事故)。当たったら即座に止めること。
+# 制限に当たったあとも端末のループを続けると、残りの枠を使い切って
+# 本番の取り込みまで失敗させる (実際に起きた事故)。当たったら即座に止めること。
 function Test-GkillRateLimited($Response) {
     if (-not $Response -or -not $Response.errors) { return $false }
     return [bool]($Response.errors | Where-Object { $_.error_code -eq 'ERR000374' })
@@ -147,7 +147,7 @@ function Get-GkillSetting([hashtable]$Settings, [string]$Key) {
     return ''
 }
 
-# Test-GkillInsecure は GKILL_INSECURE (環境変数または設定ファイル) が真かを返す。
+# Test-GkillInsecure は GKILL_INSECURE (環境変数または設定ファイル) が true かを返す。
 function Test-GkillInsecure([hashtable]$Settings) {
     return (Get-GkillSetting $Settings 'GKILL_INSECURE') -in @('true', '1', 'yes', 'on')
 }
@@ -164,7 +164,7 @@ function Get-GkillTargetDevices([hashtable]$Settings) {
 
     $local = Get-GkillSetting $Settings 'AUTOLOG_DEVICE'
     if (-not $local) {
-        # config.go の defaultDeviceName と同じ落とし方（_ . 空白を除く）。
+        # config.go の defaultDeviceName と同じ取り除き方（_ . 空白を除く）。
         $local = $env:COMPUTERNAME -replace '[_.\s]', ''
     }
     if ($local -and $devices -notcontains $local) { $devices += $local }
@@ -176,7 +176,7 @@ function Get-GkillTargetDevices([hashtable]$Settings) {
 # 必ず UTF-8 として読む。Get-Content に任せてはいけない。
 # Windows PowerShell 5.1 は BOM の無いファイルを Shift_JIS として読むため、
 # 日本語コメントのバイト列が2バイト文字と解釈され、その2バイト目が改行を飲み込んで
-# 次の行がコメント行に連結されてしまう（設定が黙って読み落とされる）。
+# 次の行がコメント行に連結されてしまう（設定がエラーも出ずに読み落とされる）。
 function Read-GkillEnvFile([string]$Path) {
     if (-not (Test-Path $Path)) { throw "設定ファイルが無い: $Path" }
 
@@ -202,7 +202,7 @@ function Set-GkillEnvValue([string]$Path, [string]$Key, [string]$Value) {
     }
     if (-not $found) { $updated = @($updated) + "$Key=$Value" }
 
-    # BOM を付けて書く。5.1 の既定エンコーディングに左右されなくなる。
+    # BOM を付けて書く。5.1 のデフォルトエンコーディングに左右されなくなる。
     [System.IO.File]::WriteAllLines($Path, [string[]]$updated, [Text.UTF8Encoding]::new($true))
 }
 

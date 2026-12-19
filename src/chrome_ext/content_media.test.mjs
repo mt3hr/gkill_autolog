@@ -2,10 +2,10 @@
 //
 // DOM の完全な再現ではない。計測ロジックが見る範囲
 // (querySelectorAll・広告クラス・MediaSession・タイマー) だけをスタブする。
-// tick は setInterval に頼らず手で回す。壁時計は固定し、進めたいテストだけが
+// tick は setInterval に頼らず手動で回す。現在時刻は固定し、進めたいテストだけが
 // advanceClock で動かす。固定のままなら maxDelta (wallDelta+1) の制約から
 // 1 tick あたり 1 秒未満の前進だけが数えられる。
-// 一時停止での区切り (PAUSE_SPLIT_MS) は壁時計で測るので、実時計では検証できない。
+// 一時停止での区切り (PAUSE_SPLIT_MS) は現在時刻で測るので、実際の時計では検証できない。
 //
 // 実行: npm run test_chrome_ext
 
@@ -50,7 +50,7 @@ globalThis.setInterval = (fn) => {
 globalThis.clearInterval = () => {
   tickFn = null;
 };
-// 壁時計。既定は固定で、進めたいテストだけが advanceClock で動かす。
+// 現在時刻。デフォルトは固定で、進めたいテストだけが advanceClock で動かす。
 let clock = Date.now();
 Date.now = () => clock;
 function advanceClock(ms) {
@@ -98,7 +98,7 @@ function playFor(video, seconds) {
   }
 }
 
-// 再生を進めずに壁時計だけを seconds 秒進める。1 tick ごとに進めるので
+// 再生を進めずに現在時刻だけを seconds 秒進める。1 tick ごとに進めるので
 // wallDelta が跳ねず、直後の再生がシークの飛びとみなされない。
 function idleFor(seconds) {
   for (let elapsed = 0; elapsed < seconds && tickFn; elapsed += 5) {
@@ -268,7 +268,7 @@ test("1分以内の一時停止では区間を切らず、1本の再生のまま
 
   playFor(video, 40);
 
-  // 45秒の一時停止。normalize の結合の窓 (1分) の内側なので、
+  // 45秒の一時停止。normalize の結合の許容間隔 (1分) の内側なので、
   // 切っても結合し直されて同じ結果になる。切らずに1本のままにする。
   video.paused = true;
   idleFor(45);
@@ -370,7 +370,7 @@ test("シークで飛んだ分は前方も後方も加算されず、再生も�
 });
 
 test("ループ再生の素材は数えない", () => {
-  // 背景で流れる装飾目的の映像を視聴として残さないため。
+  // ページの装飾として流れる映像を視聴として残さないため。
   reset();
   globalThis.location.href = "https://www.youtube.com/watch?v=abcdefghijk";
   const video = newVideo();
@@ -565,7 +565,7 @@ test("一般サイトでは消音の自動再生を数えない", async () => {
   globalThis.location = { hostname: "example.com", href: "https://example.com/podcast" };
   await import("./content_media.js?host=generic");
 
-  // 一般のサイトでは消音の自動再生が装飾の目印なので数えない。
+  // 一般のサイトでは消音の自動再生が装飾と見分ける手がかりなので数えない。
   const muted = newVideo();
   muted.muted = true;
   mediaElements = [muted];

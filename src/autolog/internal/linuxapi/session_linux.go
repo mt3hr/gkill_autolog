@@ -22,12 +22,12 @@ const (
 	// sessionInhibitFlushGrace はサスペンド・シャットダウンを遅らせる時間。
 	//
 	// PrepareForSleep(true) はサスペンドの直前に飛ぶ。そのまま返すと
-	// suspend のイベントが書き出される前に機械が眠り、normalize が
+	// suspend のイベントが書き出される前に PC がスリープに入り、normalize が
 	// 接続区間を閉じるマーカーを失う。遅延インヒビタで少しだけ止めて、
 	// Emitter が書き終わる時間を作る。
 	//
-	// systemd の既定 InhibitDelayMaxSec は5秒。それを超えると
-	// 待っても無駄に眠らせるだけになるので、内側に収める。
+	// systemd のデフォルト InhibitDelayMaxSec は5秒。それを超えると
+	// 待っても途中でスリープに入るだけになるので、内側に収める。
 	// Windows の finalFlushBusyWait (3秒) と同じ考え方。
 	sessionInhibitFlushGrace = 2 * time.Second
 )
@@ -49,13 +49,13 @@ func NewSessionWatcher() *SessionWatcher {
 	return &SessionWatcher{events: make(chan SessionEventKind, 32)}
 }
 
-// Events は観測した変化を流す。Run が終わるときに閉じる。
+// Events は観測した変化を送る。Run が終わるときに閉じる。
 func (w *SessionWatcher) Events() <-chan SessionEventKind { return w.events }
 
 // Warnings は使えなかった経路の説明を返す。Run のあとで読む。
 func (w *SessionWatcher) Warnings() []string { return w.warnings }
 
-// emit は観測を流す。詰まっていたら捨てる。
+// emit は観測結果を送る。詰まっていたら捨てる。
 // 収集を遅らせないことを優先する（winapi のフックと同じ約束）。
 func (w *SessionWatcher) emit(kind SessionEventKind) {
 	select {
@@ -64,7 +64,7 @@ func (w *SessionWatcher) emit(kind SessionEventKind) {
 	}
 }
 
-// emitLockChange はロック状態の変化を、重複を落としてから流す。
+// emitLockChange はロック状態の変化を、重複を除いてから送る。
 func (w *SessionWatcher) emitLockChange(locked bool) {
 	if kind, ok := sharedLockState.apply(locked); ok {
 		w.emit(kind)
@@ -126,7 +126,7 @@ func (w *SessionWatcher) startLogind(signals chan *dbus.Signal) *sleepInhibitor 
 			dbus.WithMatchInterface(logindManagerIfc),
 			dbus.WithMatchMember(member),
 		); err != nil {
-			w.warnings = append(w.warnings, fmt.Sprintf("%s を購読できない: %v", member, err))
+			w.warnings = append(w.warnings, fmt.Sprintf("%s の通知を受け取れない: %v", member, err))
 		}
 	}
 
@@ -147,7 +147,7 @@ func (w *SessionWatcher) startLogind(signals chan *dbus.Signal) *sleepInhibitor 
 			dbus.WithMatchInterface("org.freedesktop.DBus.Properties"),
 			dbus.WithMatchMember("PropertiesChanged"),
 		); err != nil {
-			w.warnings = append(w.warnings, fmt.Sprintf("セッションの状態を購読できない: %v", err))
+			w.warnings = append(w.warnings, fmt.Sprintf("セッションの状態の通知を受け取れない: %v", err))
 		}
 	}
 
@@ -164,7 +164,7 @@ func (w *SessionWatcher) startLogind(signals chan *dbus.Signal) *sleepInhibitor 
 // startScreenSaver はスクリーンセーバの監視を始める。
 //
 // logind の LockedHint を更新しないロッカーがあるため、こちらも見る。
-// 同じ操作で両方から通知が来るが、lockState が重複を落とす。
+// 同じ操作で両方から通知が来るが、lockState が重複を除く。
 func (w *SessionWatcher) startScreenSaver(signals chan *dbus.Signal) {
 	conn, err := sessionBus.get()
 	if err != nil {
@@ -178,7 +178,7 @@ func (w *SessionWatcher) startScreenSaver(signals chan *dbus.Signal) {
 			dbus.WithMatchInterface(dest),
 			dbus.WithMatchMember("ActiveChanged"),
 		); err != nil {
-			w.warnings = append(w.warnings, fmt.Sprintf("%s を購読できない: %v", dest, err))
+			w.warnings = append(w.warnings, fmt.Sprintf("%s の通知を受け取れない: %v", dest, err))
 		}
 	}
 
@@ -204,7 +204,7 @@ func (w *SessionWatcher) handleLogindSignal(signal *dbus.Signal, inhibit *sleepI
 		}
 		if starting {
 			w.emit(SessionSuspend)
-			// 書き出しの時間を作ってから眠らせる。
+			// 書き出しの時間を作ってからスリープさせる。
 			inhibit.releaseAfter(sessionInhibitFlushGrace)
 			return
 		}
@@ -301,7 +301,7 @@ func (i *sleepInhibitor) take() error {
 	return nil
 }
 
-// release は遅延インヒビタを手放す。手放すと機械が眠れるようになる。
+// release は遅延インヒビタを解放する。解放すると PC がスリープできるようになる。
 func (i *sleepInhibitor) release() {
 	if i == nil || i.file == nil {
 		return
@@ -310,7 +310,7 @@ func (i *sleepInhibitor) release() {
 	i.file = nil
 }
 
-// releaseAfter は少し待ってから手放す。書き出しの時間を作るために使う。
+// releaseAfter は少し待ってから解放する。書き出しの時間を作るために使う。
 func (i *sleepInhibitor) releaseAfter(wait time.Duration) {
 	if i == nil {
 		return
@@ -322,12 +322,12 @@ func (i *sleepInhibitor) releaseAfter(wait time.Duration) {
 // IsSessionLocked は画面がロックされているかを返す。
 //
 // collect が動いていれば SessionWatcher が状態を更新し続けているので、
-// D-Bus を叩かずに即答する。autolog screenshot を単体で叩いたときだけ
+// D-Bus を呼ばずに即答する。autolog screenshot を単体で実行したときだけ
 // その場で1回問い合わせる。
 //
 // どの手段でも分からなければ false（ロックされていない）を返す。
 // ロック画面を撮っても漏れるのはロック画面そのものだが、
-// 撮らない側に倒すと撮影が丸ごと止まる。
+// 撮らないことにすると撮影が丸ごと止まる。
 func IsSessionLocked() bool {
 	if locked, known := sharedLockState.get(); known {
 		return locked

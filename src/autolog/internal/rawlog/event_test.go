@@ -32,8 +32,8 @@ func TestValidate(t *testing.T) {
 		{name: "終了時刻あり", mutate: func(e *Event) { e.EndTime = &end }},
 		{name: "schema_version不一致", mutate: func(e *Event) { e.SchemaVersion = 99 }, wantErr: "unsupported schema_version"},
 		{name: "event_idが空", mutate: func(e *Event) { e.EventID = "" }, wantErr: "event_id is empty"},
-		// 端末名は書式だけを見る。どの端末を受け付けるかは受け口側の設定で決める。
-		{name: "知らない端末名でも書式が正しければ通る", mutate: func(e *Event) { e.Device = "Tablet" }},
+		// 端末名は書式だけを見る。どの端末を受け付けるかは受信側の設定で決める。
+		{name: "未登録の端末名でも書式が正しければ通る", mutate: func(e *Event) { e.Device = "Tablet" }},
 		{name: "日本語の端末名も通る", mutate: func(e *Event) { e.Device = "なし" }},
 		{name: "端末名が空", mutate: func(e *Event) { e.Device = "" }, wantErr: "device is empty"},
 		{name: "アンダースコアは使えない", mutate: func(e *Event) { e.Device = "My_Laptop" }, wantErr: "underscore"},

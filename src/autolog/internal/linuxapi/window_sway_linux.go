@@ -65,8 +65,8 @@ func (s *swayWindowSource) Foreground() (ForegroundWindow, bool, error) {
 
 // request は IPC へ1件の要求を出して応答を読む。
 //
-// 接続は毎回張り直す。sway の IPC は要求ごとに応答を返す作りで、
-// 常時つないでおくと購読との区別が要るため。
+// 接続は毎回つなぎ直す。sway の IPC は要求ごとに応答を返す作りで、
+// 常時つないでおくと通知の受け取りとの区別が要るため。
 func (s *swayWindowSource) request(msgType uint32) ([]byte, error) {
 	conn, err := net.DialTimeout("unix", s.socket, swayIPCWait)
 	if err != nil {
