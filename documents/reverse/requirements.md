@@ -220,7 +220,8 @@ VS Codeについて、ファイルやRepositoryを別途解析する専用処理
 * 除外リスト (`url_denylist.txt`) に当たるもの
 
 新しいタブ・設定画面・拡張機能画面のような画面はURLのスキーム
-（`chrome://`、`chrome-extension://`、`about:` など）で除外する。
+（`chrome://`、`chrome-extension://`、`about:` など）で除外する。残すのは `http` と `https` だけ
+（`file:` などは gkill が受け付けない）。
 広告ページ・中継ページ・認証の途中は除外リストで除外する。
 
 **ページの意味を読んで判定することはしない。** URLogとして残すかどうかは、

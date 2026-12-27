@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,6 +44,16 @@ const (
 	// gkill は IP ごとに 15 分で 10 回までしか受け付けない
 	// (gkill_server_api_rate_limit.go の limit/window)。
 	codeLoginRateLimit = "ERR000374"
+)
+
+// 同じ ID の記録が既にあるときに、追加の API が返すエラー（409）。
+// gkill は上書きせずに断るので、記録は最初に書かれた1件のまま残る
+// (gkill の usecase/timeis.go・urlog.go・kmemo.go・tag.go)。
+const (
+	codeAlreadyExistTag    = "ERR000056"
+	codeAlreadyExistKmemo  = "ERR000058"
+	codeAlreadyExistURLog  = "ERR000059"
+	codeAlreadyExistTimeIs = "ERR000061"
 )
 
 // errorBodyLimit はエラー時に読み取るレスポンス本文の上限。
@@ -186,6 +197,26 @@ func (e *APIError) isRateLimited() bool {
 	return false
 }
 
+// hasErrorCode は、err が API のエラーで、code を含むかを返す。
+func hasErrorCode(err error, code string) bool {
+	var apiError *APIError
+	if !errors.As(err, &apiError) {
+		return false
+	}
+	for _, gkillError := range apiError.Errors {
+		if gkillError.ErrorCode == code {
+			return true
+		}
+	}
+	return false
+}
+
+// isTimeout は HTTP の待ち時間を超えたために失敗したかを返す。
+func isTimeout(err error) bool {
+	var netError net.Error
+	return errors.As(err, &netError) && netError.Timeout()
+}
+
 // Login はセッションを取得する。既に持っていても取り直す。
 //
 // 一度失敗したら、この Client ではもうログインを試みない。
@@ -254,6 +285,19 @@ func (c *Client) call(ctx context.Context, path string, build func(sessionID str
 		return err
 	}
 	return c.callOnce(ctx, path, build)
+}
+
+// callAdd は追加の API を呼ぶ。同じ ID が既にある (alreadyExistCode) と断られたら、書き込み済みとして扱う。
+//
+// ID は書き込み候補から毎回同じ値になるように決めているので、書き込みは成功したのに応答を受け取れなかった・
+// 書き込み履歴へ記録する前に異常終了した、という場合のやり直しにあたる。失敗として返すと、
+// 次の取り込みでも同じ記録が断られ、取り込みの開始位置がその手前へ戻され続ける。
+func (c *Client) callAdd(ctx context.Context, path string, alreadyExistCode string, build func(sessionID string) map[string]any) error {
+	err := c.call(ctx, path, build)
+	if hasErrorCode(err, alreadyExistCode) {
+		return nil
+	}
+	return err
 }
 
 func (c *Client) callOnce(ctx context.Context, path string, build func(sessionID string) map[string]any) error {
@@ -329,10 +373,9 @@ func (c *Client) deviceOf(device rawlog.Device) string {
 // newMeta は Kyou 共通のメタ情報を作る。
 //
 // id が空ならランダムな値を発行する。呼び出し側 (writer) は書き込み候補から決めた
-// 毎回同じになる id を渡してくる。gkill の各表は ID に一意制約が無い追記型で、
-// 読み出しは UPDATE_TIME の最新版を採用するため、同じ id の再追加は
-// 「最新版で上書き」になる。書き込み成功の応答を受け取れずに再試行しても、
-// 同じ Kyou がもう1つ増えることはない。
+// 毎回同じになる id を渡してくる。gkill は同じ id の追加を上書きせずに断るため、
+// 書き込み成功の応答を受け取れずに再試行しても、同じ Kyou がもう1つ増えることはない。
+// 断られたときは書き込み済みとして扱う (callAdd)。
 func (c *Client) newMeta(dataType string, device rawlog.Device, id string) meta {
 	if id == "" {
 		id = uuid.NewString()
@@ -465,7 +508,7 @@ func (c *Client) AddTimeIs(ctx context.Context, in TimeIs) (string, error) {
 		StartTime: in.StartTime,
 		EndTime:   &endTime,
 	}
-	err := c.call(ctx, "/api/add_timeis", func(sessionID string) map[string]any {
+	err := c.callAdd(ctx, "/api/add_timeis", codeAlreadyExistTimeIs, func(sessionID string) map[string]any {
 		return map[string]any{
 			"session_id":  sessionID,
 			"timeis":      payload,
@@ -482,6 +525,12 @@ func (c *Client) AddTimeIs(ctx context.Context, in TimeIs) (string, error) {
 //
 // タイトルは必ず埋めて送る。空にすると gkill サーバが対象 URL を取得しに行き、
 // タイトルを補おうとする (handle_add_urlog.go -> FillURLogField)。
+//
+// gkill はタイトルが埋まっていてもページと favicon を取りに行くので、相手のサイトが遅いと
+// こちらの HTTP の待ち時間を超える。そのままにすると、同じ URL が毎回失敗し、取り込みの開始位置が
+// その手前へ戻され続ける。時間切れのときだけ、取得を省く指定を付けて同じ ID で1回送り直す。
+// 説明とサムネイルは入らないが、URL・タイトル・時刻は残る。
+// 時間切れにした要求が後から書き込まれていれば、送り直しは断られ、書き込み済みとして扱う (callAdd)。
 func (c *Client) AddURLog(ctx context.Context, in URLog) (string, error) {
 	if in.URL == "" {
 		return "", i18n.Error("GKILL_URLOG_URL_EMPTY")
@@ -496,17 +545,32 @@ func (c *Client) AddURLog(ctx context.Context, in URLog) (string, error) {
 		URL:         in.URL,
 		Title:       in.Title,
 	}
-	err := c.call(ctx, "/api/add_urlog", func(sessionID string) map[string]any {
-		return map[string]any{
-			"session_id":  sessionID,
-			"urlog":       payload,
-			"locale_name": c.locale,
-		}
-	})
+	err := c.addURLog(ctx, payload, false)
+	// 呼び出し元が取り消した・呼び出し元の期限が来たときは送り直さない。
+	if isTimeout(err) && ctx.Err() == nil {
+		err = c.addURLog(ctx, payload, true)
+	}
 	if err != nil {
 		return "", err
 	}
 	return payload.ID, nil
+}
+
+// addURLog は add_urlog を1回呼ぶ。
+// skipFetch が true なら、gkill にページと favicon を取りに行かせない。
+func (c *Client) addURLog(ctx context.Context, payload urlogPayload, skipFetch bool) error {
+	return c.callAdd(ctx, "/api/add_urlog", codeAlreadyExistURLog, func(sessionID string) map[string]any {
+		body := map[string]any{
+			"session_id":  sessionID,
+			"urlog":       payload,
+			"locale_name": c.locale,
+		}
+		if skipFetch {
+			body["skip_fetch_metadata"] = true
+			body["skip_fetch_favicon"] = true
+		}
+		return body
+	})
 }
 
 // AddKmemo は Kmemo を追加し、作った Kyou の ID を返す。
@@ -523,7 +587,7 @@ func (c *Client) AddKmemo(ctx context.Context, in Kmemo) (string, error) {
 		RelatedTime: in.RelatedTime,
 		Content:     in.Content,
 	}
-	err := c.call(ctx, "/api/add_kmemo", func(sessionID string) map[string]any {
+	err := c.callAdd(ctx, "/api/add_kmemo", codeAlreadyExistKmemo, func(sessionID string) map[string]any {
 		return map[string]any{
 			"session_id":  sessionID,
 			"kmemo":       payload,
@@ -556,7 +620,7 @@ func (c *Client) AddTag(ctx context.Context, in Tag) (string, error) {
 		TargetID:    in.TargetID,
 		Tag:         in.Tag,
 	}
-	err := c.call(ctx, "/api/add_tag", func(sessionID string) map[string]any {
+	err := c.callAdd(ctx, "/api/add_tag", codeAlreadyExistTag, func(sessionID string) map[string]any {
 		return map[string]any{
 			"session_id":  sessionID,
 			"tag":         payload,

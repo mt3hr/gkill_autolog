@@ -249,11 +249,20 @@ func TestBrowserViewExcludedURLs(t *testing.T) {
 		{name: "拡張機能画面", url: "chrome-extension://abcdef/options.html", want: 0},
 		{name: "about:blank", url: "about:blank", want: 0},
 		{name: "空文字", url: "", want: 0},
+		// http / https 以外は gkill が 400 で断るので、書き込み候補にしない。
+		{name: "PCの中のファイル", url: "file:///C:/docs/sample.pdf", want: 0},
+		{name: "ソース表示", url: "view-source:https://example.com/", want: 0},
+		{name: "javascript", url: "javascript:void(0)", want: 0},
+		{name: "data", url: "data:text/html,sample", want: 0},
+		{name: "blob", url: "blob:https://example.com/sample", want: 0},
+		{name: "スキームが無い", url: "example.com/page", want: 0},
+		{name: "URLとして読めない", url: "https://example.com/%zz", want: 0},
 		// 保存対象（要件 §7.1）。
 		{name: "Google検索結果", url: "https://www.google.com/search?q=gkill", want: 1},
 		{name: "localhost", url: "http://localhost:9999/rykv", want: 1},
 		{name: "gkill自身のページ", url: "http://127.0.0.1:9999/mi", want: 1},
 		{name: "一般のWebページ", url: "https://github.com/mt3hr/gkill", want: 1},
+		{name: "大文字のスキーム", url: "HTTPS://example.com/", want: 1},
 	}
 
 	for _, tt := range tests {

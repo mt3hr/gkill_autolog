@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -320,7 +323,7 @@ func TestNon200WithErrorsIsAPIError(t *testing.T) {
 		w.WriteHeader(http.StatusConflict)
 		writeJSONBody(t, w, map[string]any{
 			"errors": []map[string]string{
-				{"error_code": "ERR000058", "error_message": "既に同じIDのKmemoがあります"},
+				{"error_code": "ERR000123", "error_message": "書き込みに失敗しました"},
 			},
 		})
 	}))
@@ -338,7 +341,7 @@ func TestNon200WithErrorsIsAPIError(t *testing.T) {
 	if !errors.As(err, &apiError) {
 		t.Fatalf("*APIError で返るべき(ステータスで打ち切っていないか確認): %v", err)
 	}
-	if len(apiError.Errors) != 1 || apiError.Errors[0].ErrorCode != "ERR000058" {
+	if len(apiError.Errors) != 1 || apiError.Errors[0].ErrorCode != "ERR000123" {
 		t.Errorf("error_code が読めていない: %+v", apiError.Errors)
 	}
 }
@@ -493,5 +496,292 @@ func TestAddTimeIsRejectsMissingInterval(t *testing.T) {
 	client := newTestClient(t, server)
 	if _, err := client.AddTimeIs(context.Background(), TimeIs{Title: "t", StartTime: fixedTime}); err == nil {
 		t.Error("終了時刻が無いのにエラーにならなかった")
+	}
+}
+
+// slowURLogServer は、ページの取得を省く指定が無い add_urlog にだけ、テストが終わるまで応答しないサーバ。
+//
+// gkill と同じく、同じ ID の URLog が既にあれば ERR000059（409）で断る。
+type slowURLogServer struct {
+	*httptest.Server
+
+	// arrived は add_urlog が届くたびに1つ入る。
+	arrived chan struct{}
+
+	mu sync.Mutex
+	// requests は届いた add_urlog の本文。
+	requests []map[string]any
+	// saved は ID ごとの保存した回数。
+	saved map[string]int
+}
+
+// newSlowURLogServer は slowURLogServer を作る。
+// saveSlowRequest が true なら、応答しなかった要求も保存する（時間切れの後で書き込まれた場合）。
+func newSlowURLogServer(t *testing.T, saveSlowRequest bool) *slowURLogServer {
+	t.Helper()
+	s := &slowURLogServer{arrived: make(chan struct{}, 10), saved: map[string]int{}}
+	release := make(chan struct{})
+
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/login" {
+			writeJSON(t, w, map[string]any{"session_id": "session-1"})
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("failed to decode request: %v", err)
+			return
+		}
+		id := body["urlog"].(map[string]any)["id"].(string)
+		slow := body["skip_fetch_metadata"] != true || body["skip_fetch_favicon"] != true
+
+		s.mu.Lock()
+		s.requests = append(s.requests, body)
+		exists := s.saved[id] > 0
+		if !exists && (!slow || saveSlowRequest) {
+			s.saved[id]++
+		}
+		s.mu.Unlock()
+		s.arrived <- struct{}{}
+
+		if exists {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			writeJSONBody(t, w, map[string]any{
+				"errors": []map[string]string{
+					{"error_code": codeAlreadyExistURLog, "error_message": "URLogの追加に失敗しました"},
+				},
+			})
+			return
+		}
+		if slow {
+			<-release
+			return
+		}
+		writeJSON(t, w, map[string]any{})
+	}))
+	// Cleanup は後に登録したものから実行される。応答待ちの要求を終わらせてからサーバを閉じる。
+	t.Cleanup(s.Server.Close)
+	t.Cleanup(func() { close(release) })
+	return s
+}
+
+// newShortTimeoutClient は HTTP の待ち時間を1秒にした Client を作る。
+func newShortTimeoutClient(t *testing.T, server *httptest.Server) *Client {
+	t.Helper()
+	client := newTestClient(t, server)
+	client.http.Timeout = time.Second
+	return client
+}
+
+func slowURLog() URLog {
+	return URLog{
+		ID:          "urlog-1",
+		URL:         "https://example.com/slow",
+		Title:       "Example",
+		RelatedTime: fixedTime,
+	}
+}
+
+// 相手のサイトが遅くて時間切れになったら、取得を省いて同じ ID で1回だけ送り直す。
+//
+// 失敗のままにすると、次の取り込みがその手前から読み直し、同じ URL でまた時間切れになる。
+// 時間切れにした要求が後から書き込まれていても、記録は1件のままにする。
+func TestAddURLogRetriesWithoutFetchOnTimeout(t *testing.T) {
+	tests := []struct {
+		name            string
+		saveSlowRequest bool
+	}{
+		{name: "最初の要求は書き込まれなかった", saveSlowRequest: false},
+		{name: "最初の要求が後から書き込まれていた", saveSlowRequest: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := newSlowURLogServer(t, tt.saveSlowRequest)
+			client := newShortTimeoutClient(t, server.Server)
+
+			id, err := client.AddURLog(context.Background(), slowURLog())
+			if err != nil {
+				t.Fatalf("AddURLog: %v", err)
+			}
+			if id != "urlog-1" {
+				t.Errorf("id = %q, want urlog-1", id)
+			}
+
+			server.mu.Lock()
+			defer server.mu.Unlock()
+			if len(server.requests) != 2 {
+				t.Fatalf("add_urlog の呼び出し回数 = %d, want 2", len(server.requests))
+			}
+			// 1回目は今までどおり、説明とサムネイルを gkill に取ってもらう。
+			for _, key := range []string{"skip_fetch_metadata", "skip_fetch_favicon"} {
+				if _, ok := server.requests[0][key]; ok {
+					t.Errorf("1回目に %s が付いている", key)
+				}
+				if server.requests[1][key] != true {
+					t.Errorf("2回目の %s = %v, want true", key, server.requests[1][key])
+				}
+			}
+			if len(server.saved) != 1 || server.saved["urlog-1"] != 1 {
+				t.Errorf("保存した記録 = %v, want urlog-1 が1回だけ", server.saved)
+			}
+		})
+	}
+}
+
+// 前回の取り込みで時間切れにした要求が後から書き込まれていると、次の取り込みは1回目から
+// 「同じ ID がある」と断られる。これを失敗にすると、取り込みの開始位置が進まない。
+func TestAddURLogTreatsExistingIDAsWritten(t *testing.T) {
+	server := newSlowURLogServer(t, false)
+	server.saved["urlog-1"] = 1
+	client := newTestClient(t, server.Server)
+
+	id, err := client.AddURLog(context.Background(), slowURLog())
+	if err != nil {
+		t.Fatalf("AddURLog: %v", err)
+	}
+	if id != "urlog-1" {
+		t.Errorf("id = %q, want urlog-1", id)
+	}
+
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if len(server.requests) != 1 {
+		t.Errorf("add_urlog の呼び出し回数 = %d, want 1", len(server.requests))
+	}
+}
+
+// 送り直しても時間切れなら失敗として返す。何度も送り直さない。
+func TestAddURLogRetriesOnlyOnce(t *testing.T) {
+	var attempts atomic.Int32
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/login" {
+			writeJSON(t, w, map[string]any{"session_id": "session-1"})
+			return
+		}
+		attempts.Add(1)
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-release
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+
+	client := newShortTimeoutClient(t, server)
+	if _, err := client.AddURLog(context.Background(), slowURLog()); err == nil {
+		t.Fatal("2回とも時間切れなのにエラーにならなかった")
+	}
+	if got := attempts.Load(); got != 2 {
+		t.Errorf("add_urlog の呼び出し回数 = %d, want 2", got)
+	}
+}
+
+// 呼び出し元が取り消したとき・呼び出し元の期限が来たときは送り直さない。
+func TestAddURLogDoesNotRetryWhenCallerStops(t *testing.T) {
+	tests := []struct {
+		name    string
+		context func(server *slowURLogServer) (context.Context, context.CancelFunc)
+	}{
+		{name: "取り消し", context: func(server *slowURLogServer) (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			go func() {
+				<-server.arrived
+				cancel()
+			}()
+			return ctx, cancel
+		}},
+		{name: "期限", context: func(*slowURLogServer) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), time.Second)
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := newSlowURLogServer(t, false)
+			client := newTestClient(t, server.Server)
+			if err := client.Login(context.Background()); err != nil {
+				t.Fatalf("Login: %v", err)
+			}
+
+			ctx, cancel := tt.context(server)
+			defer cancel()
+			if _, err := client.AddURLog(ctx, slowURLog()); err == nil {
+				t.Fatal("呼び出し元が止めたのにエラーにならなかった")
+			}
+
+			server.mu.Lock()
+			defer server.mu.Unlock()
+			if len(server.requests) != 1 {
+				t.Errorf("add_urlog の呼び出し回数 = %d, want 1", len(server.requests))
+			}
+		})
+	}
+}
+
+// 同じ ID が既にあると断られたら、どの種別でも書き込み済みとして扱うこと。
+//
+// 書き込めたのに応答を受け取れなかった記録は、次の取り込みで同じ ID のまま送られ、gkill が断る。
+// 失敗にすると、取り込みの開始位置がその手前へ戻され続ける。
+// 別の種別のコードは「既にある」ではないので、エラーのまま返す。
+func TestAddTreatsExistingIDAsWritten(t *testing.T) {
+	kinds := []struct {
+		name string
+		code string
+		add  func(*Client) (string, error)
+	}{
+		{name: "TimeIs", code: "ERR000061", add: func(c *Client) (string, error) {
+			return c.AddTimeIs(context.Background(), TimeIs{
+				ID: "id-1", Title: "Chrome", StartTime: fixedTime.Add(-time.Hour), EndTime: fixedTime,
+			})
+		}},
+		{name: "URLog", code: "ERR000059", add: func(c *Client) (string, error) {
+			return c.AddURLog(context.Background(), URLog{
+				ID: "id-1", URL: "https://example.com/", Title: "Example", RelatedTime: fixedTime,
+			})
+		}},
+		{name: "Kmemo", code: "ERR000058", add: func(c *Client) (string, error) {
+			return c.AddKmemo(context.Background(), Kmemo{
+				ID: "id-1", Content: "通知本文", RelatedTime: fixedTime,
+			})
+		}},
+		{name: "Tag", code: "ERR000056", add: func(c *Client) (string, error) {
+			return c.AddTag(context.Background(), Tag{
+				ID: "id-1", TargetID: "kyou-1", Tag: "TagA", RelatedTime: fixedTime,
+			})
+		}},
+	}
+
+	for _, kind := range kinds {
+		for _, other := range kinds {
+			t.Run(kind.name+"に"+other.code, func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/api/login" {
+						writeJSON(t, w, map[string]any{"session_id": "session-1"})
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusConflict)
+					writeJSONBody(t, w, map[string]any{
+						"errors": []map[string]string{{"error_code": other.code, "error_message": "追加に失敗しました"}},
+					})
+				}))
+				defer server.Close()
+
+				id, err := kind.add(newTestClient(t, server))
+				if other.code != kind.code {
+					if err == nil {
+						t.Fatal("別の種別のコードなのにエラーにならなかった")
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("書き込み済みとして扱われなかった: %v", err)
+				}
+				if id != "id-1" {
+					t.Errorf("id = %q, want id-1", id)
+				}
+			})
+		}
 	}
 }

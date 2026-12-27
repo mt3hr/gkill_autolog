@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -191,9 +192,8 @@ func TestWriteAllPartialOverlapPolicies(t *testing.T) {
 }
 
 // 書き込みは成功したのに書き込み履歴へ記録する前に異常終了した、という再試行でも、
-// 同じ書き込み候補からは同じ Kyou ID が送られること。gkill の表は ID に一意制約の
-// 無い追記型で、読み出しは UPDATE_TIME の最新版を採用するため、
-// 同じ ID の再追加は上書きになり Kyou は増えない。
+// 同じ書き込み候補からは同じ Kyou ID が送られること。gkill は同じ ID の追加を
+// 断るので、同じ ID で送り直しても Kyou は増えない。
 func TestKyouIDIsDeterministicAcrossRetries(t *testing.T) {
 	var ids []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -241,5 +241,75 @@ func TestKyouIDIsDeterministicAcrossRetries(t *testing.T) {
 	}
 	if _, err := uuid.Parse(ids[0]); err != nil {
 		t.Errorf("Kyou ID が UUID の形式でない: %q (%v)", ids[0], err)
+	}
+}
+
+// 時間切れの後に取得を省いて書けた URLog は、失敗に数えず書き込み履歴へ記録すること。
+// 失敗に数えると、取り込みの開始位置がその手前へ戻され、次の取り込みでも同じ URL を送る。
+func TestWriteAllRecordsURLogAfterTimeout(t *testing.T) {
+	ledgerDB, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatalf("ledger.Open: %v", err)
+	}
+	defer ledgerDB.Close()
+
+	var urlogRequests atomic.Int32
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/login" {
+			writeJSON(t, w, map[string]any{"session_id": "session-1"})
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("failed to decode request: %v", err)
+			return
+		}
+		if r.URL.Path == "/api/add_urlog" {
+			urlogRequests.Add(1)
+			if body["skip_fetch_metadata"] != true {
+				<-release
+				return
+			}
+		}
+		writeJSON(t, w, map[string]any{})
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+
+	client := newShortTimeoutClient(t, server)
+	writer := NewWriter(func(rawlog.Device) (*Client, error) { return client, nil },
+		ledgerDB, slog.New(slog.DiscardHandler), WriteOptions{})
+
+	related := fixedTime
+	proposals := []normalize.Proposal{{
+		ID:             "p-url",
+		Kind:           normalize.KindURLog,
+		Device:         rawlog.Device("Phone"),
+		Source:         normalize.SourceBrowser,
+		SourceEventIDs: []string{"v1"},
+		URL:            "https://example.com/slow",
+		Title:          "Example",
+		RelatedTime:    &related,
+	}}
+
+	stats, err := writer.WriteAll(context.Background(), proposals)
+	if err != nil {
+		t.Fatalf("WriteAll(1回目): %v", err)
+	}
+	if stats.Written != 1 || stats.Failed != 0 || len(stats.FailedProposalIDs) != 0 {
+		t.Errorf("1回目 = %+v, want 書き込み1・失敗0", stats)
+	}
+
+	// 2回目の取り込みでは送らない。
+	stats, err = writer.WriteAll(context.Background(), proposals)
+	if err != nil {
+		t.Fatalf("WriteAll(2回目): %v", err)
+	}
+	if stats.Skipped != 1 {
+		t.Errorf("2回目の除外 = %d, want 1", stats.Skipped)
+	}
+	if got := urlogRequests.Load(); got != 2 {
+		t.Errorf("add_urlog の呼び出し回数 = %d, want 2（1回目の取り込みの送信と送り直し）", got)
 	}
 }

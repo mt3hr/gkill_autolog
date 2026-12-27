@@ -9,32 +9,21 @@ import (
 	"github.com/mt3hr/gkill_autolog/src/autolog/internal/rawlog"
 )
 
-// excludedURLPrefixes は内容を閲覧するページではないため URLog にしない URL。
-//
-// 新しいタブ・Chrome の設定画面・拡張機能画面・about:blank が該当する（要件 §7.1）。
-// Google 検索結果・localhost・gkill 自身のページは保存対象なので除外しない。
-var excludedURLPrefixes = []string{
-	"chrome://",
-	"chrome-extension://",
-	"chrome-search://",
-	"chrome-untrusted://",
-	"edge://",
-	"about:",
-	"devtools://",
-	"view-source:",
-}
-
 // isExcludedURL は閲覧内容として扱わない URL かを返す。
+//
+// http / https 以外はすべて除外する。新しいタブ・Chrome の設定画面・拡張機能画面・about:blank は
+// 内容を閲覧するページではなく（要件 §7.1）、file: などは gkill が 400 で断る
+// (dao/reps/ur_log.go の IsAllowedURLogURL)。断られる URL を書き込み候補にすると、毎回失敗して
+// 取り込みの開始位置がその手前へ戻され続ける。URL として読めないものも gkill が断るので除外する。
+//
+// Google 検索結果・localhost・gkill 自身のページは保存対象なので除外しない。
 func isExcludedURL(rawURL string) bool {
-	if strings.TrimSpace(rawURL) == "" {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
 		return true
 	}
-	for _, prefix := range excludedURLPrefixes {
-		if strings.HasPrefix(rawURL, prefix) {
-			return true
-		}
-	}
-	return false
+	// Scheme は url.Parse が小文字にそろえる。
+	return parsed.Scheme != "http" && parsed.Scheme != "https"
 }
 
 // mediaServiceHosts は media_play が担当するサービス。

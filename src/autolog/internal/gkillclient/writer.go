@@ -215,11 +215,9 @@ func (w *Writer) add(ctx context.Context, client *Client, proposal normalize.Pro
 
 // kyouIDFor は書き込み候補から Kyou の ID を毎回同じ値になるように導く。
 //
-// gkill の各表は ID に一意制約が無い追記型で、読み出しは UPDATE_TIME の
-// 最新版を採用する (gkill 本体の LatestDataRepositoryAddress)。
-// 同じ id の再追加は「最新版で上書き」なので、書き込みは成功したのに
+// gkill は同じ id の追加を上書きせずに断る（409）ので、書き込みは成功したのに
 // 応答を受け取れなかった・書き込み履歴への記録前に異常終了した、という再試行でも
-// 同じ Kyou がもう1つ増えることはない。
+// 同じ Kyou がもう1つ増えることはない。断られたときは書き込み済みとして扱う (Client.callAdd)。
 func kyouIDFor(proposal normalize.Proposal) string {
 	return deterministicKyouID("kyou", proposal.ID)
 }
