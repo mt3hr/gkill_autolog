@@ -89,13 +89,13 @@ if (-not $devices) {
     exit 1
 }
 
-# ログインは IP ごとに15分で10回まで。成功した試行も数えられるので、
-# 端末が多い構成ではこの確認だけで上限に近づく。先に消費量を知らせる。
-# 単一ユーザー構成 (GKILL_USER あり) では、上で1回使っているぶんも数える。
+# ログインは IP ごとに15分で10回まで。成功したログインは数えない (gkill v1.1.15 から)。
+# それでもパスワードが違えば端末の数だけ失敗し、この確認だけで上限に近づく。先に試す回数を知らせる。
+# 単一ユーザー構成 (GKILL_USER あり) では、上で1回試しているぶんも数える。
 $loginCount = $devices.Count
 if ($user) { $loginCount++ }
 if ($loginCount -ge 8) {
-    Write-Host "注意: この確認はログインを $loginCount 回使います (gkill の上限は IP ごとに15分で10回)。"
+    Write-Host "注意: この確認はログインを $loginCount 回試します (失敗できるのは IP ごとに15分で10回まで)。"
     Write-Host '      直後に取り込みを動かす予定があるなら、AUTOLOG_ALLOWED_DEVICES を絞ってください。'
     Write-Host ''
 }
@@ -109,7 +109,7 @@ foreach ($device in $devices) {
         }
         if (Test-GkillRateLimited $check) {
             Write-Host ''
-            Write-Host 'ログイン試行の回数制限に当たりました (IP ごとに15分で10回、成功も数えられます)。'
+            Write-Host 'ログイン試行の回数制限に当たりました (IP ごとに15分で10回。gkill v1.1.15 からは失敗だけを数えます)。'
             Write-Host '残りの端末の確認を中止します。続けると取り込みに必要なログイン回数まで使い切ります。'
             Write-Host '15分ほど待ってからやり直してください。'
             exit 1

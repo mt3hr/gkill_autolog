@@ -80,7 +80,7 @@ $admin = Invoke-GkillApi $BaseUrl '/api/login' @{
     user_id = $AdminUser; password_sha256 = $adminPw; locale_name = 'ja'
 }
 if (Test-GkillRateLimited $admin) {
-    throw 'ログイン試行の回数制限に当たりました (IP ごとに15分で10回、成功も数えられます)。15分ほど待ってからやり直してください'
+    throw 'ログイン試行の回数制限に当たりました (IP ごとに15分で10回。gkill v1.1.15 からは失敗だけを数えます)。15分ほど待ってからやり直してください'
 }
 $adminError = Get-GkillError $admin
 if ($adminError -or -not $admin.session_id) {
@@ -157,7 +157,7 @@ foreach ($item in $plan) {
         user_id = $user; password_sha256 = $autoPw; locale_name = 'ja'
     }
     if (Test-GkillRateLimited $check) {
-        throw ('ログイン試行の回数制限に当たりました (IP ごとに15分で10回、成功も数えられます)。' +
+        throw ('ログイン試行の回数制限に当たりました (IP ごとに15分で10回。gkill v1.1.15 からは失敗だけを数えます)。' +
                'ユーザーの作成とパスワード設定は済んでいるので、15分ほど待ってから再実行すると残りを確認できます')
     }
     $checkError = Get-GkillError $check

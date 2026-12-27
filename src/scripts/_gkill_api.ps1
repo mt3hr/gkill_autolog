@@ -127,7 +127,7 @@ function Get-GkillError($Response) {
 
 # Test-GkillRateLimited はログイン試行の回数制限 (ERR000374) に当たったかを返す。
 #
-# gkill のログインは IP ごとに15分で10回まで。**成功した試行も数えられる。**
+# gkill のログインは IP ごとに15分で10回まで。成功したログインは数えない (gkill v1.1.15 から)。
 # 制限に当たったあとも端末のループを続けると、残りの枠を使い切って
 # 本番の取り込みまで失敗させる (実際に起きた事故)。当たったら即座に止めること。
 function Test-GkillRateLimited($Response) {

@@ -61,7 +61,7 @@ foreach ($device in $devices) {
         }
         if (Test-GkillRateLimited $login) {
             Write-Host ''
-            Write-Host 'ログイン試行の回数制限に当たりました (IP ごとに15分で10回、成功も数えられます)。'
+            Write-Host 'ログイン試行の回数制限に当たりました (IP ごとに15分で10回。gkill v1.1.15 からは失敗だけを数えます)。'
             Write-Host '残りの確認を中止し、保存もしません。15分ほど待ってからやり直してください。'
             exit 1
         }
