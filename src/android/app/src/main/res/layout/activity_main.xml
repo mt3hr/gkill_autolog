@@ -389,6 +389,12 @@
             android:layout_height="wrap_content"
             android:text="@string/action_export_now" />
 
+        <Button
+            android:id="@+id/open_gkill_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/action_gkill_settings" />
+
         <TextView
             android:id="@+id/status"
             android:layout_width="match_parent"

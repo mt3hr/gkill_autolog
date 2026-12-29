@@ -7,11 +7,17 @@ import android.util.Log
 import com.mt3hr.gkill_autolog.Config
 import com.mt3hr.gkill_autolog.SharedStorage
 import com.mt3hr.gkill_autolog.store.EventStore
+import com.mt3hr.gkill_autolog.sync.GkillSync
+import com.mt3hr.gkill_autolog.sync.SyncSettings
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 溜まった生ログを共有ストレージへ JSONL として書き出す。
+ * 溜まった生ログを JSONL として書き出す。
+ *
+ * 書き出し先は、アプリから gkill へ書き込む設定ならアプリ専用領域（[GkillSync.eventsDir]）、
+ * そうでなければ共有ストレージ（Termux の autolog が読む）。**両方には書かない。**
+ * 同じ記録を2つの autolog が取り込むと、書き込み履歴が別々なので gkill に2件できる。
  *
  * 以前は PC の受信サーバーへ HTTP で送っていたが、
  * 取り込みが端末内で完結するようになったので送信は要らなくなった。
@@ -23,6 +29,7 @@ import java.util.concurrent.atomic.AtomicLong
  */
 class JsonlExporter(context: Context) {
 
+    private val appContext = context.applicationContext
     private val config = Config(context)
     private val store = EventStore(context.applicationContext)
 
@@ -35,14 +42,30 @@ class JsonlExporter(context: Context) {
      * 取り込み側は event_id で除外するので実害は出ないが、無駄なので防ぐ。
      */
     fun export(): Int = synchronized(exportLock) {
-        if (!SharedStorage.prepare(SharedStorage.eventsDir)) {
-            Log.w(TAG, "共有ストレージへ書けないため書き出さない。全ファイルアクセスの許可が要る")
+        val privateDir = GkillSync.eventsDir(appContext)
+        val usesApp = SyncSettings(appContext).enabled
+        val eventsDir = if (usesApp) privateDir else SharedStorage.eventsDir
+        val prepared = if (usesApp) {
+            eventsDir.isDirectory || eventsDir.mkdirs()
+        } else {
+            SharedStorage.prepare(eventsDir)
+        }
+        if (!prepared) {
+            Log.w(TAG, "書き出し先へ書けないため書き出さない。共有ストレージなら全ファイルアクセスの許可が要る")
             return 0
         }
         if (config.device.isBlank()) {
             // 端末名はファイル名と gkill の端末名になる。空のまま書き出すと後で直せない。
             Log.w(TAG, "端末名が決まっていないため書き出さない。アプリの設定で端末名を入れること")
             return 0
+        }
+
+        // 設定を切り替えたとき、前の書き出し先に残っている分を今の書き出し先へ移す。
+        if (usesApp) {
+            if (SharedStorage.canWrite()) moveLeftovers(SharedStorage.eventsDir, eventsDir)
+        } else if (!GkillSync.isRunning) {
+            // 取り込みの途中で移すと、同梱の autolog と Termux の autolog の両方が読む。
+            moveLeftovers(privateDir, eventsDir)
         }
 
         var exported = 0
@@ -56,7 +79,7 @@ class JsonlExporter(context: Context) {
                 lines.append(item.event.toJson(config.device).toString()).append('\n')
             }
 
-            if (!writeBatch(lines.toString())) {
+            if (!writeBatch(eventsDir, lines.toString())) {
                 // 書けなかった分は残したまま次回に回す。
                 break
             }
@@ -71,7 +94,23 @@ class JsonlExporter(context: Context) {
     /** 書き出していない件数。 */
     fun pendingCount(): Int = store.pendingCount()
 
-    private fun writeBatch(content: String): Boolean {
+    /**
+     * 前の書き出し先に残っている JSONL を今の書き出し先へ移す。
+     *
+     * アプリ専用領域と共有ストレージは別のマウントなので renameTo では移せない。中身を書いてから元を消す。
+     * この端末の名前のファイルだけを移す（共有フォルダには、ほかの端末の生ログが置かれていることがある）。
+     * 途中で止まって2か所に残っても、取り込み側が event_id で除外する。
+     */
+    private fun moveLeftovers(from: File, to: File) {
+        val pattern = Regex(Regex.escape(config.device) + """-\d+-\d+\.jsonl""")
+        for (file in from.listFiles().orEmpty()) {
+            if (!pattern.matches(file.name)) continue
+            val content = runCatching { file.readText() }.getOrNull() ?: continue
+            if (content.isEmpty() || writeBatch(to, content)) file.delete()
+        }
+    }
+
+    private fun writeBatch(eventsDir: File, content: String): Boolean {
         // 名前が既存ファイルと重なると rename が警告なしに上書きし、
         // 書き出し済み（＝端末からは削除済み）の生ログが失われる。
         // 時計の巻き戻りや同一ミリ秒でも重ならないよう、連番を足したうえで
@@ -81,8 +120,8 @@ class JsonlExporter(context: Context) {
         var destination: File
         do {
             val base = "${config.device}-$stamp-${sequence.incrementAndGet()}"
-            temporary = File(SharedStorage.eventsDir, "$base.jsonl.tmp")
-            destination = File(SharedStorage.eventsDir, "$base.jsonl")
+            temporary = File(eventsDir, "$base.jsonl.tmp")
+            destination = File(eventsDir, "$base.jsonl")
         } while (destination.exists() || temporary.exists())
 
         return try {

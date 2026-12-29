@@ -28,6 +28,8 @@ func ClientOptions(cfg *config.Config, device rawlog.Device) (gkillclient.Option
 		PasswordSHA256: cfg.GkillPasswordFor(device),
 		Device:         device,
 		Insecure:       cfg.GkillInsecure,
+		CertSHA256:     cfg.GkillCertSHA256,
+		ResolvedAddrs:  cfg.GkillResolvedAddrs,
 		// gkill が返すエラー（error_message）も設定の言語にする。記録の値には影響しない。
 		Locale: cfg.RecordLanguage(),
 	}

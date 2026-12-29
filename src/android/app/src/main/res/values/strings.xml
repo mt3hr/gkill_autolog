@@ -238,4 +238,59 @@
     <string name="type_session_only">Device use only</string>
     <!-- 前後の空白を残すために引用符で囲む。 -->
     <string name="collect_types_separator">", "</string>
+
+    <!-- autolog へ渡す言語（AUTOLOG_LANGUAGE）。各 values-xx では自分の言語コードを書く -->
+    <string name="language_code">en</string>
+    <!-- gkill への書き込みの設定画面（GkillSettingsActivity） -->
+    <string name="action_gkill_settings">Writing to gkill: settings</string>
+    <string name="gkill_settings_title">Writing to gkill</string>
+    <string name="gkill_intro">Writes the collected records from this app directly into gkill. Termux is not needed.</string>
+    <string name="gkill_unsupported_device">This app cannot write to gkill on this device (64-bit ARM devices only). Import with autolog on Termux instead.</string>
+    <string name="heading_gkill_connection">Connection</string>
+    <string name="label_server_url">Server URL (e.g. http://localhost:9999)</string>
+    <string name="label_user_id">User ID</string>
+    <string name="label_password">Password</string>
+    <string name="hint_password">Password</string>
+    <string name="hint_password_saved">Saved (leave blank to keep it)</string>
+    <string name="allow_self_signed_label">Allow a self-signed certificate (the connection test shows its fingerprint, and only the certificate you trust is accepted)</string>
+    <string name="save_and_test">Save &amp; test connection</string>
+    <string name="toast_fill_all_fields">Please fill in all fields</string>
+    <string name="toast_password_needed_again">Enter the password again when you change the server or the user ID</string>
+    <string name="toast_credential_save_failed">The password could not be encrypted, so it was not saved</string>
+    <string name="url_policy_rejection">http:// is only allowed for this device (localhost / 127.0.0.1). Use https:// for other servers</string>
+    <string name="status_testing">Testing the connection…</string>
+    <string name="status_connected">Connected (reps you can choose as a destination: %1$d)</string>
+    <string name="status_failed">Could not connect: %1$s</string>
+    <string name="status_failed_cert_hint">The server certificate could not be verified. If the server uses a self-signed certificate, check the box to allow it and try again.</string>
+    <string name="status_failed_cert_unapproved">Not connected: the certificate was not trusted</string>
+    <string name="cert_dialog_title">Verify the certificate</string>
+    <string name="cert_dialog_message">The server certificate could not be verified by a known CA.\nTrust and save this certificate?\n\nSHA-256:\n%1$s\n\nIf you do not recognize it, choose “Reject” (someone may be intercepting the connection).</string>
+    <string name="cert_dialog_trust">Trust and save</string>
+    <string name="cert_dialog_reject">Reject</string>
+    <string name="heading_gkill_write">Writing</string>
+    <string name="label_sync_enabled">Write to gkill from this app regularly</string>
+    <string name="note_sync_enabled">While this is on, stop importing with autolog on Termux and any file sync scripts. If both write, the same record can appear twice.</string>
+    <string name="label_sync_interval">Interval between writes (minutes, 5–1440)</string>
+    <string name="note_sync_reps">Destination reps for files (available after a connection test). Files confirmed to be in gkill are deleted from this device.</string>
+    <string name="label_rep_screenshot">Screenshots</string>
+    <string name="label_rep_audio">Audio</string>
+    <string name="label_rep_photo_rear">Photos (rear)</string>
+    <string name="label_rep_photo_front">Photos (front)</string>
+    <string name="label_rep_gps">Location (GPX)</string>
+    <string name="note_rep_gps">For location, choose a rep that only this device uses. Each day is replaced as a whole, so sharing a rep with another device erases each other’s tracks.</string>
+    <string name="rep_none">Do not send</string>
+    <string name="action_sync_save">Save the writing settings</string>
+    <string name="sync_settings_saved">Saved</string>
+    <string name="action_sync_now">Write now</string>
+    <string name="sync_need_connection">Enter the connection details and run the connection test first</string>
+    <string name="sync_need_enabled">Turn on regular writing from this app and save the settings first</string>
+    <string name="sync_status_off">Writing from the app: off</string>
+    <string name="sync_status_running">Writing to gkill…</string>
+    <string name="sync_status_never">The app writes to gkill (nothing written yet)</string>
+    <string name="sync_status_ok">Last write %1$s: succeeded\nActivity records: %2$d, files: %3$d</string>
+    <string name="sync_status_failed">Last write %1$s: failed (will retry next time)\n%2$s</string>
+    <string name="sync_fail_no_device">The device name is not set. Enter it on the previous screen</string>
+    <string name="sync_fail_resolve">Could not look up the address of the server %1$s. Check the network and the URL</string>
+    <string name="sync_fail_timeout">It did not finish in time and was stopped</string>
+    <string name="sync_fail_crashed">The writing process ended unexpectedly (exit code %1$d)</string>
 </resources>

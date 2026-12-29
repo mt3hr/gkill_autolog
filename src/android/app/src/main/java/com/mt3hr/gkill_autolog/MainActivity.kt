@@ -24,6 +24,7 @@ import com.mt3hr.gkill_autolog.collect.AudioCollector
 import com.mt3hr.gkill_autolog.collect.CameraCapture
 import com.mt3hr.gkill_autolog.export.JsonlExporter
 import com.mt3hr.gkill_autolog.store.GpsPointStore
+import com.mt3hr.gkill_autolog.sync.SyncSettings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -255,6 +256,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.export_now).setOnClickListener { exportNow() }
+        findViewById<Button>(R.id.open_gkill_settings).setOnClickListener {
+            startActivity(Intent(this, GkillSettingsActivity::class.java))
+        }
 
         findViewById<Button>(R.id.permission_storage).setOnClickListener {
             requestManageExternalStorage()
@@ -536,15 +540,24 @@ class MainActivity : AppCompatActivity() {
             // 保存先は config.env で変えられる。どこへ書いているかを見えるようにする
             // （同期スクリプトの glob と揃っているかは、ここを見て確かめる）。
             // GPX は形式の名前なので訳さない。
-            val dirs = listOf(
-                getString(R.string.status_label_export_dir) to SharedStorage.eventsDir.toString(),
+            // アプリから gkill へ書き込むときは、生ログは外から見えない場所で渡すので出さない。
+            val writesFromApp = SyncSettings(this@MainActivity).enabled
+            val dirs = listOfNotNull(
+                (getString(R.string.status_label_export_dir) to SharedStorage.eventsDir.toString())
+                    .takeUnless { writesFromApp },
                 "GPX" to SharedStorage.gpsLogDir.toString(),
                 getString(R.string.status_label_audio_dir) to SharedStorage.audioDir.toString(),
                 getString(R.string.status_label_photo_rear_dir) to SharedStorage.tpulRearDir.toString(),
                 getString(R.string.status_label_photo_front_dir) to SharedStorage.tpulFrontDir.toString(),
             )
             alignedRows(dirs).forEach { appendLine(it) }
-            append(getString(R.string.status_import_by_termux))
+            append(
+                if (writesFromApp) {
+                    GkillSettingsActivity.describeStatus(this@MainActivity)
+                } else {
+                    getString(R.string.status_import_by_termux)
+                }
+            )
 
             // 異常終了の記録があれば気づけるようにする。
             val crashLog = java.io.File(SharedStorage.root, AutologApp.CRASH_LOG_NAME)

@@ -16,7 +16,8 @@ description: "gkill_autolog のビルド・配布・テスト実行の約束。n
 | `npm run build` | Windows 向けにビルド（`release/windows_amd64/` に `autolog.exe` とウィンドウなしの `autologw.exe` を出す） |
 | `npm run build_windows_installer` | Windows インストーラーを作る（`build/installer/out/`。Inno Setup 6 の ISCC が要る） |
 | `npm run build_android_arm64` | Android (arm64) 向けにビルド |
-| `npm run build_android_apk` | 収集アプリの APK を作る |
+| `npm run build_android_apk` | Android (arm64) 向けの autolog を作り、それを入れた収集アプリの APK を作る |
+| `npm run test_android` | 収集アプリの単体テストと lint（autolog は要らない） |
 | `npm run release` | 全プラットフォーム向けにビルドして成果物を検査 |
 | `npm run verify_docs` | 資料の自動検査（入口サイズ・スキル索引・リンク・個人情報 ほか） |
 | `npm test` | `verify_docs` → Go テスト → Chrome 拡張テスト → ビルドの小物のテスト |
@@ -43,6 +44,16 @@ CGO は使わない（SQLite は純 Go）。
 > 上書きできず、**アンインストール（＝未書き出しの記録の喪失）を強いられる。**
 > 署名の設定は `~/.gradle/gradle.properties` か環境変数から読む
 > （リポジトリには置かない。作り方は `documents/reverse/dev-setup.md`）。
+
+## APK に入れる autolog は build_apk.mjs だけが置く
+
+`src/android/app/src/main/jniLibs/` は生成物で、git に入れない。`build_apk.mjs` が毎回作り直す。
+
+- **`arm64-v8a` 以外の ABI にも、中身の無いファイルを置く。** `lib/` に1つでもファイルがあると、Android は一致する ABI が
+  無い端末へのインストールを断る。arm64 だけにすると、収集だけなら使えていた 32bit ARM の端末に入らなくなる
+- 確認用に入れた別の ABI の autolog が配布する APK に残らないよう、置く前にフォルダごと消す
+- `gradlew` を手動で実行するときは、先に `node src/tools/build_apk.mjs embed` を実行する。
+  忘れてもビルドは通るが、書き込めない APK になる
 
 ## 成果物は中身を見て検査する
 

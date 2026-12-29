@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS written_event (
   proposal_id TEXT NOT NULL,
   PRIMARY KEY (kind, source, device, event_id)
 );
+
+CREATE TABLE IF NOT EXISTS uploaded (
+  target     TEXT NOT NULL,
+  rep_name   TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  state      TEXT NOT NULL,
+  hash       TEXT NOT NULL,
+  points     INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (target, rep_name, name)
+);
 `
 
 // Open は書き込み履歴を開き、必要ならスキーマを作成する。

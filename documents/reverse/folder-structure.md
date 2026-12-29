@@ -42,6 +42,7 @@ autolog/
 │   ├── output.go           ウィンドウなしの exe のログを日ごとのファイルへ出力する
 │   ├── assets/autolog.ico  exe とトレイのアイコン
 │   ├── cmd_import.go       import: 整理して gkill へ取り込む
+│   ├── cmd_sync.go         sync: 取り込みとファイルの送信を1回のログインで行う（Android のアプリが使う）
 │   ├── cmd_screenshot.go   screenshot: 1枚撮る
 │   ├── cmd_status.go       status: 溜まり具合を見る
 │   └── helpers.go          サブコマンド間で共有する小物
@@ -56,6 +57,7 @@ autolog/
 │   ├── normalize/        生ログ → 書き込み候補。ルール処理の中心
 │   ├── gkillclient/      gkill の HTTP API クライアント。書き込みの制御もここ
 │   ├── ledger/           書き込み履歴
+│   ├── upload/           スクリーンショット・音声・写真・GPX を gkill へ送る
 │   ├── proclock/         多重起動を防ぐ OS ファイルロック
 │   ├── setup/            インストーラーの処理の本体（調べる・設定を書く・つなぐ・タスクを整える）
 │   ├── autostart/        タスクスケジューラのタスク（Windows）
@@ -95,6 +97,7 @@ cmd/autolog
     ├→ inbox ───┼→ rawlog
     ├→ normalize┘
     ├→ gkillclient ─→ ledger
+    ├→ upload ───→ gkillclient, ledger
     ├→ proclock
     ├→ setup ──→ autostart, connect, localgkill
     ├→ connect ─→ gkillclient
@@ -106,14 +109,15 @@ cmd/autolog
 
 ## src/android — 収集アプリ
 
-パッケージは `com.mt3hr.gkill_autolog`。集めて共有ストレージへ書き出すだけで、
-gkill への取り込みはしません。
+パッケージは `com.mt3hr.gkill_autolog`。集めて書き出し、
+設定でオンにすると同梱の `autolog` で gkill へ書き込みます。
 
 ```
 android/app/src/main/java/com/mt3hr/gkill_autolog/
 ├── AutologApp.kt          Application。異常終了したときの記録を crash.log に残す
 ├── AutologService.kt      常駐して各収集を回す
 ├── MainActivity.kt        設定と権限付与の画面
+├── GkillSettingsActivity.kt  gkill への書き込みの設定の画面
 ├── BootReceiver.kt        再起動後の再開
 ├── ExportReceiver.kt      外部から書き出しをさせる入口（取り込みの直前に呼ばれる）
 ├── ManualRecording.kt     手動録音（画面のボタンと Tasker から）。60分ごとに区切る
@@ -128,12 +132,13 @@ android/app/src/main/java/com/mt3hr/gkill_autolog/
 │                          CameraCapture.kt はカメラを扱うただ1つのクラスで、
 │                          ロック解除時の撮影（背面→前面）を受け持つ
 ├── export/                JSONL と GPX の書き出し
+├── sync/                  同梱の autolog を実行して gkill へ書き込む（GkillSync.kt）。接続先の保存と URL の確認も
 ├── model/Event.kt         生ログの1件
 └── store/                 書き出すまでの一時保管（イベント・位置情報）
 ```
 
 画面まわりのリソースは `app/src/main/res/` にあります
-（`layout/activity_main.xml`、`values/strings.xml`・`colors.xml`、
+（`layout/activity_main.xml`・`activity_gkill_settings.xml`、`values/strings.xml`・`colors.xml`、
 ユーザー補助サービスの宣言 `xml/accessibility_service_config.xml`、アイコン）。
 
 ## src/chrome_ext — Chrome 拡張

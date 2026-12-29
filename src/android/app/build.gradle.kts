@@ -47,6 +47,21 @@ android {
         localeFilters += listOf("en", "ja", "zh", "ko", "es", "fr", "de")
     }
 
+    packaging {
+        jniLibs {
+            // Go の autolog を libautolog.so として同梱し、nativeLibraryDir から実行する（GkillSync.kt）。
+            // 圧縮して入れないと APK の中に置かれたままになり、実体のファイルが作られず実行できない。
+            useLegacyPackaging = true
+            // Go のビルドで不要な情報は除いてある。NDK の strip に通して中身を変えない。
+            keepDebugSymbols += "**/libautolog*.so"
+        }
+    }
+
+    testOptions {
+        // android.util.Log などを呼んでも、JVM の単体テストを失敗させない。
+        unitTests.isReturnDefaultValues = true
+    }
+
     if (hasSigningConfig) {
         signingConfigs {
             create("release") {
@@ -106,4 +121,7 @@ dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.work.runtime.ktx)
+    testImplementation(libs.junit)
+    // JVM の単体テストでは android.jar の org.json が中身の無いものなので、本物を使う。
+    testImplementation(libs.json)
 }

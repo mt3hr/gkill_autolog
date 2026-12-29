@@ -14,13 +14,13 @@ package gkillclient
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +56,9 @@ const (
 	codeAlreadyExistTimeIs = "ERR000061"
 )
 
+// codeNotFoundTargetIDFRep は、ファイルの送り先に指定した rep が見つからないこと。
+const codeNotFoundTargetIDFRep = "ERR000151"
+
 // errorBodyLimit はエラー時に読み取るレスポンス本文の上限。
 //
 // HTTPS のサーバへ HTTP で繋いだときのように、JSON ではない応答が返ることがある。
@@ -78,6 +81,12 @@ type Options struct {
 	// Insecure は TLS 証明書の検証を省くかどうか。
 	// gkill を自己署名証明書の HTTPS で動かしている場合に要る。
 	Insecure bool
+	// CertSHA256 はサーバ証明書のフィンガープリント（SHA-256 の16進）。
+	// 通常の検証に通らない証明書を、これと完全に一致するときだけ受け付ける。空なら通常の検証だけ。
+	CertSHA256 string
+	// ResolvedAddrs は BaseURL のホスト名を解決済みのアドレス。
+	// Android ではこのプロセスから名前解決ができないので、アプリが解決したものを渡す。空なら自分で解決する。
+	ResolvedAddrs []string
 	// HTTPClient を指定するとそれを使う。テストで差し替える。
 	HTTPClient *http.Client
 	// Now は現在時刻。テストで差し替える。
@@ -120,9 +129,9 @@ func New(opts Options) (*Client, error) {
 
 	httpClient := opts.HTTPClient
 	if httpClient == nil {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
-		if opts.Insecure {
-			transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		transport, err := newTransport(opts)
+		if err != nil {
+			return nil, err
 		}
 		httpClient = &http.Client{Timeout: time.Minute, Transport: transport}
 	}
@@ -217,6 +226,17 @@ func isTimeout(err error) bool {
 	return errors.As(err, &netError) && netError.Timeout()
 }
 
+// IsConnectError は、gkill へ接続できなかった・応答を受け取れなかったための失敗かを返す。
+func IsConnectError(err error) bool {
+	var urlError *url.Error
+	return errors.As(err, &urlError)
+}
+
+// IsRepNotFound は、送り先の rep が見つからないと gkill が断ったかを返す。
+func IsRepNotFound(err error) bool {
+	return hasErrorCode(err, codeNotFoundTargetIDFRep)
+}
+
 // Login はセッションを取得する。既に持っていても取り直す。
 //
 // 一度失敗したら、この Client ではもうログインを試みない。
@@ -264,18 +284,27 @@ func (c *Client) login(ctx context.Context) error {
 
 // call は認証付きの API を呼ぶ。
 //
-// セッション切れは1度だけログインし直して再試行する。
+// セッション切れは1度だけログインし直して再試行する（withSession）。
 // build はリクエスト本文を作る関数で、session_id は呼び出し側で入れる必要がない。
 func (c *Client) call(ctx context.Context, path string, build func(sessionID string) map[string]any) error {
+	return c.withSession(ctx, func(sessionID string) error {
+		return c.callOnce(ctx, path, sessionID, build)
+	})
+}
+
+// withSession はセッション ID を渡して run を行う。
+// セッションが無効だと分かったら、1度だけログインし直して run をやり直す。
+func (c *Client) withSession(ctx context.Context, run func(sessionID string) error) error {
 	if c.sessionID == "" {
 		if err := c.Login(ctx); err != nil {
 			return err
 		}
 	}
 
-	err := c.callOnce(ctx, path, build)
+	err := run(c.sessionID)
 	var apiError *APIError
-	if !errors.As(err, &apiError) || !apiError.isAuthError() {
+	expired := errors.Is(err, errUnauthorized) || (errors.As(err, &apiError) && apiError.isAuthError())
+	if !expired {
 		return err
 	}
 
@@ -284,7 +313,7 @@ func (c *Client) call(ctx context.Context, path string, build func(sessionID str
 	if err := c.Login(ctx); err != nil {
 		return err
 	}
-	return c.callOnce(ctx, path, build)
+	return run(c.sessionID)
 }
 
 // callAdd は追加の API を呼ぶ。同じ ID が既にある (alreadyExistCode) と断られたら、書き込み済みとして扱う。
@@ -300,11 +329,11 @@ func (c *Client) callAdd(ctx context.Context, path string, alreadyExistCode stri
 	return err
 }
 
-func (c *Client) callOnce(ctx context.Context, path string, build func(sessionID string) map[string]any) error {
+func (c *Client) callOnce(ctx context.Context, path string, sessionID string, build func(sessionID string) map[string]any) error {
 	var response struct {
 		Errors []GkillError `json:"errors"`
 	}
-	if err := c.post(ctx, path, build(c.sessionID), &response); err != nil {
+	if err := c.post(ctx, path, build(sessionID), &response); err != nil {
 		return err
 	}
 	if len(response.Errors) > 0 {
@@ -329,8 +358,12 @@ func (c *Client) post(ctx context.Context, path string, body any, out any) error
 		return i18n.Error("GKILL_REQUEST_CREATE_FAILED", "path", path, "err", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
+	return c.do(c.http, request, path, out)
+}
 
-	response, err := c.http.Do(request)
+// do はリクエストを送り、応答の JSON を out へ読む。
+func (c *Client) do(client *http.Client, request *http.Request, path string, out any) error {
+	response, err := client.Do(request)
 	if err != nil {
 		return i18n.Error("GKILL_CONNECT_FAILED", "url", c.baseURL, "err", err)
 	}

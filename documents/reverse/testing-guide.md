@@ -147,6 +147,23 @@ sqlite3 <gkill_verify>\datas\<ユーザー>\TimeIs.db `
     "select CREATE_APP, CREATE_DEVICE, TITLE, START_TIME from TIMEIS;"
 ```
 
+### Android のアプリからの書き込みの検証
+
+エミュレーターから検証用サーバへは `adb reverse tcp:19998 tcp:19998` でつなぎ、
+アプリには `http://localhost:19998` を入れます。
+
+**x86_64 のエミュレーターでは、配布する APK の書き込みは試せません。** 同梱した arm64 の `autolog` が起動しないためです。
+次のどちらかで試します。
+
+- 64bit ARM の実機で、検証用サーバを接続先にする
+- x86_64 の `autolog` を NDK の clang で作り、`jniLibs/x86_64/libautolog.so` に置いた**検証専用の APK** を作る。
+  SQLite のライブラリの x86_64 版は、Android がアプリに許していない古いシステムコール（`lstat` など）を呼ぶので、
+  `modernc.org/libc` のコピーを直し、`go build -modfile` で差し替える必要がある。
+  終わったら `node src/tools/build_apk.mjs embed` で元に戻す
+
+確認すること: 全種類が入るか・2回目は0件か・送信の途中で強制終了しても二重にならないか・
+オフに戻すと生ログが共有フォルダへ戻るか・logcat にパスワードのハッシュが出ていないか。
+
 ### 後片付け
 
 検証用サーバは必ず止めてください。本番のポートが空いていることも確かめます。

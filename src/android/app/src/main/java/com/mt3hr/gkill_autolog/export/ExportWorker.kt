@@ -6,10 +6,11 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.mt3hr.gkill_autolog.sync.GkillSync
 import java.util.concurrent.TimeUnit
 
 /**
- * 定期的に生ログを共有ストレージへ書き出す。
+ * 定期的に生ログを書き出し、設定でオンにしていれば gkill へ書き込む。
  *
  * 書き出せなくても失敗扱いにはしない。端末に残したまま次回やり直す。
  *
@@ -20,6 +21,7 @@ class ExportWorker(context: Context, params: WorkerParameters) : Worker(context,
 
     override fun doWork(): Result {
         JsonlExporter(applicationContext).export()
+        GkillSync.syncIfDueAndWait(applicationContext)
         return Result.success()
     }
 
@@ -30,7 +32,7 @@ class ExportWorker(context: Context, params: WorkerParameters) : Worker(context,
         private const val INTERVAL_MINUTES = 15L
 
         fun schedule(context: Context) {
-            // 書き出し先は端末内なので、通信の条件は付けない。
+            // 書き出し先は端末内で、gkill も同じ端末のことがあるので、通信の条件は付けない。
             val request = PeriodicWorkRequestBuilder<ExportWorker>(
                 INTERVAL_MINUTES, TimeUnit.MINUTES
             ).build()

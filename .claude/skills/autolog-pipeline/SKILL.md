@@ -122,6 +122,9 @@ gkill へ書く人が読む値を決める: 端末の利用のデフォルトの
 > どう扱うかは収集元によって違うため、書き込み履歴は件数 (`CoveredCount`) を返すだけにし、
 > **判断は書き込み側 (`gkillclient.Writer`) に置く**。
 
+`ledger.db` の `uploaded` は別の表で、送ったファイル（スクリーンショット・音声・写真・GPX）の履歴を持つ。
+生ログも書き込み候補も経由しないので `written` とは混ぜない（[autolog-gkill-api](../autolog-gkill-api/SKILL.md)）。
+
 ## makeID に端末名を混ぜる
 
 `makeID` は元になった生ログのイベントIDから毎回同じになる識別子を作る。
@@ -175,6 +178,8 @@ gkill へ書く人が読む値を決める: 端末の利用のデフォルトの
 
 **片方だけ変えると結合を待つ時間がずれる。** PowerShell 側は `$CutoffLagMinutes`
 （[autolog-powershell](../autolog-powershell/SKILL.md)）。
+
+`autolog sync`（`cmd_sync.go`）は `runImport` を `untilNow` で呼ぶ。取り込みの処理を `sync` 側に別に書かない。
 
 ## 上限が処理済みの位置に届いていなければ何もしない
 

@@ -37,6 +37,41 @@ sequenceDiagram
 
 ## 2. Android で集めて取り込む
 
+収集アプリから直接書き込む方法と、Termux の `autolog` で取り込む方法があります。
+
+### アプリから書き込む
+
+APK に同梱した `autolog` をアプリが実行します。生ログはアプリ専用領域で渡します。
+
+```mermaid
+sequenceDiagram
+    participant A as 収集アプリ
+    participant P as アプリ専用領域
+    participant T as 同梱の autolog sync
+    participant G as gkill
+
+    Note over A: 設定した間隔ごと、または「今すぐ書き込む」
+    A->>P: events/*.jsonl へ生ログを書き出す
+    A->>T: 環境変数で接続先を渡して実行する
+    T->>G: POST /api/login（1回だけ）
+    T->>P: *.jsonl を読んで raw.db へ追記
+    T->>G: 操作記録を書き込む（PC の import と同じ）
+    loop 送っていないファイルごと
+        T->>P: ledger.db へ「送信中」と記録
+        T->>G: POST /api/upload_files
+        G-->>T: 応答
+        T->>P: 「送信済み」と記録
+        T->>T: 端末のファイルを消す
+    end
+    T->>G: POST /api/upload_gpslog_files（変わった日だけ）
+    T-->>A: 結果の JSON 1行
+```
+
+応答を受け取れなかったファイルは「送信中」のまま残ります。
+次回、gkill に届いているかを確かめてから、送り直すか消すかを決めます。
+
+### Termux で取り込む
+
 収集アプリと `autolog` は別のアプリなので、共有ストレージ経由で受け渡します。
 
 ```mermaid

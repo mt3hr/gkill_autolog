@@ -32,7 +32,13 @@ const (
 	EnvGkillUser           = "GKILL_USER"
 	EnvGkillPasswordSHA256 = "GKILL_PASSWORD_SHA256"
 	EnvGkillInsecure       = "GKILL_INSECURE"
-	EnvAllowedDevices      = "AUTOLOG_ALLOWED_DEVICES"
+	// EnvGkillCertSHA256 は gkill の証明書のフィンガープリント（SHA-256 の16進）。
+	// 通常の検証に通らない証明書を、これと一致するときだけ受け付ける。
+	EnvGkillCertSHA256 = "GKILL_CERT_SHA256"
+	// EnvGkillResolvedAddrs は GKILL_BASE_URL のホスト名を解決したアドレス（カンマ区切り）。
+	// Android ではこのプログラムから名前解決ができないので、収集アプリが実行のたびに渡す。
+	EnvGkillResolvedAddrs = "GKILL_RESOLVED_ADDRS"
+	EnvAllowedDevices     = "AUTOLOG_ALLOWED_DEVICES"
 
 	// EnvUsageTitle は端末利用 TimeIs のタイトル。
 	// 「Windows利用」のように端末ごとに呼び分けたいときに設定する。
@@ -189,6 +195,10 @@ type Config struct {
 	// GkillInsecure は TLS 証明書の検証を省くかどうか。
 	// gkill を自己署名証明書の HTTPS で動かしている場合に要る。
 	GkillInsecure bool
+	// GkillCertSHA256 は受け付ける証明書のフィンガープリント。空なら通常の検証だけ。
+	GkillCertSHA256 string
+	// GkillResolvedAddrs は GkillBaseURL のホスト名を解決済みのアドレス。空なら自分で解決する。
+	GkillResolvedAddrs []string
 	// AllowedDevices は取り込み（inbox の JSONL）が受け付ける端末名。
 	// 空ならこの端末の分だけを受け付ける。この端末は常に含まれる。
 	AllowedDevices []rawlog.Device
@@ -403,6 +413,8 @@ func build(home string, sharedDir string, lookup func(key string) string) (*Conf
 		GkillUser:               lookup(EnvGkillUser),
 		GkillPasswordSHA256:     lookup(EnvGkillPasswordSHA256),
 		GkillInsecure:           isTruthy(lookup(EnvGkillInsecure)),
+		GkillCertSHA256:         lookup(EnvGkillCertSHA256),
+		GkillResolvedAddrs:      splitList(lookup(EnvGkillResolvedAddrs)),
 		AllowedDevices:          allowedDevices,
 		UsageTitle:              lookup(EnvUsageTitle),
 		AutoUserPrefix:          lookup(EnvAutoUserPrefix),

@@ -6,15 +6,20 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
-      生ログの受け渡しに使う /sdcard/gkill_autolog へ書くために要る。
-      Termux の autolog がそこを読んで gkill へ入れるので、
-      アプリ専用領域では渡せない。
+      記録の保存先 /sdcard/gkill_autolog へ書くために要る。
+      撮影・録音・GPX はいつもここに置く。生ログも、Termux の autolog で取り込むときは
+      ここで渡す（別のアプリなので、アプリ専用領域では渡せない）。
     -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+
+    <!-- 記録を gkill へ書き込むため（設定でオンにしたときだけ通信する）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 送っている間に端末が眠って通信が途切れないようにするため。 -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- 常駐収集。dataSync は Android 15 で1日6時間の上限が入るため specialUse を使う。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -100,6 +105,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- gkill への書き込みの設定。メイン画面からだけ開く。 -->
+        <activity
+            android:name=".GkillSettingsActivity"
+            android:exported="false"
+            android:label="@string/gkill_settings_title"
+            android:parentActivityName=".MainActivity" />
 
         <service
             android:name=".AutologService"

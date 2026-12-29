@@ -33,6 +33,7 @@ import com.mt3hr.gkill_autolog.model.EventType
 import com.mt3hr.gkill_autolog.model.SessionAction
 import com.mt3hr.gkill_autolog.store.EventStore
 import com.mt3hr.gkill_autolog.store.GpsPointStore
+import com.mt3hr.gkill_autolog.sync.GkillSync
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -316,6 +317,9 @@ class AutologService : Service() {
 
         writeGpxIfDue(now)
         exportIfDue(now)
+        // gkill への書き込み。何分もかかることがあるので ioExecutor には載せず、専用のスレッドで行う。
+        // ここでは時期が来ているかを見るだけ。
+        GkillSync.syncIfDue(applicationContext, now)
     }
 
     /**
@@ -345,9 +349,10 @@ class AutologService : Service() {
     }
 
     /**
-     * 溜まった生ログを共有ストレージへ書き出す。
+     * 溜まった生ログを書き出す。
      *
-     * 書き出した先を読んで gkill へ入れるのは Termux の autolog の役目。
+     * 書き出した先を読んで gkill へ入れるのは autolog の役目
+     * （同梱のもの = [GkillSync]、または Termux のもの）。
      *
      * WorkManager の周期タスクは最初の実行まで最大15分待たされるうえ、
      * 端末の状態によっては後回しにされる。常駐しているのだから、

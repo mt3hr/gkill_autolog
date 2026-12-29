@@ -5,10 +5,11 @@ import android.os.Environment
 import java.io.File
 
 /**
- * 収集アプリと Termux の autolog が受け渡しに使う場所。
+ * 撮影・録音・GPX の保存先と、Termux の autolog との受け渡しに使う場所。
  *
- * 両者は別のアプリなので互いのアプリ専用領域は見えない。
- * 共有ストレージだけが接点になる。
+ * アプリと Termux は別のアプリなので、互いのアプリ専用領域は見えない。
+ * 共有ストレージだけが接点になる。アプリから gkill へ書き込む設定のときは、
+ * 生ログだけはここを通さない（[com.mt3hr.gkill_autolog.sync.GkillSync.eventsDir]）。
  *
  * ここに SQLite は置かない。共有ストレージは FUSE で、
  * 複数プロセスから開くとファイルロックが期待どおりに働かない。
@@ -20,7 +21,7 @@ object SharedStorage {
     val root: File
         get() = File(Environment.getExternalStorageDirectory(), "gkill_autolog")
 
-    /** 生ログの JSONL を置く場所。autolog import が読んで消す。 */
+    /** 生ログの JSONL を置く場所。Termux の autolog import が読んで消す。 */
     val eventsDir: File
         get() = File(root, "events")
 

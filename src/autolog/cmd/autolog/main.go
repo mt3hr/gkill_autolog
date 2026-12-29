@@ -6,6 +6,7 @@
 //	tray        collect と同じ収集を、タスクトレイに常駐してウィンドウなしで行う（Windows）
 //	screenshot  スクリーンショットを1枚撮影して保存する
 //	import      生ログを整理してこの端末の gkill へ取り込む
+//	sync        取り込みとファイルの送信を1回のログインで行う（Android の収集アプリが使う）
 //	status      生ログの蓄積状況と処理カーソルを表示する
 //	version     バージョンを表示する
 //
@@ -62,6 +63,7 @@ func main() {
 		newCollectCmd(),
 		newTrayCmd(),
 		newImportCmd(),
+		newSyncCmd(),
 		newScreenshotCmd(),
 		newStatusCmd(),
 		newVersionCmd(),

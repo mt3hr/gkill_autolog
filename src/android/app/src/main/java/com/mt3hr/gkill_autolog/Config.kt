@@ -9,9 +9,9 @@ import android.util.Log
 /**
  * 収集の設定。
  *
- * gkill への接続先はここには持たない。書き込むのは Termux の autolog で、
- * 接続先は /sdcard/gkill_autolog/config.env に書く（パスワードを含むため）。
- * このアプリは生ログを共有ストレージへ書き出すところまでを受け持つ。
+ * gkill への接続先はここには持たない。アプリから書き込むときの設定は
+ * [com.mt3hr.gkill_autolog.sync.SyncSettings] が持つ（パスワードを暗号化して保存する）。
+ * Termux の autolog で取り込むときの接続先は /sdcard/gkill_autolog/config.env に書く。
  */
 class Config(context: Context) {
 

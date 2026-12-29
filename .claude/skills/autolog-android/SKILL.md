@@ -1,6 +1,6 @@
 ---
 name: autolog-android
-description: "Android 収集アプリ（src/android/）と Android 上で動く Go の約束。書き出しファイル名の衝突で rename が警告なしに上書きすること、GpsPointStore の onUpgrade でテーブルを作り直さないこと、記録種別のデフォルト値を false にしないことと「端末の利用」に切り替えを置かないこと、再生の区間を一時停止でまたがせないこと、マイク種別のフォアグラウンドサービスは失敗しても止めず残りの種別で開始し直すこと、ioExecutor が単一スレッドであること、MediaRecorder は使うスレッドで生成すること、定期録音と手動録音のマイクは AudioRecorder ただ1つが持つこと、撮影のカメラは CameraCapture ただ1つが持ちプレビュー用の出力を混ぜないこと、カメラのコールバックを撮影スレッドへ渡さないこと、バックグラウンドで届く録音の命令（RecordingReceiver）からマイクを宣言し直さないことと外部からの録音操作をデフォルトオフにすること、収集中に届いた action なしの開始で collector_start を重ねないこと、共有ストレージに SQLite を置かないこと、Go の time.Local が UTC 固定であること、画面の文言は7言語の strings.xml（デフォルトは英語）に置き生ログ・ファイル名・インテントなどの値は訳さないことを扱う。src/android/・src/autolog/internal/config/timezone_android.go を編集するとき必読。「更新後に何も記録しなくなった」「当日の GPX が短くなる」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
+description: "Android 収集アプリ（src/android/）と Android 上で動く Go の約束。書き出しファイル名の衝突で rename が警告なしに上書きすること、GpsPointStore の onUpgrade でテーブルを作り直さないこと、記録種別のデフォルト値を false にしないことと「端末の利用」に切り替えを置かないこと、再生の区間を一時停止でまたがせないこと、マイク種別のフォアグラウンドサービスは失敗しても止めず残りの種別で開始し直すこと、ioExecutor が単一スレッドであること、MediaRecorder は使うスレッドで生成すること、定期録音と手動録音のマイクは AudioRecorder ただ1つが持つこと、撮影のカメラは CameraCapture ただ1つが持ちプレビュー用の出力を混ぜないこと、バックグラウンドで届く録音の命令（RecordingReceiver）からマイクを宣言し直さないこと、収集中に届いた action なしの開始で collector_start を重ねないこと、共有ストレージに SQLite を置かないこと、Go の time.Local が UTC 固定であること、アプリから gkill への書き込みは同梱の autolog を nativeLibraryDir から実行し ioExecutor に載せず秘密を環境変数だけで渡すこと、画面の文言は7言語の strings.xml（デフォルトは英語）に置き生ログ・ファイル名・インテントなどの値は訳さないことを扱う。src/android/・src/autolog/internal/config/timezone_android.go を編集するとき必読。「更新後に何も記録しなくなった」「当日の GPX が短くなる」「一時停止しているのに再生の TimeIs が伸びる」の調査でも必読。"
 ---
 
 # Android 収集アプリで必ず守る条件
@@ -195,6 +195,29 @@ TimeIs の長さになる。** MediaSession は一時停止しても数時間セ
 
 `ExportWorker` の `INTERVAL_MINUTES = 15L` —— **WorkManager の周期の下限は15分**。
 
+## gkill への書き込みは同梱の autolog に任せる
+
+`sync/GkillSync.kt` / `GkillSettingsActivity.kt` / `export/JsonlExporter.kt`。
+
+- **整理・重複の除外・書き込み履歴を Kotlin に書かない。** APK に入れた Go の `autolog sync` が行い、アプリは
+  渡すものを用意して実行し、標準出力の JSON 1行（`cmd_sync.go` の `syncResult`）を読むだけ。
+  案内の出し分けは `error_kind` で決め、文言を解析しない
+- **実行できるのは `nativeLibraryDir` の中だけ。** targetSdk 29 以降、アプリのデータ領域に置いたファイルは実行できない。
+  `useLegacyPackaging = true` を外すと APK の中に置かれたままになり、実体のファイルが作られず、起動できない
+- **`ioExecutor` に載せない。** 大きな音声を送ると何分もかかり、撮影・書き出し・GPX が全部止まる。専用のスレッドで
+  行い、`running` で同時に1つだけにする（常駐サービス・WorkManager・「今すぐ」の3か所から呼ばれる）
+- **パスワード（SHA-256）は環境変数でだけ渡す。** 引数・ログ・`config.env`・共有ストレージに書かない。保存は Android Keystore の鍵で
+  暗号化する。接続先かユーザー ID を変えたときは入力し直してもらう（保存済みの値を別の相手へ送らないため）
+- **生ログの JSONL を2か所へ書かない。** 書き込みがオンならアプリ専用領域、オフなら共有ストレージ。書き込み履歴は
+  同梱の autolog と Termux で別々なので、両方が取り込むと同じ記録が2件になる。切り替えたときは
+  `moveLeftovers` が前の書き出し先の残りを移す（この端末の名前のファイルだけ。別のマウントなので中身を書いてから元を消す）
+- **書き込みのデフォルトはオフ。** 新しく開ける経路で、止まるものは無い（記録種別の「デフォルトを false にしない」の対象外）
+- **名前解決はアプリ側で行い `GKILL_RESOLVED_ADDRS` で渡す。** CGO を使わない Go は Android で DNS を引けない
+- **平文の `http://` は同じ端末だけ**（`GkillServerUrl.isAllowed`）。自己署名の証明書は、利用者がフィンガープリントを見て
+  信頼したものだけを、ホストとポートごとに覚える
+- **エミュレーターでは配布する APK の書き込みを試せない。** arm64 の Go のプログラムは x86_64 のエミュレーターの変換では起動しない
+  （手順は `documents/reverse/testing-guide.md`）
+
 ## time.Local は UTC 固定。TZ を設定しても反映されない
 
 `internal/config/timezone_android.go` の `InitLocalTimezone`。
@@ -217,7 +240,7 @@ TimeIs の長さになる。** MediaSession は一時停止しても数時間セ
 （トースト・通知・状況表示・失敗の理由・`am broadcast` の結果データも含む）。
 
 - **キーを足したら7ファイル同時に足す。** Android はキーが欠けても例外を出さずデフォルト（英語）にエラーも出ずに切り替わる。
-  検出するのは lint の `MissingTranslation`（`gradlew :app:lintDebug`。JVM テストは無い）
+  検出するのは lint の `MissingTranslation`（`npm run test_android`）と、埋め込む値の形も見る `StringsParityTest`
 - **訳さないもの**: 生ログのイベント種別・JSON のキー・書き出すファイル名・インテントのアクション・
   通知チャンネル ID・SharedPreferences のキー・`Log` の文言（logcat は日本語のまま）・`crash.log` の見出し。
   取り込み側（Go）や外部のスクリプトが読む値で、言語で変わるとエラーも出ずに正しく動かなくなる

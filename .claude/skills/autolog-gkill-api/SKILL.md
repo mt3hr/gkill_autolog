@@ -1,11 +1,12 @@
 ---
 name: autolog-gkill-api
-description: "gkill の HTTP API へ書き込む側（src/autolog/internal/gkillclient/）の約束。ステータスで打ち切らず本文の errors を見ること、add_urlog はサーバが対象URLを取りに行くので URLogRateLimit で1秒に1件へ抑えタイトルは自分で埋めること、ログインは IP ごと15分10回で一度失敗したらその実行中は再試行しないこと、ログイン方法は password と auto_users の2つであること、同じ PC の gkill はインストーラーが gkill 本体を変更せず DB も読まずに既存の API と既存のサブコマンド（reset_password・idf）だけで整え管理者のパスワードは1回だけ使って保存しないこと、rep の名前はファイル名から付くので Auto で始めるにはファイル名を Auto<種別>_<端末名>.db にすること、rep_name は無視され書き分けは利用者で行うこと、update_user_reps は全件置換であること、IDF は mtime を記録時刻にすること、Kyou の ID とタグ ID を毎回同じ値になるように導く名前ベース UUID を扱う。src/autolog/internal/gkillclient/client.go・writer.go・internal/connect/・internal/localgkill/ を編集するとき、gkill へ送る種別を足すとき必読。「取り込みが途中から全部書けなくなる」「ログインできない」の調査でも必読。"
+description: "gkill の HTTP API へ書き込む側（src/autolog/internal/gkillclient/）の約束。ステータスで打ち切らず本文の errors を見ること、add_urlog は URLogRateLimit で1秒に1件へ抑えタイトルは自分で埋めること、ファイルは送る前に「送信中」と記録し届いたと確かめてから消すこと、GPX は UTC の1日分がそろった単位でだけ上書きすること、ログインは IP ごと15分10回で一度失敗したらその実行中は再試行しないこと、ログイン方法は password と auto_users の2つであること、同じ PC の gkill はインストーラーが gkill 本体を変更せず DB も読まずに既存の API と既存のサブコマンド（reset_password・idf）だけで整え管理者のパスワードは1回だけ使って保存しないこと、rep の名前はファイル名から付くので Auto で始めるにはファイル名を Auto<種別>_<端末名>.db にすること、rep_name は無視され書き分けは利用者で行うこと、update_user_reps は全件置換であること、IDF は mtime を記録時刻にすること、Kyou の ID とタグ ID を毎回同じ値になるように導く名前ベース UUID を扱う。src/autolog/internal/gkillclient/client.go・writer.go・internal/connect/・internal/localgkill/・internal/upload/ を編集するとき、gkill へ送る種別を足すとき必読。「取り込みが途中から全部書けなくなる」「ログインできない」の調査でも必読。"
 ---
 
 # gkill API へ書き込む側の約束
 
-対象: `src/autolog/internal/gkillclient/**` / `internal/connect/**` / `internal/localgkill/**`
+対象: `src/autolog/internal/gkillclient/**` / `internal/connect/**` / `internal/localgkill/**` /
+`internal/upload/**` / `cmd/autolog/cmd_sync.go`
 
 **このファイルは全文が、実際に起きた事故の再発防止である。該当作業では飛ばさずに読むこと。**
 
@@ -72,6 +73,27 @@ const URLogRateLimit = time.Second
 - **クイックインストールの利用者のパスワードは誰も知らない。** autolog のためにその利用者のパスワードを再設定しない。
   同じ PC なら端末別の専用利用者（autolog が乱数のパスワードを決めて sha256 で持つ）へ書く
 - 取り込み先を後から変えても、取り込み済みの分は書き込み履歴に載っているので移さないし二重にも送らない。変えた後の分から新しい先へ入る
+
+## ファイルの送信は「送信中」を記録してから行う（internal/upload）
+
+`autolog sync`（Android の収集アプリが使う）は、取り込みとファイルの送信を**1つのプロセス・1回のログイン**で行う。
+分けると、間隔を短くしただけでログインの回数（IP ごとに15分で10回）を使い切る。
+
+- **送る前に `uploaded` へ「送信中」と記録し、応答を受け取れなかったファイルは次回 `/files/<rep>/<名前>` で確かめる。**
+  gkill のアップロードは毎回新しい ID を発行するので、確かめずに送り直すと同じ画像が2件になる
+- **端末から消すのは、登録を確かめられたファイルだけ。** 失敗と更新から1分たたないものは残す
+- `last_modified` で撮影時刻を渡す。渡さないと送った時刻が記録時刻になる
+- 送り先の rep が gkill に無ければ、送る前に止める（大きな音声を毎回送っては断られるため）
+- base64 の種類が API で違う: `/api/upload_files` は `StdEncoding`、`/api/upload_gpslog_files` は `RawStdEncoding`
+- **GPX をそのまま上書きで送らない。** gkill は時刻を UTC のまま日付で分けて保存するが、端末のファイルは現地の日付で分かれている。
+  1日分のファイルをそのまま上書きで送ると、**前後の日の軌跡が消える**。UTC の1日ごとに組み直し、変わった日だけ送る。
+  1日の途中からしか点が無い日は上書きせず、日が終わってから別名で1度だけ送る。前より点が減った日は送らない
+- **種類ごとの rep に分けて送るには gkill 側の対応が要る。** 古い gkill は書き込み先に指定した rep しか受け付けない
+
+## 証明書は、通常の検証に通らないときだけフィンガープリントで許す
+
+`GKILL_CERT_SHA256` があるとき、通常の検証に通らない証明書を**完全一致のときだけ**受け入れる（`transport.go`）。
+`GKILL_INSECURE`（検証しない）とは別物で、アプリからは `GKILL_INSECURE` を使わない。
 
 ## 同じ PC の gkill を整える（internal/localgkill）
 
