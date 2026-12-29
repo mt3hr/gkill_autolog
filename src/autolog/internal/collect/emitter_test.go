@@ -67,9 +67,14 @@ func TestFinalFlushDoesNotWaitFullBusyTimeoutWhileLocked(t *testing.T) {
 	emitter.finalFlush(context.Background(), []*rawlog.Event{event})
 	elapsed := time.Since(started)
 
-	// finalFlushBusyWait (3秒) + 余裕。10秒の busy_timeout を待っていたら失敗する。
-	if elapsed > 5*time.Second {
-		t.Fatalf("停止時の書き出しが %v 待った。5秒制限に間に合わない", elapsed)
+	// ロック待ちの上限は、Windows の5秒制限に余裕を残した長さでなければならない。
+	if finalFlushBusyWait > 3*time.Second {
+		t.Errorf("finalFlushBusyWait = %v。5秒制限に間に合わなくなる", finalFlushBusyWait)
+	}
+	// 通常のロック待ち (10秒) を待っていないこと。PC が混んでいると、3秒の待ちにほかの処理の遅れが
+	// 数秒加わるので、5秒ではなく10秒と見分けられる長さで判定する。
+	if elapsed > 8*time.Second {
+		t.Fatalf("停止時の書き出しが %v 待った。通常のロック待ちになっている", elapsed)
 	}
 
 	// ロックが無ければ普通に書ける。

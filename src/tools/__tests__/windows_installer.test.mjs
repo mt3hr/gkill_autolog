@@ -181,10 +181,12 @@ describe("build_windows_installer", () => {
   });
 
   test("ISCC は PATH → Inno Setup 6 のデフォルトの保存先（全利用者・利用者単位）の順に探す", () => {
-    const env = { PATH: ["C:\\bin1", "C:\\bin2"].join(path.delimiter), ProgramFiles: "C:\\PF", LOCALAPPDATA: "C:\\LAD" };
+    // 「C:」の「:」は Linux では PATH の区切りになるので、実行している OS の絶対パスで組み立てる
+    const bin = (name) => path.resolve(name);
+    const env = { PATH: [bin("bin1"), bin("bin2")].join(path.delimiter), ProgramFiles: "C:\\PF", LOCALAPPDATA: "C:\\LAD" };
     const userScope = path.join("C:\\LAD", "Programs", "Inno Setup 6", "ISCC.exe");
     assert.equal(findISCC(env, (p) => p === userScope), userScope);
-    const onPath = path.join("C:\\bin2", "ISCC.exe");
+    const onPath = path.join(bin("bin2"), "ISCC.exe");
     assert.equal(findISCC(env, (p) => p === onPath || p === userScope), onPath);
     assert.equal(findISCC(env, () => false), null);
   });

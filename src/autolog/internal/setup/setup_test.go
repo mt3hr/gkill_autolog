@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -188,8 +189,17 @@ func TestDetectGkillNotRunning(t *testing.T) {
 	}
 }
 
+// skipUnlessWindows は、タスクスケジューラの引数にある Windows のパスを読むテストで使う。
+func skipUnlessWindows(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("手動で登録したタスクからの引き継ぎは Windows だけ")
+	}
+}
+
 // 手動で入れた環境の autolog.env から端末名と取り込み先の形を引き継ぐ。パスワードの値は出さない。
 func TestDetectLegacyInstall(t *testing.T) {
+	skipUnlessWindows(t)
 	e := newFakeEnv(t)
 	scripts := t.TempDir()
 	env := "\ufeffAUTOLOG_DEVICE=LegacyPC\nGKILL_BASE_URL=https://127.0.0.1:9999\nGKILL_AUTO_USER_PREFIX=testuser_auto_\nGKILL_AUTO_PASSWORD_SHA256=" + strings.Repeat("c", 64) + "\nAUTOLOG_COLLECT_WIFI=off\n"
@@ -423,6 +433,7 @@ func TestApplyAutoUsersNeedsAdmin(t *testing.T) {
 
 // 手動で入れた環境から移る: 端末名・パスワード・未対応のキーを引き継ぎ、古いタスクを止めて消す。
 func TestApplyMigratesLegacyInstall(t *testing.T) {
+	skipUnlessWindows(t)
 	e := newFakeEnv(t)
 	scripts := t.TempDir()
 	env := "AUTOLOG_DEVICE=LegacyPC\nAUTOLOG_HOME=C:\\somewhere\nGKILL_AUTO_USER_PREFIX=testuser_auto_\nGKILL_AUTO_PASSWORD_SHA256=" + strings.Repeat("c", 64) + "\nAUTOLOG_ALLOWED_DEVICES=PhoneA\n"

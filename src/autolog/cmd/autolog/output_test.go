@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,9 @@ func TestDailyLogRotates(t *testing.T) {
 
 // 止める依頼はホームごとに分ける（試験用のホームの autolog を止めても本番を止めない）。
 func TestStopEventNameIsPerHome(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("名前付きイベントで止めるのは Windows だけ")
+	}
 	a := stopEventName(`C:\autolog_home_a`)
 	if a != stopEventName(`c:\AUTOLOG_HOME_A\`) {
 		t.Error("同じホームの書き方の違いで名前が変わった")
