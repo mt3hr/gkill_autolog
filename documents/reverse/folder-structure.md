@@ -7,7 +7,8 @@ gkill_autolog/
 ├── CLAUDE.md                Claude Code 向けの案内
 ├── package.json             ビルドの入口（npm スクリプト）
 ├── documents/
-│   └── reverse/             設計資料（このディレクトリ）
+│   ├── reverse/             設計資料（このディレクトリ）
+│   └── releasenote/         GitHub のリリースページに載せた本文
 └── src/
     ├── README.md            実装の入口
     ├── autolog/             Go の CLI（収集・取り込み）
@@ -15,7 +16,7 @@ gkill_autolog/
     ├── chrome_ext/          Chrome 拡張
     ├── installer/           Windows インストーラー（Inno Setup）
     ├── scripts/             PowerShell スクリプト（設定・取り込み）
-    └── tools/               ビルドの小物（Node）
+    └── tools/               ビルドとリリースの小物（Node）
 ```
 
 gkill 本体と同じく、ビルドは `package.json` の npm スクリプトから行います。
@@ -211,7 +212,7 @@ Linux の収集をサービスではなく**ユーザーのユニット**にす�
 
 ビルドはここではなく npm スクリプトが担います。
 
-## src/tools — ビルドの小物
+## src/tools — ビルドとリリースの小物
 
 `package.json` の npm スクリプトから呼ばれます。
 
@@ -222,7 +223,11 @@ Linux の収集をサービスではなく**ユーザーのユニット**にす�
 | `build_windows_installer.mjs` | Windows インストーラーを作る（exe と拡張を揃えて ISCC を呼ぶ） |
 | `make_windows_icon.mjs` | exe とトレイのアイコン（`autolog.ico`）を作る |
 | `__tests__/` | 上の小物とインストーラーのテスト（`npm run test_tools`） |
-| `verify_release_artifacts.mjs` | 成果物が狙ったプラットフォーム向けか、中身を見て確かめる |
+| `verify_release_artifacts.mjs` | 成果物が狙ったプラットフォーム向けか、配布物に余計なものが無いかを、中身を見て確かめる |
+| `run_test_suite.mjs`・`attestation.mjs` | テストを1種類実行し、通ったことを作業ツリーの内容と結び付けて記録する |
+| `verify_release_gate.mjs` | 公開してよい状態か（変更なし・全テスト・CI・Nightly）を調べる |
+| `package_release.mjs` | 公開する zip と APK を作る |
+| `license_getter.mjs` | 依存のライセンスの一覧 `LICENSES_DEPENDENCE` を作る |
 
 ### 成果物の中身を必ず確かめる
 
@@ -256,10 +261,11 @@ release/
 ├── windows_amd64/autolog.exe
 ├── linux_amd64/autolog, linux_arm64/autolog, linux_arm/autolog
 ├── android_arm64/autolog     Termux で使う
-└── android_apk/gkill_autolog.apk
+├── android_apk/gkill_autolog.apk
+└── 公開するファイル（npm run release だけが作る。一覧は package_release.mjs の releaseArtifacts）
 ```
 
-この6つが `verify_release_artifacts.mjs` の検査対象です。
+中身は `verify_release_artifacts.mjs` が検査します。
 
 Android では共有ストレージも使います。
 

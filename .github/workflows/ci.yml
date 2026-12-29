@@ -1,0 +1,93 @@
+name: CI
+
+# push と PR のたびに、npm test と同じ検査を GitHub の環境で実行する。
+# リリース前の検査（src/tools/verify_release_gate.mjs）は、公開するコミットでこれが成功していることを求める。
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+# 検査だけなので、書き込みの権限は要らない
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows と Linux は収集のコードが別なので、両方で実行する
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/autolog
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        # 後の手順は push しないので、トークンを .git/config に残さない（依存のスクリプトから読まれないように）
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: src/autolog/go.mod
+          cache-dependency-path: src/autolog/go.sum
+      - run: go build ./...
+      - run: go vet ./...
+      - name: gofmt
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && echo '::error::gofmt が必要なファイルがあります' && exit 1)
+      - run: go test ./...
+      # 同時に動く処理の競合は、レースディテクタでしか見つからないものがある
+      - name: go test -race
+        if: runner.os == 'Linux'
+        run: go test -race ./...
+
+  tools:
+    name: Docs / vet / Chrome extension / tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: src/autolog/go.mod
+          cache-dependency-path: src/autolog/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run verify_docs
+      - run: npm run vet_all
+      - run: npm run test_chrome_ext
+      - run: npm run test_tools
+
+  android:
+    name: Android (unit test / lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            src/android/**/*.gradle*
+            src/android/gradle/libs.versions.toml
+            src/android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test_android

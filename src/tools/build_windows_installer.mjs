@@ -8,6 +8,7 @@
 // 作るもの（build/installer/ の下。追跡しない）:
 //   autolog.exe / autologw.exe … build_go.mjs と同じフラグとアイコン（autologw.exe は -H windowsgui）
 //   chrome_ext/                … 拡張の実行に要るファイルだけ（テスト・README・installed_settings.json は除く）
+//   LICENSE.txt / LICENSES_DEPENDENCE.txt … このリポジトリと依存のライセンス
 //   out/gkill_autolog_setup_<バージョン>.exe
 //
 // 画面と呼び出しは src/installer/windows/autolog.iss、処理は autolog.exe の setup / autostart にある。
@@ -98,6 +99,7 @@ function main() {
     if (!existsSync(from)) throw new Error(`${path.relative(repoRoot, from)} が無い（npm run build で作る）`);
     copyFileSync(path.join(repoRoot, "release", "windows_amd64", name), path.join(buildDir, name));
   }
+  for (const name of ["LICENSE", "LICENSES_DEPENDENCE"]) copyFileSync(path.join(repoRoot, name), path.join(buildDir, `${name}.txt`));
   copyExtension(path.join(buildDir, "chrome_ext"));
 
   // 3. ISCC

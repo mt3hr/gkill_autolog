@@ -68,6 +68,15 @@ Android      収集アプリ ─→ 生ログ ─→ 整理 ─→ その端末�
 
 ## 導入
 
+**[最新版をダウンロード](https://github.com/mt3hr/gkill_autolog/releases/latest)**
+
+| 使うもの | ファイル |
+| --- | --- |
+| Windows | `gkill_autolog_setup_<バージョン>.exe`（インストーラー。Chrome 拡張入り） |
+| Android | `gkill_autolog_<バージョン>.apk` |
+| Linux | `linux_amd64_gkill_autolog_<バージョン>.zip`（ARM は `linux_arm64_` / `linux_arm_`） |
+| Chrome 拡張だけ | `gkill_autolog_chrome_ext_<バージョン>.zip` |
+
 手順は **[導入と運用](documents/reverse/operations-guide.md)** にあります。
 
 **Windows はインストーラーで入れられます。** クイックなら、この PC の gkill に端末別の利用者を作って全部の記録を集めて取り込み、ふだんの利用者から `Auto` で始まる読み取り専用の記録として見えるようにします（gkill の管理者のパスワードを1回だけ使います。保存はしません）。
@@ -81,14 +90,14 @@ Android      収集アプリ ─→ 生ログ ─→ 整理 ─→ その端末�
 Linux と、手動で入れる Windows は、大まかには次のとおりです。
 
 1. 設定ファイルを置く（取り込み先の利用者とパスワード）
-2. ビルドして常駐させる
+2. ダウンロードした zip を展開するかソースからビルドして、常駐させる
 3. 同期スクリプトか定期実行から取り込みを呼ぶ
 
 ### 必要なもの
 
 | 対象 | 必要なもの |
 | --- | --- |
-| PC | Windows または Linux、Go 1.26 以上と Node.js 20 以上（ビルド時） |
+| PC | Windows または Linux。ビルドするなら Go 1.26.12 以上と Node.js 20.11 以上 |
 | Android | gkill（同じ端末でも別の PC でもよい）。アプリから書き込めるのは 64bit ARM の端末です。ビルドするなら JDK 17 と Android SDK |
 | Chrome | なし |
 
@@ -112,3 +121,4 @@ CGO は使いません。C コンパイラは要りません。
 ## ライセンス
 
 MIT License. 詳しくは [LICENSE](LICENSE) を参照してください。
+配布物に含まれる依存のライセンスは [LICENSES_DEPENDENCE](LICENSES_DEPENDENCE) にあります。

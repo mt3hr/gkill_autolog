@@ -8,7 +8,10 @@ gkill の利用者名を `myuser` として書きます。実際の値に読み�
 ## PC (Windows) をインストーラーで入れる
 
 Windows はインストーラー（`gkill_autolog_setup_<バージョン>.exe`）で入れられます。利用者ごとに入るので管理者権限は要りません。
-ビルドもタスクの登録も設定ファイルの手書きも要りません。作り方は `npm run build_windows_installer`。
+ビルドもタスクの登録も設定ファイルの手書きも要りません。[GitHub の Releases](https://github.com/mt3hr/gkill_autolog/releases/latest) からダウンロードします
+（自分で作るなら `npm run build_windows_installer`）。
+
+署名していないので、SmartScreen の警告が出たら「詳細情報」→「実行」で進めます。
 
 ### 入れる
 
@@ -312,10 +315,15 @@ Wayland にはクライアントから画面を読む標準の手段がありま
 `grim`（wlroots 系）・`spectacle`（KDE）・`gnome-screenshot`（GNOME）が
 PATH にあれば自動で使います。無ければ `AUTOLOG_LINUX_SCREENSHOT_COMMAND` を設定します。
 
-### ビルドと確認
+### ダウンロードかビルドと確認
+
+[GitHub の Releases](https://github.com/mt3hr/gkill_autolog/releases/latest) から `linux_amd64_gkill_autolog_<バージョン>.zip`
+（ARM は `linux_arm64_` / `linux_arm_`）をダウンロードし、動かし続ける場所で展開します。
+このページの `./src/scripts/linux/...` は、展開した `gkill_autolog` フォルダの中で実行します。
+設定ファイルは、同じフォルダの `src/scripts/autolog.env.example` を `src/scripts/autolog.env` にコピーして書きます。
+ソースから動かすなら、`npm run build_linux_amd64` でビルドします。
 
 ```bash
-npm run build_linux_amd64
 ./src/scripts/linux/run_import.sh --dry-run --until-now
 ```
 
@@ -347,7 +355,8 @@ journalctl --user -u gkill-autolog-collect.service -f
 Windows をインストーラーで入れたなら、`%LOCALAPPDATA%\Programs\gkill_autolog\chrome_ext` を読み込みます
 （完了画面のボタンで開けます）。受信サーバーの URL とトークンは拡張が自動で読みます。
 
-手動で入れたなら、`chrome://extensions` を開き、デベロッパーモードで `src/chrome_ext` を読み込みます。
+手動で入れるなら、[GitHub の Releases](https://github.com/mt3hr/gkill_autolog/releases/latest) の `gkill_autolog_chrome_ext_<バージョン>.zip` を
+消さない場所に展開し、`chrome://extensions` のデベロッパーモードで読み込みます（ソースから使うなら `src/chrome_ext`）。
 
 オプション画面で Chrome 拡張の受信サーバー（`autolog collect` が起動する HTTP サーバ）の URL と
 共有トークンを設定します。トークンは `autolog collect` の初回起動時に作られ、
@@ -436,7 +445,8 @@ printf '%s' 'パスワード' | sha256sum | cut -d' ' -f1
 
 ### 2. autolog を入れる
 
-PC でビルドして端末へ送り、Termux の PATH に置きます。
+[GitHub の Releases](https://github.com/mt3hr/gkill_autolog/releases/latest) の `android_arm64_gkill_autolog_<バージョン>.zip` に入っている `autolog` を、
+Termux の PATH に置きます。PC でビルドして送るなら次のとおりです。
 
 ```powershell
 npm run build_android_arm64
@@ -453,12 +463,15 @@ autolog status   # 動くことの確認
 
 ### 3. アプリを入れて権限を与える
 
+[GitHub の Releases](https://github.com/mt3hr/gkill_autolog/releases/latest) の `gkill_autolog_<バージョン>.apk` を端末で開いて入れます。
+PC でビルドして入れるなら次のとおりです。
+
 ```powershell
 npm run build_android_apk
 npm run install_apk        # adb install。手動で入れるなら release/android_apk/gkill_autolog.apk
 ```
 
-APK は release ビルドで、署名鍵の用意が要ります
+ビルドは release ビルドで、署名鍵の用意が要ります
 （[dev-setup.md](dev-setup.md) 参照）。
 
 **debug ビルドの APK が既に入っている端末では、署名が違うため上書きできません。**

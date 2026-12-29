@@ -54,7 +54,7 @@ npm run build_windows_installer  # Windows インストーラー（Inno Setup 6 
 npm run build_linux_amd64    # Linux (amd64) 向け
 npm run build_android_arm64  # Android (arm64) 向け
 
-npm test                     # 資料の検査・別プラットフォームの型検査・Go と Chrome 拡張とビルドの小物のテスト
+npm test                     # 資料の検査・別プラットフォームの型検査・Go と Chrome 拡張とビルドの小物と Android のテスト
 npm run vet_linux            # Linux 向けの型検査だけ
 npm run vet_android          # Android 向けの型検査だけ (linux && !android の抜けを捕まえる)
 cd autolog

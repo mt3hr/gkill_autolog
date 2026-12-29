@@ -4,8 +4,8 @@
 
 | 対象 | 必要なもの |
 | --- | --- |
-| ビルドとテストの実行 | Node.js 20 以上 (npm)。ビルドは npm スクリプト経由で行う |
-| Go の CLI | Go 1.26 以上 |
+| ビルドとテストの実行 | Node.js 20.11 以上 (npm)。ビルドは npm スクリプト経由で行う |
+| Go の CLI | Go 1.26.12 以上 |
 | Android アプリ | JDK 17、Android SDK (compileSdk 37。minSdk 26 / targetSdk 36) |
 | Chrome 拡張 | なし（そのまま読み込める。テストは Node の標準ランナー） |
 | スクリプト | Windows PowerShell 5.1 または PowerShell 7（Linux は POSIX sh と systemd） |
@@ -75,7 +75,7 @@ Go がネイティブのコンパイラへ切り替わり、中身が Windows �
 **単発のビルドでは走りません。** 端末へ配る前に確認してください。
 
 ```powershell
-npm run verify_release_artifacts   # npm run release なら最後に自動で走る
+node src/tools/verify_release_artifacts.mjs --built   # npm run release なら、欠けも含めて最後に自動で調べる
 ```
 
 ### Android アプリ
@@ -129,9 +129,11 @@ gkillAutologKeyPassword=<鍵のパスワード>
 
 ### Android アプリのテスト
 
-自動テストはありません。`npm test` にも含めていません
-（テストが1つも無いまま `gradlew test` を回すと、空で合格して
-「テストされている」ように見えてしまうためです）。
+```powershell
+npm run test_android
+```
+
+単体テストと lint を実行します。`npm test` にも含まれます。autolog と署名鍵は要りません。
 実機での確認手順は [testing-guide.md](testing-guide.md) にあります。
 
 ## テスト
@@ -144,7 +146,7 @@ go test ./...
 `internal/normalize` のテストが最も重要です。閾値・結合・持ち越しの境界値を検証しています。
 
 Chrome 拡張のテストは Node の標準ランナーで回します。
-`npm test` は Go と Chrome 拡張の両方を回します。
+`npm test` は、資料の検査・型検査と、Go・Chrome 拡張・ビルドの小物・Android のテストをまとめて実行します。
 
 ```powershell
 npm run test_chrome_ext
@@ -160,6 +162,11 @@ npm run vet_android
 `$env:GOOS='android'` はそのセッションに残るので、以後の `go test` や
 `go build` が Android 向けになって通らなくなります。上の npm スクリプトは
 `cross-env` で子プロセスにだけ渡すため、この事故が起きません。
+
+## リリース
+
+GitHub Releases への公開は、`npm run release` と、そのあとのタグ・下書き・公開で行います。
+順序と守ることは [autolog-release スキル](../../.claude/skills/autolog-release/SKILL.md) にあります。
 
 ## コードの書き方
 

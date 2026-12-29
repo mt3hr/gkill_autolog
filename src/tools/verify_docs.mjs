@@ -95,7 +95,7 @@ function buildCountAssertions(m) {
   const add = (file, text, label) => list.push({ file, text, label })
 
   add('CLAUDE.md', `（${m.skills}スキル）`, '規約スキルの本数')
-  add('AGENTS.md', 'Go 1.26 以上', 'Go の最低バージョン')
+  add('AGENTS.md', 'Go 1.26.12 以上', 'Go の最低バージョン')
 
   return list
 }
@@ -119,6 +119,9 @@ function docMarkdownFiles() {
   const out = []
   for (const f of listFiles('documents/reverse', (f2) => f2.endsWith('.md'))) {
     out.push('documents/reverse/' + f)
+  }
+  for (const f of listFiles('documents/releasenote', (f2) => f2.endsWith('.md'))) {
+    out.push('documents/releasenote/' + f)
   }
   for (const rel of ['README.md', 'AGENTS.md', 'CLAUDE.md']) {
     if (exists(rel)) out.push(rel)

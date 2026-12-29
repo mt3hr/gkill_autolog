@@ -7,14 +7,14 @@ cd src\autolog
 go test ./...
 ```
 
-Go と Chrome 拡張のテストをまとめて実行するなら、リポジトリの直下で次を実行します。
+全部のテストをまとめて実行するなら、リポジトリの直下で次を実行します。
 
 ```powershell
 npm test
 ```
 
-Android アプリには自動テストがありません（`npm test` にも含めていません）。
-実機での確認は後述の「実機での確認」で行います。
+Android アプリの単体テストは、接続先の URL の条件・結果の読み取り・設定・7言語の文言のそろいを確かめるものです。
+収集そのものの確認は後述の「実機での確認」で行います。
 
 | パッケージ | 何を検証しているか |
 | --- | --- |
@@ -41,6 +41,9 @@ Chrome 拡張のテストと、ビルド用の補助ツール・インストー�
 npm run test_chrome_ext
 npm run test_tools
 ```
+
+同じ検査を、push と PR のたびに GitHub の CI（`.github/workflows/ci.yml`）が Ubuntu と Windows で実行します。
+依存の既知の脆弱性は、毎日の Nightly（`nightly.yml`）が調べます。
 
 インストーラーを実際に入れて試すときは、隠し引数で本番と分けます（`/AUTOLOGHOME=`・`/TASKPREFIX=`・`/INPUTFILE=`。
 使い方は `src/installer/windows/autolog.iss` の先頭）。Git Bash から渡すと `/VERYSILENT` などがパスに書き換えられるので、PowerShell から起動します。

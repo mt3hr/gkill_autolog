@@ -566,6 +566,8 @@ de.UninstallChromeNote=Entfernen Sie die Chrome-Erweiterung über die Erweiterun
 [Files]
 Source: "{#BuildDir}\autolog.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\autologw.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\LICENSES_DEPENDENCE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\chrome_ext\*"; DestDir: "{app}\chrome_ext"; Flags: ignoreversion recursesubdirs
 ; トレイの「設定を変える」から起動するインストーラーのコピー。コピーから動いているときは自分自身を上書きしない
 Source: "{srcexe}"; DestDir: "{app}"; DestName: "autolog_setup.exe"; Flags: external ignoreversion; Check: NotRunningFromInstalledCopy

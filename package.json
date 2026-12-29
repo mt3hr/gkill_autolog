@@ -1,6 +1,6 @@
 {
   "name": "gkill_autolog",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "PC・Android端末・Chromeから客観的な操作ログを自動収集し、gkillへ記録する",
@@ -8,14 +8,15 @@
   "scripts": {
     "postinstall": "git config core.hooksPath .githooks || exit 0",
     "build": "npm run build_windows_amd64",
-    "go_mod": "rimraf src/autolog/go.mod && rimraf src/autolog/go.sum && cd src/autolog && go mod init github.com/mt3hr/gkill_autolog/src/autolog && go mod tidy",
+    "go_mod": "node -e \"require('node:fs').rmSync('src/autolog/go.mod',{recursive:true,force:true})\" && node -e \"require('node:fs').rmSync('src/autolog/go.sum',{recursive:true,force:true})\" && cd src/autolog && go mod init github.com/mt3hr/gkill_autolog/src/autolog && go mod tidy",
     "go_install": "cd src/autolog && go install ./cmd/autolog",
     "vet": "cd src/autolog && go vet ./...",
     "vet_android": "cross-env CGO_ENABLED=0 GOOS=android GOARCH=arm64 npm run vet",
     "vet_linux": "cross-env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 npm run vet",
     "vet_linux_arm": "cross-env CGO_ENABLED=0 GOOS=linux GOARCH=arm npm run vet",
-    "verify_docs": "node src/tools/verify_docs.mjs",
-    "clean_release": "rimraf release",
+    "vet_all": "node src/tools/run_test_suite.mjs vet_all",
+    "verify_docs": "node src/tools/run_test_suite.mjs verify_docs",
+    "clean_release": "node -e \"require('node:fs').rmSync('release',{recursive:true,force:true})\"",
     "build_windows_amd64": "cross-env CGO_ENABLED=0 GOOS=windows GOARCH=amd64 node src/tools/build_go.mjs windows_amd64 autolog.exe",
     "build_linux_amd64": "cross-env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 node src/tools/build_go.mjs linux_amd64 autolog",
     "build_linux_arm64": "cross-env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 node src/tools/build_go.mjs linux_arm64 autolog",
@@ -25,18 +26,21 @@
     "build_android_apk": "npm run build_android_arm64 && node src/tools/build_apk.mjs",
     "build_windows_installer": "node src/tools/build_windows_installer.mjs",
     "build_x_compile": "npm run build_go_parallel && node src/tools/build_apk.mjs",
-    "release": "npm run clean_release && npm run build_x_compile && node src/tools/build_windows_installer.mjs --release && npm run verify_release_artifacts",
+    "license_getter": "node src/tools/license_getter.mjs",
+    "verify_release_gate": "node src/tools/verify_release_gate.mjs",
+    "package_release": "node src/tools/package_release.mjs",
+    "release": "npm run verify_release_gate && npm run clean_release && npm run build_x_compile && node src/tools/build_windows_installer.mjs --release && npm run package_release && npm run verify_release_artifacts",
     "verify_release_artifacts": "node src/tools/verify_release_artifacts.mjs",
     "install_apk": "adb install -r -d release/android_apk/gkill_autolog.apk",
-    "test": "npm run verify_docs && npm run vet_linux && npm run vet_linux_arm && npm run vet_android && npm run test_go && npm run test_chrome_ext && npm run test_tools",
-    "test_go": "cd src/autolog && go test ./...",
-    "test_chrome_ext": "node --test \"src/chrome_ext/*.test.mjs\"",
-    "test_android": "node src/tools/build_apk.mjs test",
-    "test_tools": "node --test \"src/tools/__tests__/*.test.mjs\""
+    "test": "npm run verify_docs && npm run vet_all && npm run test_go && npm run test_chrome_ext && npm run test_tools && npm run test_android",
+    "test_go": "node src/tools/run_test_suite.mjs test_go",
+    "test_chrome_ext": "node src/tools/run_test_suite.mjs test_chrome_ext",
+    "test_android": "node src/tools/run_test_suite.mjs test_android",
+    "test_tools": "node src/tools/run_test_suite.mjs test_tools"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
-    "npm-run-all2": "^9.0.1",
-    "rimraf": "^6.1.3"
+    "fflate": "^0.8.4",
+    "npm-run-all2": "^9.0.1"
   }
 }

@@ -18,9 +18,10 @@ description: "gkill_autolog のビルド・配布・テスト実行の約束。n
 | `npm run build_android_arm64` | Android (arm64) 向けにビルド |
 | `npm run build_android_apk` | Android (arm64) 向けの autolog を作り、それを入れた収集アプリの APK を作る |
 | `npm run test_android` | 収集アプリの単体テストと lint（autolog は要らない） |
-| `npm run release` | 全プラットフォーム向けにビルドして成果物を検査 |
+| `npm run build_x_compile` | 全プラットフォーム向けにビルドする（APK も） |
+| `npm run release` | 公開する配布物を作る（[autolog-release](../autolog-release/SKILL.md)。リリース前の検査に通らないと始まらない） |
 | `npm run verify_docs` | 資料の自動検査（入口サイズ・スキル索引・リンク・個人情報 ほか） |
-| `npm test` | `verify_docs` → Go テスト → Chrome 拡張テスト → ビルドの小物のテスト |
+| `npm test` | `verify_docs` → 全プラットフォームの型検査 → Go → Chrome 拡張 → ビルドの小物 → Android のテスト |
 | `cd src\autolog && go test ./...` | Go のテスト |
 | `npm run test_chrome_ext` | Chrome 拡張のテスト（Node 標準ランナー + chrome スタブ） |
 | `npm run test_tools` | ビルドの小物とインストーラーのテスト（`src/tools/__tests__/`） |
@@ -28,7 +29,7 @@ description: "gkill_autolog のビルド・配布・テスト実行の約束。n
 | `.\src\scripts\check_connection.ps1` | gkill へ繋がるか確認（書き込まない） |
 | `.\src\scripts\run_import.ps1 -DryRun -UntilNow` | 取り込みの内容確認 |
 
-**前提:** Go 1.26 以上、JDK 17 + Android SDK（APK を作る場合）。
+**前提:** Go 1.26.12 以上、JDK 17 + Android SDK（APK を作る場合）。
 CGO は使わない（SQLite は純 Go）。
 
 ## APK は release 署名固定。versionCode を上げ忘れない
@@ -63,6 +64,9 @@ CGO は使わない（SQLite は純 Go）。
 > バイナリのまま出来上がる。実際、Windows 上で NDK の clang を指定したときに
 > Android 向けのつもりが Windows のバイナリ (MZ) になったことがある。
 > **ファイル名では気づけないので、中身を見て確かめる。**
+
+1つのプラットフォームだけを作ったときは `node src/tools/verify_release_artifacts.mjs --built` で、出来ているものだけを調べる。
+付けなければ、1つでも欠けたら失敗にする。
 
 ## Windows の exe は2つ作る。autologw.exe は GUI サブシステム
 
@@ -123,4 +127,5 @@ gkill 本体に合わせる。`slices.SortFunc`（`sort.Slice` は使わない�
 
 - [autolog-android](../autolog-android/SKILL.md) — APK の中身（収集アプリ）
 - [autolog-powershell](../autolog-powershell/SKILL.md) — `.ps1` の BOM と CRLF
+- [autolog-release](../autolog-release/SKILL.md) — リリース前の検査・配布物・GitHub への公開
 - [autolog-docs](../autolog-docs/SKILL.md) — `npm run verify_docs` が何を検査するか

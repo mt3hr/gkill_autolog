@@ -1,0 +1,53 @@
+name: Nightly
+
+# 依存に既知の脆弱性が無いかを毎日調べる。
+# 新しい脆弱性はコードを変えなくても見つかるので、push のたびの CI とは分けてある。
+# リリース前の検査（src/tools/verify_release_gate.mjs）は、48時間以内の成功を求める。
+on:
+  schedule:
+    # 毎日 15:43 UTC。毎時0分の混雑を避けて分をずらす
+    - cron: "43 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: src/autolog/go.mod
+          cache-dependency-path: src/autolog/go.sum
+      # govulncheck は GOOS に合うファイルだけを見るので、配布するプラットフォームごとに実行する。
+      # `go run` に GOOS を渡すと govulncheck 自身がその OS 用になって動かないので、入れたものを呼ぶ
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: govulncheck (windows / linux / android)
+        working-directory: src/autolog
+        run: |
+          status=0
+          for target in windows/amd64 linux/amd64 android/arm64; do
+            echo "=== $target"
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} "$(go env GOPATH)/bin/govulncheck" ./... || status=1
+          done
+          exit $status
+
+  npm_audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      # npm のパッケージはビルドにしか使わない。high 以上を失敗にする
+      - run: npm audit --audit-level=high

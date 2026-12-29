@@ -32,6 +32,7 @@ PowerShell スクリプトで構成される。MIT ライセンス。
 | `src/android/**`・`src/autolog/internal/config/timezone_android.go` | [autolog-android](.claude/skills/autolog-android/SKILL.md) | 書き出しファイル名が衝突すると `renameTo` が**警告なしに上書き**し、端末側から削除済みの生ログが失われる／`onUpgrade` でテーブルを作り直すと、GPX は毎回全点から作り直すため**当日分の軌跡が短くなって消える**／記録種別のデフォルト値を false にすると、更新した時点でそれまで記録できていたものが警告なしに止まる／マイク種別を位置情報と同じ形で `startForeground` に足すと、再起動のたびに失敗して `stopSelf` が呼ばれ収集がすべて止まる／再生の区間の終わりに `now` を使うと、一時停止していた時間がそのまま TimeIs の長さになる／`time.Local` は UTC 固定なので記録時刻が全部 +00:00 になり、文字列で並べ替えるため後から直しにくい |
 | `src/scripts/**` | [autolog-powershell](.claude/skills/autolog-powershell/SKILL.md) | BOM なしで保存すると 5.1 が Shift_JIS と誤読し、日本語コメントの2バイト目が改行を取り込んで**次の行がエラーも出ずに消える**／`-File` 起動では param ブロックの `$PSScriptRoot` が空になり、タスクスケジューラからだけ失敗する／`2>&1` した native の stderr が終了エラーになり、成功しているのに失敗扱いになる |
 | `package.json`・`src/tools/**`・`src/installer/**`・`internal/setup/**`・`cmd/autolog/cmd_setup.go`・`src/android/**/build.gradle.kts`・`.gitattributes` | [autolog-build-release](.claude/skills/autolog-build-release/SKILL.md) | `versionCode` を上げ忘れると Android が引き下げを拒否し、**アンインストール（＝未書き出しの記録が消える）**なしには入れ替えられない／debug 署名で配ると署名鍵が PC ごとの debug keystore になり、別の PC の APK を上書きできない／クロスコンパイルは中身を検査しないと、Android 向けが Windows の MZ バイナリになっていても気づけない／`*.ps1 text eol=crlf` を外すと 5.1 で実行できなくなる |
+| `.github/workflows/**`・`src/tools/{attestation,run_test_suite,verify_release_gate,package_release,verify_release_artifacts,license_getter}.mjs`・`documents/releasenote/**`・リリースの依頼 | [autolog-release](.claude/skills/autolog-release/SKILL.md) | 手元の `autolog.env`（認証情報）が配布物に入る／テストしていない内容が公開される |
 | `AGENTS.md`・`CLAUDE.md`・`.claude/skills/**`・`documents/**`・`README.md`・`src/README.md` | [autolog-docs](.claude/skills/autolog-docs/SKILL.md) | `npm test` に含まれる `verify_docs` が失敗する／ルーティング表に行が無いスキルは、Codex CLI・Cursor・Gemini CLI から**永遠に読まれない**／`.gitignore` を戻すと skills が新しいクローンに存在せず、検査がエラーも出ずにゼロ件になる |
 
 <!-- ROUTING-TABLE:END -->
@@ -65,12 +66,12 @@ PowerShell スクリプトで構成される。MIT ライセンス。
 
 | コマンド | 用途 |
 | --- | --- |
-| `npm test` | `verify_docs` → Go テスト → Chrome 拡張テスト → 補助ツールのテスト |
+| `npm test` | 資料の検査・型検査・全テスト（リリース用に記録される） |
 | `npm run verify_docs` | 資料の機械検査（入口サイズ・スキル索引・リンク・件数・個人情報 ほか）。`--list` で実測値 |
 | `npm run build` | Windows 向けにビルド（`release/windows_amd64/autolog.exe` を出す） |
 | `npm run build_linux_amd64` / `build_android_arm64` | Linux・Android 向けにビルド |
 | `npm run build_android_apk` | 収集アプリの APK を作る |
-| `npm run release` | 全プラットフォーム向けにビルドして成果物を検査 |
+| `npm run release` | リリース前の検査 → ビルド → 配布物の作成と検査（公開はしない） |
 | `cd src\autolog && go test ./...` | Go のテスト |
 | `npm run vet_linux` / `npm run vet_android` | 別プラットフォーム向けの型検査（ビルドタグの抜けを見つける） |
 | `npm run test_android` | Android アプリの単体テストと lint |
@@ -78,7 +79,7 @@ PowerShell スクリプトで構成される。MIT ライセンス。
 | `.\src\scripts\check_connection.ps1` | gkill へつながるか確認（書き込まない） |
 | `.\src\scripts\run_import.ps1 -DryRun -UntilNow` | 取り込みの内容確認 |
 
-**前提:** Go 1.26 以上、JDK 17 + Android SDK（APK を作る場合）。
+**前提:** Go 1.26.12 以上、JDK 17 + Android SDK（APK を作る場合）。
 CGO は使わない（SQLite は純 Go）。
 
 ビルドの注意点・APK の署名・成果物の検査は [autolog-build-release](.claude/skills/autolog-build-release/SKILL.md)。
