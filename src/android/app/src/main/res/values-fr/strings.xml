@@ -12,7 +12,6 @@
 
     <string name="label_device">Nom de l\'appareil (AUTOLOG_DEVICE dans config.env est prioritaire s\'il est défini)</string>
 
-    <string name="heading_collect_types">Éléments à enregistrer</string>
     <string name="note_session_always">L\'utilisation de l\'appareil (déverrouillage, écran éteint) est toujours enregistrée. L\'import s\'en sert de base pour construire les sessions d\'utilisation.</string>
     <string name="label_collect_app_usage">Enregistrer l\'utilisation des apps</string>
     <string name="label_app_usage_interval">Intervalle de lecture (secondes, 5–3600 ; même long, rien n\'est perdu)</string>
@@ -146,7 +145,6 @@
     <string name="permission_battery">Exclure de l\'optimisation de la batterie</string>
 
     <string name="storage_permission_not_needed">L\'accès à tous les fichiers n\'est pas nécessaire sur cette version d\'Android</string>
-    <string name="background_location_not_needed">« Toujours autoriser » n\'est pas nécessaire sur cette version d\'Android</string>
     <string name="background_location_hint">Choisissez « Autorisations » → « Position » → « Toujours autoriser »</string>
     <string name="error_open_settings">Impossible d\'ouvrir l\'écran des paramètres</string>
 
@@ -158,7 +156,7 @@
     <string name="status_label_storage">Accès à tous les fichiers</string>
     <string name="status_label_usage">Accès aux données d\'utilisation</string>
     <string name="status_label_notification">Accès aux notifications</string>
-    <string name="status_label_location">Position</string>
+    <string name="status_label_location">Position, Bluetooth et notifications</string>
     <string name="status_label_background_location">Position (toujours)</string>
     <string name="status_label_microphone">Micro</string>
     <string name="status_label_camera">Caméra</string>
@@ -250,8 +248,22 @@
     <string name="sync_status_never">L\'application écrit dans gkill (rien n\'a encore été écrit)</string>
     <string name="sync_status_ok">Dernière écriture %1$s : réussie\nDonnées d\'activité : %2$d, fichiers : %3$d</string>
     <string name="sync_status_failed">Dernière écriture %1$s : échec (nouvel essai la prochaine fois)\n%2$s</string>
-    <string name="sync_fail_no_device">Le nom de l\'appareil n\'est pas défini. Saisissez-le sur l\'écran précédent</string>
+    <string name="sync_fail_no_device">Le nom de l\'appareil n\'est pas défini. Saisissez-le dans « Réglages d\'enregistrement »</string>
     <string name="sync_fail_resolve">Impossible de trouver l\'adresse du serveur %1$s. Vérifiez le réseau et l\'URL</string>
     <string name="sync_fail_timeout">L\'opération n\'a pas abouti à temps et a été arrêtée</string>
     <string name="sync_fail_crashed">Le processus d\'écriture s\'est arrêté de façon inattendue (code de sortie %1$d)</string>
+    <string name="action_record_settings">Réglages d\'enregistrement</string>
+    <string name="action_permissions">Vérifier les autorisations</string>
+    <string name="note_permissions">Les autorisations liées à ce que vous n\'enregistrez pas sont inutiles.</string>
+    <string name="home_collecting">Collecte en cours</string>
+    <string name="home_stopped">La collecte est arrêtée</string>
+    <string name="home_missing_permissions">Des autorisations manquent, des enregistrements peuvent être incomplets : %1$s</string>
+    <string name="action_show_details">Afficher les détails</string>
+    <string name="action_hide_details">Masquer les détails</string>
+    <string name="heading_basic">Général</string>
+    <string name="heading_apps">Applications et notifications</string>
+    <string name="heading_device_state">Connexions et recharge</string>
+    <string name="unsaved_message">Vos modifications ne sont pas enregistrées. Les enregistrer ?</string>
+    <string name="action_discard">Ne pas enregistrer</string>
+    <string name="status_label_accessibility">Accessibilité (facultatif)</string>
 </resources>

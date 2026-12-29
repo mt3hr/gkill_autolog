@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  gkill への書き込みの設定画面。余白の扱いは activity_main.xml と同じ
-  （GkillSettingsActivity が WindowInsets から計算して入れる）。
+  gkill への書き込みの設定画面。余白の扱いは activity_main.xml と同じ。
+  書き込みの細かい設定は、オンにしたときだけ GkillSettingsActivity が出す。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/gkill_root_scroll"
@@ -9,157 +9,138 @@
     android:layout_height="match_parent">
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="16dp"
+        style="@style/SectionBody">
 
         <TextView
             android:id="@+id/gkill_intro"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/gkill_intro" />
+            android:text="@string/gkill_intro"
+            android:layout_marginBottom="12dp"
+            style="@style/Body" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:textStyle="bold"
-            android:text="@string/heading_gkill_connection" />
+        <com.google.android.material.card.MaterialCardView style="@style/SectionCard">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/gkill_server_url"
-            android:text="@string/label_server_url" />
+            <LinearLayout style="@style/SectionBody">
 
-        <EditText
-            android:id="@+id/gkill_server_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="textUri" />
+                <TextView
+                    android:text="@string/heading_gkill_connection"
+                    style="@style/SectionTitle" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/gkill_user_id"
-            android:text="@string/label_user_id" />
+                <TextView
+                    android:labelFor="@+id/gkill_server_url"
+                    android:text="@string/label_server_url"
+                    style="@style/FieldLabel" />
 
-        <EditText
-            android:id="@+id/gkill_user_id"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:autofillHints="username"
-            android:inputType="text" />
+                <EditText
+                    android:id="@+id/gkill_server_url"
+                    android:importantForAutofill="no"
+                    android:inputType="textUri"
+                    style="@style/Field" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/gkill_password"
-            android:text="@string/label_password" />
+                <TextView
+                    android:labelFor="@+id/gkill_user_id"
+                    android:text="@string/label_user_id"
+                    style="@style/FieldLabel" />
 
-        <EditText
-            android:id="@+id/gkill_password"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:autofillHints="password"
-            android:hint="@string/hint_password"
-            android:inputType="textPassword" />
+                <EditText
+                    android:id="@+id/gkill_user_id"
+                    android:autofillHints="username"
+                    android:inputType="text"
+                    style="@style/Field" />
 
-        <CheckBox
-            android:id="@+id/gkill_allow_self_signed"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/allow_self_signed_label" />
+                <TextView
+                    android:labelFor="@+id/gkill_password"
+                    android:text="@string/label_password"
+                    style="@style/FieldLabel" />
 
-        <Button
-            android:id="@+id/gkill_save_and_test"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/save_and_test" />
+                <EditText
+                    android:id="@+id/gkill_password"
+                    android:autofillHints="password"
+                    android:hint="@string/hint_password"
+                    android:inputType="textPassword"
+                    style="@style/Field" />
 
-        <TextView
-            android:id="@+id/gkill_connection_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" />
+                <CheckBox
+                    android:id="@+id/gkill_allow_self_signed"
+                    android:text="@string/allow_self_signed_label"
+                    style="@style/Check" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:textStyle="bold"
-            android:text="@string/heading_gkill_write" />
+                <Button
+                    android:id="@+id/gkill_save_and_test"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/save_and_test" />
 
-        <CheckBox
-            android:id="@+id/gkill_sync_enabled"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_sync_enabled" />
+                <TextView
+                    android:id="@+id/gkill_connection_status"
+                    style="@style/Body" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/note_sync_enabled" />
+        <com.google.android.material.card.MaterialCardView style="@style/SectionCard">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/gkill_sync_interval"
-            android:text="@string/label_sync_interval" />
+            <LinearLayout style="@style/SectionBody">
 
-        <EditText
-            android:id="@+id/gkill_sync_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
+                <TextView
+                    android:text="@string/heading_gkill_write"
+                    style="@style/SectionTitle" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/note_sync_reps" />
+                <CheckBox
+                    android:id="@+id/gkill_sync_enabled"
+                    android:text="@string/label_sync_enabled"
+                    style="@style/Check" />
 
-        <!-- 種類ごとの保存先。GkillSettingsActivity が並べる。 -->
-        <LinearLayout
-            android:id="@+id/gkill_reps"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="vertical" />
+                <LinearLayout
+                    android:id="@+id/gkill_sync_options"
+                    style="@style/Options">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/note_rep_gps" />
+                    <TextView
+                        android:text="@string/note_sync_enabled"
+                        style="@style/Note" />
 
-        <Button
-            android:id="@+id/gkill_sync_save"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/action_sync_save" />
+                    <TextView
+                        android:labelFor="@+id/gkill_sync_interval"
+                        android:text="@string/label_sync_interval"
+                        style="@style/FieldLabel" />
 
-        <Button
-            android:id="@+id/gkill_sync_now"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/action_sync_now" />
+                    <EditText
+                        android:id="@+id/gkill_sync_interval"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        style="@style/Field" />
 
-        <TextView
-            android:id="@+id/gkill_sync_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" />
+                    <TextView
+                        android:text="@string/note_sync_reps"
+                        style="@style/Note" />
+
+                    <!-- 種類ごとの保存先。GkillSettingsActivity が並べる。 -->
+                    <LinearLayout
+                        android:id="@+id/gkill_reps"
+                        style="@style/SectionBody" />
+
+                    <TextView
+                        android:text="@string/note_rep_gps"
+                        style="@style/Note" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/gkill_sync_save"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/action_sync_save" />
+
+                <Button
+                    android:id="@+id/gkill_sync_now"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/action_sync_now"
+                    style="?attr/materialButtonTonalStyle" />
+
+                <TextView
+                    android:id="@+id/gkill_sync_status"
+                    style="@style/Body" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 </ScrollView>

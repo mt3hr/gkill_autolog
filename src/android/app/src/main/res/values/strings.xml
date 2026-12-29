@@ -23,7 +23,6 @@
 
     <string name="label_device">Device name (AUTOLOG_DEVICE in config.env takes precedence if set)</string>
 
-    <string name="heading_collect_types">What to record</string>
     <!-- 端末の利用だけは切り替えを置かない。取り込み側が利用セッションの区間を
          組み立てる基準にしており、止めると他の区間も閉じられなくなるため。 -->
     <string name="note_session_always">Device use (unlock, screen off) is always recorded. Import builds usage sessions on top of it.</string>
@@ -85,7 +84,7 @@
     <string name="photo_no_device">Cannot take a photo because the device name is not set. Enter a device name in the app settings</string>
     <string name="photo_no_storage">Cannot take a photo because shared storage is not writable. Allow all files access</string>
 
-    <!-- 撮れなかった理由。設定画面の状態表示（直近の失敗）に出す。
+    <!-- 撮れなかった理由。ホームの収集の状態（直近の失敗）に出す。
          カメラの名前を前に付けて「背面: 理由」の形で並べる。 -->
     <string name="photo_facing_rear">Rear</string>
     <string name="photo_facing_front">Front</string>
@@ -130,7 +129,7 @@
         <item quantity="other">Recording since %1$s (saved in %2$d-minute parts)</item>
     </plurals>
     <string name="action_stop_recording">Stop recording</string>
-    <!-- 録音できなかった理由。トーストと設定画面の状態表示（直近の失敗）に出す。 -->
+    <!-- 録音できなかった理由。トーストとホームの収集の状態（直近の失敗）に出す。 -->
     <string name="recording_fail_busy">Could not start because another recording is in progress</string>
     <string name="recording_fail_not_saved">Could not finalize the recorded audio</string>
     <string name="audio_fail_no_device">The device name is not set. Enter a device name in the app settings</string>
@@ -176,12 +175,11 @@
     <string name="permission_battery">Exclude from battery optimization</string>
 
     <string name="storage_permission_not_needed">All files access is not needed on this Android version</string>
-    <string name="background_location_not_needed">“Allow all the time” is not needed on this Android version</string>
     <string name="background_location_hint">Choose “Permissions” → “Location” → “Allow all the time”</string>
     <string name="error_open_settings">Could not open the settings screen</string>
 
     <!--
-      状況表示（設定画面の下にある等幅の欄）。
+      ホームに出す状況と、「詳しい状況を表示」で開く等幅の欄。許可の名前は許可の確認の画面でも使う。
       項目名（status_label_*）と値を分けて持ち、桁揃えは MainActivity が項目名の表示幅から計算する
       （全角は2桁）。項目名には区切りのコロンを含めない（MainActivity が付ける）。
     -->
@@ -193,7 +191,7 @@
     <string name="status_label_storage">All files access</string>
     <string name="status_label_usage">Usage access</string>
     <string name="status_label_notification">Notification access</string>
-    <string name="status_label_location">Location</string>
+    <string name="status_label_location">Location, Bluetooth and notifications</string>
     <string name="status_label_background_location">Location (all the time)</string>
     <string name="status_label_microphone">Microphone</string>
     <string name="status_label_camera">Camera</string>
@@ -289,8 +287,23 @@
     <string name="sync_status_never">The app writes to gkill (nothing written yet)</string>
     <string name="sync_status_ok">Last write %1$s: succeeded\nActivity records: %2$d, files: %3$d</string>
     <string name="sync_status_failed">Last write %1$s: failed (will retry next time)\n%2$s</string>
-    <string name="sync_fail_no_device">The device name is not set. Enter it on the previous screen</string>
+    <string name="sync_fail_no_device">The device name is not set. Enter it in “Recording settings”</string>
     <string name="sync_fail_resolve">Could not look up the address of the server %1$s. Check the network and the URL</string>
     <string name="sync_fail_timeout">It did not finish in time and was stopped</string>
     <string name="sync_fail_crashed">The writing process ended unexpectedly (exit code %1$d)</string>
+    <!-- ホーム・記録の設定・許可の確認の画面 -->
+    <string name="action_record_settings">Recording settings</string>
+    <string name="action_permissions">Check permissions</string>
+    <string name="note_permissions">You do not need the permissions for things you do not record.</string>
+    <string name="home_collecting">Collecting</string>
+    <string name="home_stopped">Collection is stopped</string>
+    <string name="home_missing_permissions">Some permissions are missing, so records may be incomplete: %1$s</string>
+    <string name="action_show_details">Show details</string>
+    <string name="action_hide_details">Hide details</string>
+    <string name="heading_basic">General</string>
+    <string name="heading_apps">Apps and notifications</string>
+    <string name="heading_device_state">Connections and charging</string>
+    <string name="unsaved_message">Your changes are not saved. Save them?</string>
+    <string name="action_discard">Do not save</string>
+    <string name="status_label_accessibility">Accessibility (optional)</string>
 </resources>

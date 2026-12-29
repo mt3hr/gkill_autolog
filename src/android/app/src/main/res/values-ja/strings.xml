@@ -11,7 +11,6 @@
 
     <string name="label_device">端末名（config.env に AUTOLOG_DEVICE があればそちらが優先）</string>
 
-    <string name="heading_collect_types">記録する種類</string>
     <string name="note_session_always">端末の利用（ロック解除・画面消灯）は常に記録します。取り込むときに、端末を使っていた時間帯を求めるために必要です。</string>
     <string name="label_collect_app_usage">アプリ利用を記録する</string>
     <string name="label_app_usage_interval">読み取る間隔（秒。5〜3600。間隔を長くしても記録は抜けません）</string>
@@ -139,7 +138,6 @@
     <string name="permission_battery">バッテリー最適化の対象外にする</string>
 
     <string name="storage_permission_not_needed">この Android では全ファイルアクセスの許可は要りません</string>
-    <string name="background_location_not_needed">この Android では「常に許可」の設定は要りません</string>
     <string name="background_location_hint">「権限」→「位置情報」→「常に許可」を選んでください</string>
     <string name="error_open_settings">設定画面を開けませんでした</string>
 
@@ -151,7 +149,7 @@
     <string name="status_label_storage">全ファイルアクセス</string>
     <string name="status_label_usage">使用状況へのアクセス</string>
     <string name="status_label_notification">通知へのアクセス</string>
-    <string name="status_label_location">位置情報</string>
+    <string name="status_label_location">位置情報・Bluetooth・通知</string>
     <string name="status_label_background_location">位置情報(常に許可)</string>
     <string name="status_label_microphone">マイク</string>
     <string name="status_label_camera">カメラ</string>
@@ -243,8 +241,22 @@
     <string name="sync_status_never">アプリから gkill へ書き込みます（まだ書き込んでいません）</string>
     <string name="sync_status_ok">最後の書き込み %1$s: 成功\n操作記録 %2$d 件、ファイル %3$d 件</string>
     <string name="sync_status_failed">最後の書き込み %1$s: 失敗（次回やり直します）\n%2$s</string>
-    <string name="sync_fail_no_device">端末名が設定されていません。前の画面で端末名を入れてください</string>
+    <string name="sync_fail_no_device">端末名が設定されていません。「記録の設定」で端末名を入れてください</string>
     <string name="sync_fail_resolve">サーバー %1$s のアドレスを調べられませんでした。ネットワークと URL を確認してください</string>
     <string name="sync_fail_timeout">時間内に終わらなかったため、途中で止めました</string>
     <string name="sync_fail_crashed">書き込みの処理が途中で終了しました（終了コード %1$d）</string>
+    <string name="action_record_settings">記録の設定</string>
+    <string name="action_permissions">許可の確認</string>
+    <string name="note_permissions">記録しない種類の許可は要りません。</string>
+    <string name="home_collecting">収集中</string>
+    <string name="home_stopped">収集は止まっています</string>
+    <string name="home_missing_permissions">許可が足りないため、記録が抜けることがあります: %1$s</string>
+    <string name="action_show_details">詳しい状況を表示</string>
+    <string name="action_hide_details">詳しい状況を閉じる</string>
+    <string name="heading_basic">基本</string>
+    <string name="heading_apps">アプリと通知</string>
+    <string name="heading_device_state">接続と充電</string>
+    <string name="unsaved_message">変更を保存していません。保存しますか？</string>
+    <string name="action_discard">保存しない</string>
+    <string name="status_label_accessibility">ユーザー補助（任意）</string>
 </resources>

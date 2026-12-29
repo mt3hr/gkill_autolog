@@ -11,9 +11,6 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.mt3hr.gkill_autolog.sync.GkillServerUrl
 import com.mt3hr.gkill_autolog.sync.GkillSync
 import com.mt3hr.gkill_autolog.sync.SyncKind
@@ -29,7 +26,7 @@ import java.util.Locale
  * 接続の部分（URL・ユーザー ID・パスワード・自己署名証明書の確認）は gkill の Wear コンパニオンと
  * 同じ項目・同じ動きにしてある。その下に、書き込みのオン／オフ・間隔・種類ごとの保存先を置く。
  */
-class GkillSettingsActivity : AppCompatActivity() {
+class GkillSettingsActivity : AutologActivity() {
 
     private lateinit var settings: SyncSettings
     private lateinit var connectionStatus: TextView
@@ -41,7 +38,7 @@ class GkillSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_gkill_settings)
-        applyWindowInsets()
+        applyWindowInsets(findViewById(R.id.gkill_root_scroll))
 
         settings = SyncSettings(this)
         connectionStatus = findViewById(R.id.gkill_connection_status)
@@ -63,6 +60,14 @@ class GkillSettingsActivity : AppCompatActivity() {
         intervalInput.setText(settings.intervalMinutes.toString())
         showPasswordHint(passwordInput)
         buildRepRows(findViewById(R.id.gkill_reps))
+
+        // 細かい設定は、書き込みをオンにするときだけ出す。
+        val syncOptions = findViewById<View>(R.id.gkill_sync_options)
+        val showOptions = { checked: Boolean ->
+            syncOptions.visibility = if (checked) View.VISIBLE else View.GONE
+        }
+        showOptions(enabledCheckBox.isChecked)
+        enabledCheckBox.setOnCheckedChangeListener { _, checked -> showOptions(checked) }
 
         if (!GkillSync.isSupported(this)) {
             // 使えない端末では、設定しても動かないことを先に知らせる。
@@ -262,20 +267,6 @@ class GkillSettingsActivity : AppCompatActivity() {
     private fun showSyncStatus() {
         syncNowButton.isEnabled = GkillSync.isSupported(this) && !GkillSync.isRunning
         syncStatus.text = describeStatus(this)
-    }
-
-    /** 上下がシステムバーとキーボードに隠れないようにする（[MainActivity] と同じ理由）。 */
-    private fun applyWindowInsets() {
-        val scroll = findViewById<View>(R.id.gkill_root_scroll)
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, windowInsets ->
-            val insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
-                    WindowInsetsCompat.Type.ime()
-            )
-            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
-            windowInsets
-        }
-        ViewCompat.requestApplyInsets(scroll)
     }
 
     companion object {

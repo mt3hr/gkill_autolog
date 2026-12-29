@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  ステータスバーとナビゲーションバーの下に隠れないよう、
-  余白は MainActivity が WindowInsets から計算して入れる。
-  targetSdk 35 以降は画面の端まで描画するのがデフォルトになり、
+  ホーム。よく使う操作と、いま動いているかだけを置く。細かい設定と許可は別の画面に分けてある。
+
+  ステータスバーとナビゲーションバーの下に隠れないよう、余白は AutologActivity が
+  WindowInsets から計算して入れる。targetSdk 35 以降は画面の端まで描画するのがデフォルトになり、
   padding を固定値にすると上部がアプリバーに隠れる。
 
-  clipToPadding はデフォルトの true のままにする。
-  false にすると、スクロールした中身が余白の部分にも描かれ、
-  ステータスバーの裏を文字が通り抜けてしまう。
+  clipToPadding はデフォルトの true のままにする。false にすると、スクロールした中身が
+  余白の部分にも描かれ、ステータスバーの裏を文字が通り抜けてしまう。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root_scroll"
@@ -15,11 +15,8 @@
     android:layout_height="match_parent">
 
     <LinearLayout
-        android:id="@+id/content"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="16dp"
+        style="@style/SectionBody">
 
         <!-- 手動録音。いちばん押す機会が多いので一番上に置く。
              表示は MainActivity が録音の状態に合わせて「録音開始」と「録音停止」で切り替える。 -->
@@ -27,434 +24,108 @@
             android:id="@+id/record_toggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
+            android:layout_marginBottom="12dp"
             android:text="@string/action_record_start" />
 
-        <!-- 入力欄には labelFor で見出しを結び付ける (読み上げのため)。
-             どれも自動入力の対象にならない設定値なので importantForAutofill を no にする。
-             autofillHints="" は警告を出さなくするだけで、意図が伝わらない。 -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@+id/device"
-            android:text="@string/label_device" />
+        <!-- 記録する設定なのに許可が無いものがあるときだけ出す。 -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/missing_permissions_card"
+            android:visibility="gone"
+            style="@style/SectionCard">
 
-        <EditText
-            android:id="@+id/device"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="text" />
+            <LinearLayout
+                style="@style/SectionBody">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:textStyle="bold"
-            android:text="@string/heading_collect_types" />
+                <TextView
+                    android:id="@+id/missing_permissions"
+                    style="@style/Body" />
 
-        <CheckBox
-            android:id="@+id/collect_app_usage"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_collect_app_usage" />
+                <Button
+                    android:id="@+id/fix_permissions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/action_permissions" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@+id/app_usage_interval"
-            android:text="@string/label_app_usage_interval" />
+        <com.google.android.material.card.MaterialCardView style="@style/SectionCard">
 
-        <EditText
-            android:id="@+id/app_usage_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
+            <LinearLayout style="@style/SectionBody">
 
-        <CheckBox
-            android:id="@+id/collect_notification"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_collect_notification" />
+                <TextView
+                    android:id="@+id/collection_state"
+                    style="@style/SectionTitle" />
 
-        <CheckBox
-            android:id="@+id/collect_media_play"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_collect_media_play" />
+                <TextView
+                    android:id="@+id/collection_summary"
+                    style="@style/Body" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@+id/media_play_interval"
-            android:text="@string/label_media_play_interval" />
+                <Button
+                    android:id="@+id/collection_toggle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    style="?attr/materialButtonTonalStyle" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-        <EditText
-            android:id="@+id/media_play_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
+        <com.google.android.material.card.MaterialCardView style="@style/SectionCard">
 
-        <CheckBox
-            android:id="@+id/read_chrome_history"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_read_chrome_history" />
+            <LinearLayout style="@style/SectionBody">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@+id/chrome_history_interval"
-            android:text="@string/label_chrome_history_interval" />
+                <TextView
+                    android:text="@string/gkill_settings_title"
+                    style="@style/SectionTitle" />
 
-        <EditText
-            android:id="@+id/chrome_history_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
+                <TextView
+                    android:id="@+id/import_status"
+                    style="@style/Body" />
 
-        <CheckBox
-            android:id="@+id/collect_wifi"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_collect_wifi" />
+                <!-- アプリから書き込むなら「今すぐ書き込む」、Termux で取り込むなら「今すぐ書き出し」。 -->
+                <Button
+                    android:id="@+id/import_now"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    style="?attr/materialButtonTonalStyle" />
 
-        <CheckBox
-            android:id="@+id/collect_bluetooth"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_collect_bluetooth" />
-
-        <CheckBox
-            android:id="@+id/collect_power"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_collect_power" />
-
-        <CheckBox
-            android:id="@+id/capture_screenshots"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_capture_screenshots" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/screenshot_interval"
-            android:text="@string/label_screenshot_interval" />
-
-        <EditText
-            android:id="@+id/screenshot_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
-
-        <CheckBox
-            android:id="@+id/capture_on_unlock"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_capture_on_unlock" />
-
-        <CheckBox
-            android:id="@+id/record_location"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_record_location" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/location_interval"
-            android:text="@string/label_location_interval" />
-
-        <EditText
-            android:id="@+id/location_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/location_accuracy"
-            android:text="@string/label_location_accuracy" />
-
-        <EditText
-            android:id="@+id/location_accuracy"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
-
-        <CheckBox
-            android:id="@+id/high_accuracy_mode"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_high_accuracy_mode" />
-
-        <CheckBox
-            android:id="@+id/record_audio"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_record_audio" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/audio_interval"
-            android:text="@string/label_audio_interval" />
-
-        <EditText
-            android:id="@+id/audio_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/audio_duration"
-            android:text="@string/label_audio_duration" />
-
-        <EditText
-            android:id="@+id/audio_duration"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
-
-        <CheckBox
-            android:id="@+id/record_audio_while_screen_off"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_record_audio_while_screen_off" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/note_audio_after_reboot" />
-
-        <CheckBox
-            android:id="@+id/accept_external_recording_control"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_accept_external_recording_control" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/note_external_recording_control" />
-
-        <CheckBox
-            android:id="@+id/capture_unlock_photo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_capture_unlock_photo" />
-
-        <CheckBox
-            android:id="@+id/unlock_photo_rear"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/label_unlock_photo_rear" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@+id/unlock_photo_rear_size"
-            android:text="@string/label_unlock_photo_rear_size" />
-
-        <Spinner
-            android:id="@+id/unlock_photo_rear_size"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <CheckBox
-            android:id="@+id/unlock_photo_front"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/label_unlock_photo_front" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@+id/unlock_photo_front_size"
-            android:text="@string/label_unlock_photo_front_size" />
-
-        <Spinner
-            android:id="@+id/unlock_photo_front_size"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:labelFor="@+id/unlock_photo_min_interval"
-            android:text="@string/label_unlock_photo_min_interval" />
-
-        <EditText
-            android:id="@+id/unlock_photo_min_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/note_photo_after_reboot" />
-
-        <CheckBox
-            android:id="@+id/accept_external_photo_control"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/label_accept_external_photo_control" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/note_external_photo_control" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:labelFor="@+id/export_interval"
-            android:text="@string/label_export_interval" />
-
-        <EditText
-            android:id="@+id/export_interval"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/note_event_no_interval" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/note_session_always" />
+                <Button
+                    android:id="@+id/open_gkill_settings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/action_gkill_settings"
+                    style="?attr/materialButtonOutlinedStyle" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <Button
-            android:id="@+id/save"
+            android:id="@+id/open_record_settings"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/action_save" />
+            android:text="@string/action_record_settings"
+            style="?attr/materialButtonOutlinedStyle" />
 
         <Button
-            android:id="@+id/start"
+            android:id="@+id/open_permissions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/action_start" />
+            android:text="@string/action_permissions"
+            style="?attr/materialButtonOutlinedStyle" />
 
         <Button
-            android:id="@+id/stop"
+            android:id="@+id/details_toggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/action_stop" />
-
-        <Button
-            android:id="@+id/export_now"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/action_export_now" />
-
-        <Button
-            android:id="@+id/open_gkill_settings"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/action_gkill_settings" />
+            android:text="@string/action_show_details"
+            style="?attr/borderlessButtonStyle" />
 
         <TextView
-            android:id="@+id/status"
+            android:id="@+id/details"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:fontFamily="monospace" />
-
-        <Button
-            android:id="@+id/permission_storage"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/permission_storage" />
-
-        <Button
-            android:id="@+id/permission_usage"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_usage" />
-
-        <Button
-            android:id="@+id/permission_notification"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_notification" />
-
-        <Button
-            android:id="@+id/permission_accessibility"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_accessibility" />
-
-        <Button
-            android:id="@+id/permission_location"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_location" />
-
-        <Button
-            android:id="@+id/permission_background_location"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_background_location" />
-
-        <Button
-            android:id="@+id/permission_microphone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_microphone" />
-
-        <Button
-            android:id="@+id/permission_camera"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_camera" />
-
-        <Button
-            android:id="@+id/permission_battery"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/permission_battery" />
+            android:fontFamily="monospace"
+            android:textIsSelectable="true"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

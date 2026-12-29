@@ -117,8 +117,12 @@ cmd/autolog
 android/app/src/main/java/com/mt3hr/gkill_autolog/
 ├── AutologApp.kt          Application。異常終了したときの記録を crash.log に残す
 ├── AutologService.kt      常駐して各収集を回す
-├── MainActivity.kt        設定と権限付与の画面
+├── AutologActivity.kt     全画面に共通の処理（余白、マイクとカメラの使い始め直し）
+├── MainActivity.kt        ホーム。録音・収集の開始と停止と、いまの状況
+├── RecordSettingsActivity.kt  記録の設定の画面
 ├── GkillSettingsActivity.kt  gkill への書き込みの設定の画面
+├── PermissionsActivity.kt  許可の確認の画面
+├── AppPermission.kt       許可の一覧と、いまの設定で要るかの判定
 ├── BootReceiver.kt        再起動後の再開
 ├── ExportReceiver.kt      外部から書き出しをさせる入口（取り込みの直前に呼ばれる）
 ├── ManualRecording.kt     手動録音（画面のボタンと Tasker から）。60分ごとに区切る
@@ -272,7 +276,7 @@ Android では共有ストレージも使います。
 ```
 /sdcard/gkill_autolog/
 ├── config.env                設定（収集アプリと autolog の両方が読む）
-├── crash.log                 収集アプリが異常終了したときの記録。設定画面にも末尾が出る
+├── crash.log                 収集アプリが異常終了したときの記録。ホームの「詳しい状況を表示」にも末尾が出る
 ├── audio/                    録った音声 (.m4a)。dvnf が AutoAudio へ転送する
 ├── events/                   収集アプリが置く JSONL。autolog が読んで消す
 ├── gpslog/                   日別の GPX。dvnf が GPSLogs へ転送する

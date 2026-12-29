@@ -11,7 +11,6 @@
 
     <string name="label_device">设备名称（如果 config.env 中设置了 AUTOLOG_DEVICE，则以其为准）</string>
 
-    <string name="heading_collect_types">记录的内容</string>
     <string name="note_session_always">设备使用情况（解锁、熄屏）始终会被记录。导入时以此为基础构建使用时段。</string>
     <string name="label_collect_app_usage">记录应用使用情况</string>
     <string name="label_app_usage_interval">读取间隔（秒，5–3600。间隔再长也不会漏记）</string>
@@ -139,7 +138,6 @@
     <string name="permission_battery">不进行电池优化</string>
 
     <string name="storage_permission_not_needed">此 Android 版本无需“所有文件访问权限”</string>
-    <string name="background_location_not_needed">此 Android 版本无需设置“始终允许”</string>
     <string name="background_location_hint">请选择“权限”→“位置信息”→“始终允许”</string>
     <string name="error_open_settings">无法打开设置界面</string>
 
@@ -151,7 +149,7 @@
     <string name="status_label_storage">所有文件访问</string>
     <string name="status_label_usage">使用情况访问</string>
     <string name="status_label_notification">通知访问</string>
-    <string name="status_label_location">位置信息</string>
+    <string name="status_label_location">位置信息、蓝牙和通知</string>
     <string name="status_label_background_location">位置信息(始终允许)</string>
     <string name="status_label_microphone">麦克风</string>
     <string name="status_label_camera">摄像头</string>
@@ -243,8 +241,22 @@
     <string name="sync_status_never">由应用写入 gkill（尚未写入）</string>
     <string name="sync_status_ok">上次写入 %1$s：成功\n操作记录 %2$d 条，文件 %3$d 个</string>
     <string name="sync_status_failed">上次写入 %1$s：失败（下次重试）\n%2$s</string>
-    <string name="sync_fail_no_device">尚未设置设备名称。请在上一个画面输入</string>
+    <string name="sync_fail_no_device">尚未设置设备名称。请在“记录设置”中输入</string>
     <string name="sync_fail_resolve">无法解析服务器 %1$s 的地址。请检查网络和 URL</string>
     <string name="sync_fail_timeout">未能在规定时间内完成，已停止</string>
     <string name="sync_fail_crashed">写入处理意外终止（退出代码 %1$d）</string>
+    <string name="action_record_settings">记录设置</string>
+    <string name="action_permissions">检查权限</string>
+    <string name="note_permissions">不记录的内容不需要相应的权限。</string>
+    <string name="home_collecting">正在收集</string>
+    <string name="home_stopped">收集已停止</string>
+    <string name="home_missing_permissions">缺少权限，记录可能不完整：%1$s</string>
+    <string name="action_show_details">显示详细状态</string>
+    <string name="action_hide_details">隐藏详细状态</string>
+    <string name="heading_basic">基本</string>
+    <string name="heading_apps">应用与通知</string>
+    <string name="heading_device_state">连接与充电</string>
+    <string name="unsaved_message">更改尚未保存。要保存吗？</string>
+    <string name="action_discard">不保存</string>
+    <string name="status_label_accessibility">无障碍（可选）</string>
 </resources>

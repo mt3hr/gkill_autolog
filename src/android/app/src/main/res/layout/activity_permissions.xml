@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 許可の確認。許可ごとの行は PermissionsActivity が並べる。余白の扱いは activity_main.xml と同じ。 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/permissions_scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:padding="16dp"
+        style="@style/SectionBody">
+
+        <TextView
+            android:text="@string/note_permissions"
+            android:layout_marginBottom="12dp"
+            style="@style/Body" />
+
+        <LinearLayout
+            android:id="@+id/permission_rows"
+            style="@style/SectionBody" />
+    </LinearLayout>
+</ScrollView>

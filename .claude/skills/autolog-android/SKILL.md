@@ -75,6 +75,9 @@ description: "Android 収集アプリ（src/android/）と Android 上で動く 
   開始が前後して届く。呼び直すと、バックグラウンドからはマイクを宣言し直せずに解放し、
   `collector_start` が重なって取り込み側の利用セッションが割れる。
   既にフォアグラウンドで動いているサービスへの `startForegroundService` は改めての `startForeground` を求めない
+- **画面を足すときは `AutologActivity` を継承する。** マイクとカメラを使い始め直せるのは画面が前に出ている間だけで、
+  その処理は `AutologActivity.onResume` にある。最近使ったアプリから戻るとホーム以外の画面が前に出るので、
+  ホームだけで行うと音声と写真が止まったままになる
 - 手動録音の区切りの継ぎ目は録音スレッドの上でその場で次を始める。
   メインスレッドを経由すると、その間に定期録音の開始が割り込む
 
@@ -249,7 +252,7 @@ TimeIs の長さになる。** MediaSession は一時停止しても数時間セ
 - 中国語は `values-zh` の簡体字だけ。Android 7 以降は文字体系で判定するので、繁体字の端末（zh-TW・zh-HK）は英語になる
 - 数を含む文は `plurals`（ja・zh・ko は `other` だけ、es・fr は `many` も要る）。仏語などのアポストロフィは `\'`
   と書く（そのままだと aapt2 がビルドを止める）。前後の空白を残したい値は `"…"` で囲む
-- 状況表示（`MainActivity.buildStatusText`）は項目名と値を別のキーにし、桁揃えは `alignedRows` が
+- 詳しい状況（`MainActivity.buildStatusText`）は項目名と値を別のキーにし、桁揃えは `alignedRows` が
   表示幅（全角は2桁）から計算する。空白を文言に埋め込むと他の言語で崩れる
 - Android 13 以降のアプリ別の言語は `res/xml/locales_config.xml` と manifest の `android:localeConfig`。
   `build.gradle.kts` の `localeFilters` と同じ7言語にそろえる（依存ライブラリの他の言語を除くため）。

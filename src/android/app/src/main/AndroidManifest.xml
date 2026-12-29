@@ -106,7 +106,17 @@
             </intent-filter>
         </activity>
 
-        <!-- gkill への書き込みの設定。メイン画面からだけ開く。 -->
+        <!-- ここから下の3つの画面は、ホームからだけ開く。 -->
+        <activity
+            android:name=".RecordSettingsActivity"
+            android:exported="false"
+            android:label="@string/action_record_settings"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".PermissionsActivity"
+            android:exported="false"
+            android:label="@string/action_permissions"
+            android:parentActivityName=".MainActivity" />
         <activity
             android:name=".GkillSettingsActivity"
             android:exported="false"

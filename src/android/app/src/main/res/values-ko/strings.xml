@@ -11,7 +11,6 @@
 
     <string name="label_device">기기 이름(config.env에 AUTOLOG_DEVICE가 있으면 그 값이 우선)</string>
 
-    <string name="heading_collect_types">기록할 항목</string>
     <string name="note_session_always">기기 사용(잠금 해제·화면 꺼짐)은 항상 기록합니다. 가져오기에서 사용 구간을 구성하는 기반이기 때문입니다.</string>
     <string name="label_collect_app_usage">앱 사용 기록</string>
     <string name="label_app_usage_interval">읽기 간격(초, 5–3600. 간격을 늘려도 누락되지 않습니다)</string>
@@ -139,7 +138,6 @@
     <string name="permission_battery">배터리 최적화 대상에서 제외</string>
 
     <string name="storage_permission_not_needed">이 Android 버전에서는 모든 파일 액세스 권한이 필요 없습니다</string>
-    <string name="background_location_not_needed">이 Android 버전에서는 ‘항상 허용’ 설정이 필요 없습니다</string>
     <string name="background_location_hint">‘권한’ → ‘위치’ → ‘항상 허용’을 선택해 주세요</string>
     <string name="error_open_settings">설정 화면을 열지 못했습니다</string>
 
@@ -151,7 +149,7 @@
     <string name="status_label_storage">모든 파일 액세스</string>
     <string name="status_label_usage">사용 정보 접근</string>
     <string name="status_label_notification">알림 접근</string>
-    <string name="status_label_location">위치</string>
+    <string name="status_label_location">위치, Bluetooth, 알림</string>
     <string name="status_label_background_location">위치(항상 허용)</string>
     <string name="status_label_microphone">마이크</string>
     <string name="status_label_camera">카메라</string>
@@ -243,8 +241,22 @@
     <string name="sync_status_never">앱에서 gkill로 씁니다(아직 쓴 적 없음)</string>
     <string name="sync_status_ok">마지막 쓰기 %1$s: 성공\n활동 기록 %2$d건, 파일 %3$d개</string>
     <string name="sync_status_failed">마지막 쓰기 %1$s: 실패(다음에 다시 시도)\n%2$s</string>
-    <string name="sync_fail_no_device">기기 이름이 설정되지 않았습니다. 이전 화면에서 입력하세요</string>
+    <string name="sync_fail_no_device">기기 이름이 설정되지 않았습니다. ‘기록 설정’에서 입력하세요</string>
     <string name="sync_fail_resolve">서버 %1$s의 주소를 찾을 수 없습니다. 네트워크와 URL을 확인하세요</string>
     <string name="sync_fail_timeout">시간 안에 끝나지 않아 중지했습니다</string>
     <string name="sync_fail_crashed">쓰기 처리가 도중에 종료되었습니다(종료 코드 %1$d)</string>
+    <string name="action_record_settings">기록 설정</string>
+    <string name="action_permissions">권한 확인</string>
+    <string name="note_permissions">기록하지 않는 항목의 권한은 필요 없습니다.</string>
+    <string name="home_collecting">수집 중</string>
+    <string name="home_stopped">수집이 중지되어 있습니다</string>
+    <string name="home_missing_permissions">권한이 부족하여 기록이 누락될 수 있습니다: %1$s</string>
+    <string name="action_show_details">자세한 상태 표시</string>
+    <string name="action_hide_details">자세한 상태 닫기</string>
+    <string name="heading_basic">기본</string>
+    <string name="heading_apps">앱과 알림</string>
+    <string name="heading_device_state">연결과 충전</string>
+    <string name="unsaved_message">변경 사항이 저장되지 않았습니다. 저장할까요?</string>
+    <string name="action_discard">저장 안 함</string>
+    <string name="status_label_accessibility">접근성(선택)</string>
 </resources>

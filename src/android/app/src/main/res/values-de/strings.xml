@@ -12,7 +12,6 @@
 
     <string name="label_device">Gerätename (AUTOLOG_DEVICE in config.env hat Vorrang, falls gesetzt)</string>
 
-    <string name="heading_collect_types">Was aufgezeichnet wird</string>
     <string name="note_session_always">Die Gerätenutzung (Entsperren, Bildschirm aus) wird immer aufgezeichnet. Der Import baut darauf die Nutzungssitzungen auf.</string>
     <string name="label_collect_app_usage">App-Nutzung aufzeichnen</string>
     <string name="label_app_usage_interval">Leseintervall (Sekunden, 5–3600; auch bei langen Intervallen geht nichts verloren)</string>
@@ -143,7 +142,6 @@
     <string name="permission_battery">Von der Akkuoptimierung ausnehmen</string>
 
     <string name="storage_permission_not_needed">Auf dieser Android-Version ist der Zugriff auf alle Dateien nicht nötig</string>
-    <string name="background_location_not_needed">Auf dieser Android-Version ist „Immer zulassen“ nicht nötig</string>
     <string name="background_location_hint">Wählen Sie „Berechtigungen“ → „Standort“ → „Immer zulassen“</string>
     <string name="error_open_settings">Die Einstellungen konnten nicht geöffnet werden</string>
 
@@ -155,7 +153,7 @@
     <string name="status_label_storage">Zugriff auf alle Dateien</string>
     <string name="status_label_usage">Zugriff auf Nutzungsdaten</string>
     <string name="status_label_notification">Benachrichtigungszugriff</string>
-    <string name="status_label_location">Standort</string>
+    <string name="status_label_location">Standort, Bluetooth und Benachrichtigungen</string>
     <string name="status_label_background_location">Standort (immer)</string>
     <string name="status_label_microphone">Mikrofon</string>
     <string name="status_label_camera">Kamera</string>
@@ -247,8 +245,22 @@
     <string name="sync_status_never">Die App schreibt in gkill (noch nichts geschrieben)</string>
     <string name="sync_status_ok">Letzter Schreibvorgang %1$s: erfolgreich\nAktivitätseinträge: %2$d, Dateien: %3$d</string>
     <string name="sync_status_failed">Letzter Schreibvorgang %1$s: fehlgeschlagen (wird erneut versucht)\n%2$s</string>
-    <string name="sync_fail_no_device">Der Gerätename ist nicht festgelegt. Geben Sie ihn auf dem vorherigen Bildschirm ein</string>
+    <string name="sync_fail_no_device">Der Gerätename ist nicht festgelegt. Geben Sie ihn unter „Aufzeichnungseinstellungen“ ein</string>
     <string name="sync_fail_resolve">Die Adresse des Servers %1$s konnte nicht ermittelt werden. Prüfen Sie Netzwerk und URL</string>
     <string name="sync_fail_timeout">Der Vorgang wurde nicht rechtzeitig fertig und abgebrochen</string>
     <string name="sync_fail_crashed">Der Schreibvorgang wurde unerwartet beendet (Exit-Code %1$d)</string>
+    <string name="action_record_settings">Aufzeichnungseinstellungen</string>
+    <string name="action_permissions">Berechtigungen prüfen</string>
+    <string name="note_permissions">Für Dinge, die Sie nicht aufzeichnen, sind keine Berechtigungen nötig.</string>
+    <string name="home_collecting">Erfassung läuft</string>
+    <string name="home_stopped">Die Erfassung ist angehalten</string>
+    <string name="home_missing_permissions">Es fehlen Berechtigungen, daher können Aufzeichnungen unvollständig sein: %1$s</string>
+    <string name="action_show_details">Details anzeigen</string>
+    <string name="action_hide_details">Details ausblenden</string>
+    <string name="heading_basic">Allgemein</string>
+    <string name="heading_apps">Apps und Benachrichtigungen</string>
+    <string name="heading_device_state">Verbindungen und Laden</string>
+    <string name="unsaved_message">Ihre Änderungen sind nicht gespeichert. Speichern?</string>
+    <string name="action_discard">Nicht speichern</string>
+    <string name="status_label_accessibility">Bedienungshilfen (optional)</string>
 </resources>

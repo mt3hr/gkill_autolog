@@ -12,7 +12,6 @@
 
     <string name="label_device">Nombre del dispositivo (si config.env define AUTOLOG_DEVICE, ese tiene prioridad)</string>
 
-    <string name="heading_collect_types">Qué registrar</string>
     <string name="note_session_always">El uso del dispositivo (desbloqueo, pantalla apagada) se registra siempre. La importación construye a partir de él las sesiones de uso.</string>
     <string name="label_collect_app_usage">Registrar el uso de apps</string>
     <string name="label_app_usage_interval">Intervalo de lectura (segundos, 5–3600; aunque sea largo, no se pierde nada)</string>
@@ -146,7 +145,6 @@
     <string name="permission_battery">Excluir de la optimización de batería</string>
 
     <string name="storage_permission_not_needed">En esta versión de Android no hace falta el acceso a todos los archivos</string>
-    <string name="background_location_not_needed">En esta versión de Android no hace falta «Permitir todo el tiempo»</string>
     <string name="background_location_hint">Elige «Permisos» → «Ubicación» → «Permitir todo el tiempo»</string>
     <string name="error_open_settings">No se pudo abrir la pantalla de ajustes</string>
 
@@ -158,7 +156,7 @@
     <string name="status_label_storage">Acceso a todos los archivos</string>
     <string name="status_label_usage">Acceso a datos de uso</string>
     <string name="status_label_notification">Acceso a notificaciones</string>
-    <string name="status_label_location">Ubicación</string>
+    <string name="status_label_location">Ubicación, Bluetooth y notificaciones</string>
     <string name="status_label_background_location">Ubicación (siempre)</string>
     <string name="status_label_microphone">Micrófono</string>
     <string name="status_label_camera">Cámara</string>
@@ -250,8 +248,22 @@
     <string name="sync_status_never">La aplicación escribe en gkill (aún no se ha escrito nada)</string>
     <string name="sync_status_ok">Última escritura %1$s: correcta\nRegistros de actividad: %2$d, archivos: %3$d</string>
     <string name="sync_status_failed">Última escritura %1$s: fallida (se reintentará)\n%2$s</string>
-    <string name="sync_fail_no_device">No se ha definido el nombre del dispositivo. Introdúzcalo en la pantalla anterior</string>
+    <string name="sync_fail_no_device">No se ha definido el nombre del dispositivo. Introdúzcalo en «Ajustes de registro»</string>
     <string name="sync_fail_resolve">No se pudo resolver la dirección del servidor %1$s. Compruebe la red y la URL</string>
     <string name="sync_fail_timeout">No terminó a tiempo y se detuvo</string>
     <string name="sync_fail_crashed">El proceso de escritura terminó de forma inesperada (código de salida %1$d)</string>
+    <string name="action_record_settings">Ajustes de registro</string>
+    <string name="action_permissions">Revisar permisos</string>
+    <string name="note_permissions">No hacen falta los permisos de lo que no registre.</string>
+    <string name="home_collecting">Recopilando</string>
+    <string name="home_stopped">La recopilación está detenida</string>
+    <string name="home_missing_permissions">Faltan permisos, por lo que puede haber registros incompletos: %1$s</string>
+    <string name="action_show_details">Mostrar detalles</string>
+    <string name="action_hide_details">Ocultar detalles</string>
+    <string name="heading_basic">General</string>
+    <string name="heading_apps">Aplicaciones y notificaciones</string>
+    <string name="heading_device_state">Conexiones y carga</string>
+    <string name="unsaved_message">Los cambios no se han guardado. ¿Guardarlos?</string>
+    <string name="action_discard">No guardar</string>
+    <string name="status_label_accessibility">Accesibilidad (opcional)</string>
 </resources>
